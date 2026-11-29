@@ -63,6 +63,19 @@ class EqualizerControllerTest {
         assertFalse(controller.isAttached)
     }
 
+    @Test
+    fun `switching to bluetooth during playback removes the effect and restores it afterwards`() {
+        controller.applyPreset(AppSettings.EQ_PRESET_BASS_BOOST)
+        controller.attach(SESSION_ID, outputAllowsEffect = true)
+        assertTrue(controller.isAttached)
+
+        controller.setOutputAllowsEffect(false)
+        assertFalse(controller.isAttached)
+
+        controller.setOutputAllowsEffect(true)
+        assertTrue(controller.isAttached)
+    }
+
     private companion object {
         const val SESSION_ID = 42
     }

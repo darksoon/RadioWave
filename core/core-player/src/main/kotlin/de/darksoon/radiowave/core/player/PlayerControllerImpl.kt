@@ -112,7 +112,6 @@ class PlayerControllerImpl @Inject constructor(
     private val failoverRestartDelayMs = 250L
     // REA 95fcb33: cp3.f3398a0 — re-checks the output route for the EQ every 3 s while
     // playing (ba2 Fall 12).
-    private var equalizerRouteJob: Job? = null
     private var userPausedPlayback = false
     private var isStopping = false
     // Set by release(): late callbacks (Player.Listener, controller bind) must not
@@ -130,6 +129,14 @@ class PlayerControllerImpl @Inject constructor(
     private val defaultBufferingStallThresholdMs = 24_000L
     private val timeshiftGuardBufferingStallThresholdMs = 60_000L
     private val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // The EQ follows the output route (off on Bluetooth): checked on device callbacks and
+    // every few seconds while playing.
+    private val equalizerRouteMonitor = EqualizerRouteMonitor(
+        scope = controllerScope,
+        intervalMs = EQUALIZER_ROUTE_CHECK_INTERVAL_MS,
+        settleDelayMs = EQUALIZER_ROUTE_SETTLE_DELAY_MS,
+        check = ::refreshEqualizerForOutput,
+    )
     private val connectivityManager: ConnectivityManager? =
         context.getSystemService(ConnectivityManager::class.java)
     // Cached snapshot of all settings from DataStore via SettingsRepository.
@@ -383,9 +390,7 @@ class PlayerControllerImpl @Inject constructor(
         playbackLostRecoveryJob?.cancel()
         restartGuardJob?.cancel()
         coverArtFetchJob?.cancel()
-        // REA 95fcb33: auch der EQ-Routen-Job endet (cp3.m1897e).
-        equalizerRouteJob?.cancel()
-        equalizerRouteJob = null
+        equalizerRouteMonitor.stop()
         shouldResumeAfterAudioFocusGain = false
         exoPlayer?.playWhenReady = false
         exoPlayer?.stop()
@@ -434,6 +439,10 @@ class PlayerControllerImpl @Inject constructor(
         // Detach listener BEFORE release so it doesn't get callbacks during teardown.
         exoPlayer?.let { p -> exoPlayerListener?.let { p.removeListener(it) } }
         exoPlayerListener = null
+        // Without the listener no "stopped playing" event arrives for the old player, so
+        // end what it started here; the new player restarts both once it plays.
+        equalizerRouteMonitor.stop()
+        visualizerTap.setPlaybackActive(false)
         exoPlayer?.release()
         exoPlayer = null
         // The Equalizer is attached to the OLD player's audio session, which just died
@@ -472,21 +481,10 @@ class PlayerControllerImpl @Inject constructor(
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                // REA 95fcb33 (bp3.mo1234V): the spectrum only runs while audio actually
-                // plays; the EQ follows the output route, re-checked every 3 s while playing.
+                // The spectrum only runs while audio actually plays; the EQ follows the
+                // output route, re-checked periodically while playing.
                 visualizerTap.setPlaybackActive(isPlaying)
-                refreshEqualizerForOutput()
-                if (!isPlaying) {
-                    equalizerRouteJob?.cancel()
-                    equalizerRouteJob = null
-                } else if (equalizerRouteJob?.isActive != true) {
-                    equalizerRouteJob = controllerScope.launch {
-                        while (isActive) {
-                            delay(EQUALIZER_ROUTE_CHECK_INTERVAL_MS)
-                            refreshEqualizerForOutput()
-                        }
-                    }
-                }
+                equalizerRouteMonitor.setPlaying(isPlaying)
                 if (isPlaying && blockPlaybackIfMobileDataForbidden()) return
                 val now = SystemClock.elapsedRealtime()
                 _playerState.update {
@@ -722,10 +720,10 @@ class PlayerControllerImpl @Inject constructor(
                 )
             }
 
-            // REA 95fcb33 (bp3.mo1231C): stream volume changes accompany most route
-            // switches (BT connect/disconnect) — a cheap extra trigger for the EQ check.
+            // Stream volume changes accompany most route switches (BT connect/disconnect)
+            // — a cheap extra trigger for the EQ check.
             override fun onDeviceVolumeChanged(volume: Int, muted: Boolean) {
-                refreshEqualizerForOutput()
+                equalizerRouteMonitor.onRouteChanged()
             }
         }
         exoPlayerListener = listener
@@ -1714,14 +1712,14 @@ class PlayerControllerImpl @Inject constructor(
         if (audioDeviceCallback != null) return
         val manager = audioManager ?: return
         val callback = object : AudioDeviceCallback() {
-            // REA 95fcb33 (C0760to Fall 1): neue Ausgabe → EQ-Freigabe neu prüfen.
+            // A new or removed output can change whether the EQ may stay in the chain.
             override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
-                refreshEqualizerForOutput()
+                equalizerRouteMonitor.onRouteChanged()
             }
 
             override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
                 handleAudioOutputDevicesRemoved(removedDevices)
-                refreshEqualizerForOutput()
+                equalizerRouteMonitor.onRouteChanged()
             }
         }
         // null handler => callbacks are delivered on the main thread, matching the
@@ -1793,7 +1791,6 @@ class PlayerControllerImpl @Inject constructor(
         return devices.none { it.type in BLUETOOTH_OUTPUT_DEVICE_TYPES }
     }
 
-    /** REA 95fcb33: neu (cp3.m1888c). */
     private fun refreshEqualizerForOutput() {
         equalizerController.setOutputAllowsEffect(isEqualizerAllowedOnCurrentOutput())
     }
@@ -1863,10 +1860,8 @@ class PlayerControllerImpl @Inject constructor(
         isReleased = true
         isStopping = true
         controllerScope.cancel()
-        // REA-UNSICHER: release() ist im Handy-Build nicht mehr vorhanden (von R8 entfernt,
-        // weil ungenutzt); die neuen Jobs werden hier der Vollständigkeit halber beendet.
         streamFailoverJob?.cancel()
-        equalizerRouteJob?.cancel()
+        equalizerRouteMonitor.stop()
         visualizerTap.reset()
         reconnectJob?.cancel()
         bufferingWatchdogJob?.cancel()
@@ -2138,8 +2133,9 @@ class PlayerControllerImpl @Inject constructor(
             AudioDeviceInfo.TYPE_BLE_BROADCAST,
         )
 
-        /** REA 95fcb33: ba2 Fall 12, delay(3000). */
         const val EQUALIZER_ROUTE_CHECK_INTERVAL_MS = 3_000L
+        // Bluetooth shows up as a device before media is routed to it.
+        const val EQUALIZER_ROUTE_SETTLE_DELAY_MS = 1_000L
         // Hoisted regexes — compiled once, reused across all ICY metadata frames.
         val STREAM_TITLE_REGEX = Regex("(?i)StreamTitle='([^']*)'")
         val TITLE_SPLIT_REGEX = Regex("\\s[-–|]\\s")
