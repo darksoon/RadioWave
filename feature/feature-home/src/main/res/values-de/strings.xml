@@ -15,9 +15,6 @@
         <item quantity="other">Alle %1$d Favoriten anzeigen</item>
     </plurals>
 
-    <!-- REA 95fcb33: neu im Handy-Build (aus resources.arsc rekonstruiert). Entfernt, weil im
-         Handy-Build nicht mehr vorhanden: home_section_similar, home_empty_title/subtitle/cta,
-         home_play_station, home_error_load, home_error_search. -->
     <string name="home_cancel">Abbrechen</string>
     <string name="home_continue_connecting">Verbinde …</string>
     <string name="home_continue_listening">Weiterhören</string>
@@ -34,8 +31,4 @@
     <string name="home_save">Speichern</string>
     <string name="home_search_hint">Sender und Genres suchen</string>
     <string name="home_your_genres">Deine Genres</string>
-    <!-- REA rest: aus v1.0.19 wiederhergestellt. Im Handy-Build per Resource-Shrinking weg, weil
-         StationListItem.kt (ungenutzt, von R8 entfernt) der einzige Nutzer ist. Ohne den String
-         kompiliert StationListItem.kt nicht. -->
-    <string name="home_play_station">Sender %1$s abspielen</string>
 </resources>

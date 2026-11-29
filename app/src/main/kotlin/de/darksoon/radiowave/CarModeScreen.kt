@@ -41,8 +41,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,20 +62,9 @@ import de.darksoon.radiowave.core.ui.theme.RadioAccent
 import de.darksoon.radiowave.feature.home.HomeViewModel
 import de.darksoon.radiowave.feature.player.AudioOutputButton
 
-// REA 95fcb33: komplett neue Datei ("Auto-Modus" in der App, nicht Android Auto).
-// Fundstellen:
-//  - CarModeScreen  = p000/C0299h5.java m4110e (971-1057), Inhalt p000/d50.java Fall 0
-//  - Raster-Items   = p000/a50.java Fall 0 → p000/h50.java → Klick p000/e50.java
-//  - CarStationTile = p000/C0299h5.java m4112f (1069-1081), Inhalt p000/b50.java Fall 0
-//  - Play-Knopf     = p000/x91.java Fall 2, Schließen-Icon/Chip-Texte p000/ke0.java Fälle 8-10
-//  - Display an     = p000/C0958z.java Fall 6 + p000/f50.java (View.keepScreenOn)
-//  - Einbindung     = p000/yi2.java (Route "car"), siehe MainActivity.kt
-// Ablage im app-Modul: die car_*-Strings liegen dort, und der Bildschirm braucht sowohl
-// HomeViewModel (feature-home) als auch AudioOutputButton (feature-player).
-// REA-UNSICHER: Datei-, Funktions- und Parameternamen geraten; Reihenfolge der Parameter laut
-// Dekompilat (HomeViewModel, PlayerState, onPlayPause, onStationClick, onClose, modifier).
-// REA-UNSICHER: Die Chips sind im Dekompilat p000/x80.m10834b(selected, onClick, label, …) —
-// FilterChip angenommen.
+// In-app car mode (not Android Auto), route "car" in MainActivity. Lives in the app module:
+// the car_* strings are here, and the screen needs both HomeViewModel (feature-home) and
+// AudioOutputButton (feature-player).
 
 private const val CAR_MODE_MAX_STATIONS = 6
 
@@ -105,8 +94,9 @@ fun CarModeScreen(
         else -> R.string.car_mode_paused
     }
     var showRecent by rememberSaveable { mutableStateOf(false) }
-    val configuration = LocalConfiguration.current
-    val isWide = configuration.screenWidthDp > configuration.screenHeightDp
+    // Window size, not the screen: split screen / free-form windows report their own size.
+    val windowSize = LocalWindowInfo.current.containerSize
+    val isWide = windowSize.width > windowSize.height
     val stations = remember(uiState.favoriteStations, uiState.recentStations, showRecent) {
         (if (showRecent) uiState.recentStations else uiState.favoriteStations)
             .distinctBy { it.uuid }
@@ -353,8 +343,7 @@ private fun CarStationTile(
                     )
                 }
             }
-            // REA: Icon-Farbe hängt im Dekompilat nur an isActive (b50: z2 ? f9679d : f9684i),
-            // das Pause-Symbol zusätzlich an isCurrent.
+            // Icon colour follows isActive only; the pause symbol additionally needs isCurrent.
             Icon(
                 imageVector = if (isActive && isCurrent) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                 contentDescription = null,

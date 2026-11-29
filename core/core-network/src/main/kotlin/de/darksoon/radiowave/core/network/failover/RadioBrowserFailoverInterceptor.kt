@@ -18,6 +18,13 @@ import java.util.concurrent.TimeUnit
  * vote POSTs) get at most [maxNonIdempotentAttempts] servers so a slow server
  * that did register the call isn't followed by a whole chain of duplicates.
  * Requests to any other host pass through untouched.
+ *
+ * Every attempt except the last runs with short connect/read timeouts
+ * ([attemptConnectTimeoutMs], [attemptReadTimeoutMs]) so a server that accepts the
+ * connection but never answers costs seconds, not the client's full read timeout. The
+ * last attempt keeps [lastAttemptConnectTimeoutMs] and the client's read timeout, so a
+ * merely slow last server still gets its chance. A timeout never exceeds the client's
+ * own configuration.
  */
 class RadioBrowserFailoverInterceptor(
     private val pool: RadioBrowserServerPool,
@@ -26,6 +33,8 @@ class RadioBrowserFailoverInterceptor(
     private val maxAttempts: Int = 4,
     private val maxNonIdempotentAttempts: Int = 2,
     private val attemptConnectTimeoutMs: Int = ATTEMPT_CONNECT_TIMEOUT_MS,
+    private val attemptReadTimeoutMs: Int = ATTEMPT_READ_TIMEOUT_MS,
+    private val lastAttemptConnectTimeoutMs: Int = LAST_ATTEMPT_CONNECT_TIMEOUT_MS,
     private val onServerConfirmed: (HttpUrl) -> Unit = {},
 ) : Interceptor {
 
@@ -37,10 +46,6 @@ class RadioBrowserFailoverInterceptor(
         val idempotent = original.method == "GET" || original.method == "HEAD"
         val servers = pool.candidates()
             .take(if (idempotent) maxAttempts else maxNonIdempotentAttempts)
-        // A short connect timeout per attempt keeps the fallback fast; the read
-        // timeout stays whatever the client is configured with.
-        val attemptChain = chain.withConnectTimeout(attemptConnectTimeoutMs, TimeUnit.MILLISECONDS)
-
         var lastFailure: IOException? = null
         for ((index, server) in servers.withIndex()) {
             val request = original.newBuilder()
@@ -53,6 +58,13 @@ class RadioBrowserFailoverInterceptor(
                 )
                 .header("User-Agent", userAgent)
                 .build()
+            val attemptChain = if (index < servers.lastIndex) {
+                chain
+                    .withConnectTimeout(capped(attemptConnectTimeoutMs, chain.connectTimeoutMillis()), TimeUnit.MILLISECONDS)
+                    .withReadTimeout(capped(attemptReadTimeoutMs, chain.readTimeoutMillis()), TimeUnit.MILLISECONDS)
+            } else {
+                chain.withConnectTimeout(capped(lastAttemptConnectTimeoutMs, chain.connectTimeoutMillis()), TimeUnit.MILLISECONDS)
+            }
             val response = try {
                 attemptChain.proceed(request)
             } catch (e: IOException) {
@@ -77,9 +89,15 @@ class RadioBrowserFailoverInterceptor(
         throw lastFailure ?: IOException("No Radio Browser server available")
     }
 
+    /** [wanted], but never longer than the client's [configured] value (0 = no limit). */
+    private fun capped(wanted: Int, configured: Int): Int =
+        if (configured <= 0) wanted else minOf(wanted, configured)
+
     companion object {
         /** Host of the Retrofit base URL; it only marks requests this interceptor routes. */
         const val PLACEHOLDER_HOST = "all.api.radio-browser.info"
-        const val ATTEMPT_CONNECT_TIMEOUT_MS = 8_000
+        const val ATTEMPT_CONNECT_TIMEOUT_MS = 4_000
+        const val ATTEMPT_READ_TIMEOUT_MS = 4_000
+        const val LAST_ATTEMPT_CONNECT_TIMEOUT_MS = 8_000
     }
 }

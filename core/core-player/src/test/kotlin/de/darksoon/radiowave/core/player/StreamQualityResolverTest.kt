@@ -71,10 +71,9 @@ class StreamQualityResolverTest {
             override suspend fun getCachedStationVariants(station: Station): List<Station> = throw CancellationException()
         }
         StreamQualityResolver(repository, PlaybackTestSettings()).resolve(original, false)
-        Unit
     }
 
-    // REA 95fcb33: neue Auto-Logik — getaktetes Netz nimmt mobileAudioQuality, sonst wifiAudioQuality.
+    // Auto quality: metered network uses mobileAudioQuality, otherwise wifiAudioQuality.
     @Test fun `auto quality uses mobile preference on metered network`() = runTest {
         val low = original.copy(uuid = "two", streamUrl = "https://example.test/low", bitrate = 64)
         val repository = object : PlaybackTestStations() {
@@ -104,5 +103,37 @@ class StreamQualityResolverTest {
         val settings = PlaybackTestSettings().apply { update { it.copy(defaultAudioQuality = AppSettings.QUALITY_LOW) } }
         val resolved = StreamQualityResolver(repository, settings).resolve(original, false)
         assertEquals(original.copy(streamUrl = low.streamUrl, codec = "AAC", bitrate = 64), resolved)
+    }
+    private val carVariants = listOf(
+        original,
+        original.copy(uuid = "two", streamUrl = "https://example.test/128", bitrate = 128),
+        original.copy(uuid = "three", streamUrl = "https://example.test/96", bitrate = 96),
+        original.copy(uuid = "four", streamUrl = "https://example.test/64", bitrate = 64),
+    )
+    private val carRepository = object : PlaybackTestStations() {
+        override suspend fun getCachedStationVariants(station: Station) = carVariants
+    }
+
+    @Test fun `default mobile quality in the car is 128 kbps`() = runTest {
+        assertEquals(AppSettings.QUALITY_MEDIUM, PlaybackTestSettings().data.value.mobileAudioQuality)
+        val resolved = StreamQualityResolver(carRepository, PlaybackTestSettings()) { true }.resolve(original, true)
+        assertEquals(128, resolved.bitrate)
+    }
+
+    @Test fun `medium quality targets 128 kbps in the car too`() = runTest {
+        val settings = PlaybackTestSettings().apply { update { it.copy(defaultAudioQuality = AppSettings.QUALITY_MEDIUM) } }
+        assertEquals(128, StreamQualityResolver(carRepository, settings).resolve(original, true).bitrate)
+    }
+
+    @Test fun `explicit low mobile quality is respected in the car`() = runTest {
+        val settings = PlaybackTestSettings().apply { update { it.copy(mobileAudioQuality = AppSettings.QUALITY_LOW) } }
+        assertEquals(64, StreamQualityResolver(carRepository, settings) { true }.resolve(original, true).bitrate)
+    }
+
+    @Test fun `android auto limit caps high quality at 128 kbps`() = runTest {
+        val settings = PlaybackTestSettings().apply { update { it.copy(defaultAudioQuality = AppSettings.QUALITY_HIGH) } }
+        assertEquals(128, StreamQualityResolver(carRepository, settings).resolve(original, true).bitrate)
+        settings.update { it.copy(limitAndroidAutoQuality = false) }
+        assertEquals(192, StreamQualityResolver(carRepository, settings).resolve(original, true).bitrate)
     }
 }

@@ -5,7 +5,6 @@ package de.darksoon.radiowave.core.data.mapper
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-// REA 95fcb33: Tests zur rekonstruierten Namensbereinigung (tk2.m9638a).
 class StationNameCleanupTest {
 
     @Test

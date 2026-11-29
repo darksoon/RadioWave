@@ -140,7 +140,7 @@ private data class QuickGenreItem(
     val gradient: List<Color>,
 )
 
-// REA 95fcb33 (p000/AbstractC0920xz static, jb0.f9695t): all four quick genres now share the
+// all four quick genres now share the
 // theme's GenreGradient instead of individual colour pairs. Tags/icons unchanged.
 private val quickGenres = listOf(
     QuickGenreItem(
@@ -182,10 +182,10 @@ fun BrowseScreen(
     val showInsecureStreams by viewModel.showInsecureStreams.collectAsStateWithLifecycle()
     val directoryAvailable by viewModel.directoryAvailable.collectAsStateWithLifecycle()
     val stationMirrorEnabled by viewModel.stationMirrorEnabled.collectAsStateWithLifecycle()
-    // REA 95fcb33 (AbstractC0920xz#m11000b, m00.f12706i): genre selection lives in the ViewModel.
+    // genre selection lives in the ViewModel.
     val selectedGenre by viewModel.selectedGenre.collectAsStateWithLifecycle()
 
-    // REA 95fcb33 (C0475lz Fall 1): an initial genre selects the genre (tag load) instead of
+    // an initial genre selects the genre (tag load) instead of
     // being typed into the search field.
     LaunchedEffect(initialGenre) {
         if (initialGenre.isNotEmpty()) {
@@ -304,7 +304,7 @@ private fun BrowseContent(
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut(),
             ) {
-                // REA 95fcb33 (p000/C0844vy Fall 0): brand header instead of the plain title.
+                // brand header instead of the plain title.
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -554,7 +554,7 @@ private fun BrowseContent(
                     ) {
                         val currentSortLabel = sortOptionsLocalized.find { it.first == uiState.sortOption }?.second
                             ?: stringResource(R.string.browse_sort_popularity)
-                        // REA 95fcb33: primary statt RadioAccent (Hell-Theme).
+                        // primary statt RadioAccent (Hell-Theme).
                         Text(
                             text = stringResource(R.string.browse_sort_prefix, currentSortLabel),
                             style = MaterialTheme.typography.labelMedium,
@@ -650,7 +650,7 @@ private fun BrowseContent(
                             StationGridCard(
                                 station = station,
                                 showInsecureBadge = showInsecureStreams,
-                                // REA 95fcb33 (p000/C0771tz): also a favourite when another
+                                // also a favourite when another
                                 // variant of the same station is.
                                 isFavorite = station.uuid in favoriteIds ||
                                     station.duplicateKey() in favoriteDuplicateKeys,
@@ -914,7 +914,7 @@ private fun StationGridCard(
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
                     )
-                    // REA 95fcb33 (AbstractC0920xz#m11003e, Outlined.LockOpen): the orange
+                    // The orange
                     // "HTTP" pill on the card corner became a small open-lock badge on the logo.
                     if (showInsecureBadge && station.streamUrl.isInsecureHttpStream()) {
                         Box(

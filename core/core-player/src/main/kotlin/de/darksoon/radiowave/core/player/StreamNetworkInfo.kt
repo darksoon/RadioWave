@@ -12,12 +12,6 @@ import javax.inject.Singleton
 /**
  * Network type as seen by the automatic quality choice: "metered" means the mobile/
  * metered preference (`mobile_audio_quality`) applies, otherwise the Wi-Fi preference.
- *
- * REA 95fcb33: neue Klasse, p000/js4.java (nur ein Context-Feld); der Rumpf von
- * isMetered() ist in p000/C0486m9.java Fall 7 inlined. Methodenname `isMetered` ist aus
- * der Funktionsreferenz "isMetered()Z" belegt.
- * REA-UNSICHER: Klassenname geraten; @Singleton angenommen (Provider im Singleton-Switch
- * p000/C0498ml.java).
  */
 @Singleton
 class StreamNetworkInfo @Inject constructor(

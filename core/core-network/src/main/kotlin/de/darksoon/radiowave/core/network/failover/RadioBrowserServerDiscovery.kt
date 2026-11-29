@@ -39,7 +39,7 @@ class RadioBrowserServerDiscovery(
                 override fun onResponse(call: Call, response: Response) {
                     response.use {
                         if (!it.isSuccessful) return
-                        val servers = runCatching { parseServers(json, it.body?.string().orEmpty()) }
+                        val servers = runCatching { parseServers(json, it.body.string()) }
                             .getOrDefault(emptyList())
                         pool.updateServers(servers)
                     }

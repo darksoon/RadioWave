@@ -55,7 +55,7 @@ class RadioBrowserFailoverInterceptorTest {
 
         get().use { response ->
             assertEquals(200, response.code)
-            assertEquals("[]", response.body!!.string())
+            assertEquals("[]", response.body.string())
         }
         assertEquals(1, first.requestCount)
         assertEquals("/json/stations/topclick/5", second.takeRequest().path)
@@ -69,7 +69,7 @@ class RadioBrowserFailoverInterceptorTest {
         first.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
         second.enqueue(MockResponse().setBody("ok"))
 
-        get().use { assertEquals("ok", it.body!!.string()) }
+        get().use { assertEquals("ok", it.body.string()) }
         assertEquals(1, second.requestCount)
     }
 
@@ -78,7 +78,7 @@ class RadioBrowserFailoverInterceptorTest {
         first.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
         second.enqueue(MockResponse().setBody("ok"))
 
-        get().use { assertEquals("ok", it.body!!.string()) }
+        get().use { assertEquals("ok", it.body.string()) }
         assertEquals(1, first.requestCount)
         assertEquals(1, second.requestCount)
     }
@@ -98,7 +98,7 @@ class RadioBrowserFailoverInterceptorTest {
         second.enqueue(MockResponse().setBody("b"))
         get().close()
 
-        get().use { assertEquals("b", it.body!!.string()) }
+        get().use { assertEquals("b", it.body.string()) }
         assertEquals(1, first.requestCount)
         assertEquals(2, second.requestCount)
     }
@@ -141,7 +141,7 @@ class RadioBrowserFailoverInterceptorTest {
         val target = servers[2]
         target.enqueue(MockResponse().setBody("direct"))
         client.newCall(Request.Builder().url(target.url("/cover")).build()).execute()
-            .use { assertEquals("direct", it.body!!.string()) }
+            .use { assertEquals("direct", it.body.string()) }
         assertEquals(listOf(0, 0, 1), servers.map { it.requestCount })
         assertTrue(confirmed.isEmpty())
     }
@@ -157,5 +157,38 @@ class RadioBrowserFailoverInterceptorTest {
         val parsed = RadioBrowserServerDiscovery.parseServers(Json { ignoreUnknownKeys = true }, body)
         assertEquals(listOf("de1.api.radio-browser.info", "fi1.api.radio-browser.info"), parsed.map { it.host })
         assertTrue(parsed.all { it.scheme == "https" })
+    }
+    private fun clientWithShortAttempts(clientReadTimeoutMs: Long) = OkHttpClient.Builder()
+        .readTimeout(clientReadTimeoutMs, TimeUnit.MILLISECONDS)
+        .addInterceptor(
+            RadioBrowserFailoverInterceptor(pool, userAgent = "RadioWave/test", attemptReadTimeoutMs = 300),
+        )
+        .build()
+
+    @Test fun `hanging server is left after the short attempt timeout`() {
+        val (first, second) = order()
+        first.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        second.enqueue(MockResponse().setBody("ok"))
+        val slowClient = clientWithShortAttempts(clientReadTimeoutMs = 10_000)
+
+        val startedAt = System.nanoTime()
+        slowClient.newCall(Request.Builder().url("https://all.api.radio-browser.info/json/stats").build()).execute()
+            .use { assertEquals("ok", it.body.string()) }
+        val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
+        assertTrue("failover took $elapsedMs ms", elapsedMs < 3_000)
+        assertEquals(1, first.requestCount)
+    }
+
+    @Test fun `last attempt keeps the longer client read timeout`() {
+        val (first, second, third) = order()
+        first.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        second.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        // Slower than an intermediate attempt may take, but within the client timeout.
+        third.enqueue(MockResponse().setBody("late").setHeadersDelay(800, TimeUnit.MILLISECONDS))
+        val slowClient = clientWithShortAttempts(clientReadTimeoutMs = 5_000)
+
+        slowClient.newCall(Request.Builder().url("https://all.api.radio-browser.info/json/stats").build()).execute()
+            .use { assertEquals("late", it.body.string()) }
+        assertEquals(listOf(1, 1, 1), listOf(first, second, third).map { it.requestCount })
     }
 }

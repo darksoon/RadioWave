@@ -9,16 +9,17 @@ import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-// REA 95fcb33: komplett neue Datei. Fundstelle: p000/ap4.java (extends BaseAudioProcessor = rt),
-// Einbau über den RenderersFactory in PlayerControllerImpl (p000/qq2.java:514-574, Zeile 531).
-// REA-UNSICHER: Klassenname geraten; Logik und Konstanten sicher.
-
 /**
  * Pass-through [BaseAudioProcessor] that taps the decoded PCM for [AudioVisualizerTap].
  *
  * The audio itself is never modified: every buffer is copied unchanged to the output.
- * While capturing, the processor down-mixes to mono, keeps every 4th frame (so the effective
- * analysis rate is sampleRate / 4) and collects [WINDOW_SIZE] samples. A full window is
+ * While capturing, the processor down-mixes to mono, averages every [DECIMATION] frames into
+ * one sample (so the analysis rate is sampleRate / [DECIMATION]) and collects [WINDOW_SIZE]
+ * samples (≈ 46 ms at 44.1 kHz). Averaging instead of just keeping every n-th frame is the
+ * anti-alias filter: plain picking folded hi-hats and other content above the reduced
+ * Nyquist frequency back into the displayed bands. With a factor of 2 the analysis Nyquist
+ * is ≈ 11 kHz, so only content above ≈ 17 kHz could fold into the top band (≤ 5 kHz), and
+ * the pair average damps that further. A full window is
  * published at most every [MIN_PUBLISH_INTERVAL_NS] (≈ 15 fps); windows in between are
  * dropped. Only 16-bit PCM and float PCM are tapped — other encodings make the processor
  * inactive (Media3 then bypasses it).
@@ -26,11 +27,13 @@ import java.nio.ByteOrder
 @UnstableApi
 internal class VisualizerAudioProcessor(
     private val tap: AudioVisualizerTap,
+    private val publish: (FloatArray, Int) -> Unit = tap::submit,
 ) : BaseAudioProcessor() {
 
     private val window = FloatArray(WINDOW_SIZE)
     private var windowFill = 0
     private var frameCounter = 0
+    private var decimationSum = 0f
     private var lastPublishAtNs = 0L
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
@@ -47,6 +50,7 @@ internal class VisualizerAudioProcessor(
         if (!tap.isCapturing) {
             windowFill = 0
             frameCounter = 0
+            decimationSum = 0f
         } else {
             captureSamples(inputBuffer.duplicate().order(ByteOrder.nativeOrder()))
         }
@@ -65,21 +69,22 @@ internal class VisualizerAudioProcessor(
         if (frameSize <= 0) return
         while (buffer.remaining() >= frameSize) {
             val framePosition = buffer.position()
-            if (frameCounter++ % DECIMATION == 0) {
-                var sum = 0f
-                for (channel in 0 until channelCount) {
-                    val offset = framePosition + channel * bytesPerSample
-                    sum += if (isFloat) {
-                        buffer.getFloat(offset)
-                    } else {
-                        buffer.getShort(offset) / 32_768f
-                    }
+            for (channel in 0 until channelCount) {
+                val offset = framePosition + channel * bytesPerSample
+                decimationSum += if (isFloat) {
+                    buffer.getFloat(offset)
+                } else {
+                    buffer.getShort(offset) / 32_768f
                 }
-                window[windowFill++] = sum / channelCount
+            }
+            if (++frameCounter == DECIMATION) {
+                window[windowFill++] = decimationSum / (channelCount * DECIMATION)
+                frameCounter = 0
+                decimationSum = 0f
                 if (windowFill == window.size) {
                     val now = System.nanoTime()
                     if (now - lastPublishAtNs >= MIN_PUBLISH_INTERVAL_NS) {
-                        tap.submit(window, format.sampleRate / DECIMATION)
+                        publish(window, format.sampleRate / DECIMATION)
                         lastPublishAtNs = now
                     }
                     windowFill = 0
@@ -89,18 +94,18 @@ internal class VisualizerAudioProcessor(
         }
     }
 
-    // REA: ap4.mo696j = parameterloses onFlush(), das BaseAudioProcessor.onFlush(StreamMetadata)
-    // standardmäßig aufruft (p000/AbstractC0691rt.mo2209k).
+    // BaseAudioProcessor.onFlush(StreamMetadata) calls this parameterless variant by default.
     @Suppress("OVERRIDE_DEPRECATION")
     override fun onFlush() {
         windowFill = 0
         frameCounter = 0
+        decimationSum = 0f
         lastPublishAtNs = 0L
     }
 
-    private companion object {
-        const val WINDOW_SIZE = 512
-        const val DECIMATION = 4
+    internal companion object {
+        const val WINDOW_SIZE = 1_024
+        const val DECIMATION = 2
         const val MIN_PUBLISH_INTERVAL_NS = 66_000_000L
     }
 }

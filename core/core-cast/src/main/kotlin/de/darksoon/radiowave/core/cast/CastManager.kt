@@ -255,7 +255,7 @@ class CastManager @Inject constructor(
 
     private fun attachRemoteMediaClient(remoteMediaClient: RemoteMediaClient?) {
         radioPlayerManager.setExternalPlaybackStopper(
-            remoteMediaClient?.let { client -> { client.stop(); Unit } },
+            remoteMediaClient?.let { client -> { client.stop() } },
         )
         if (attachedRemoteMediaClient === remoteMediaClient) {
             updateRemotePlaybackState(remoteMediaClient)

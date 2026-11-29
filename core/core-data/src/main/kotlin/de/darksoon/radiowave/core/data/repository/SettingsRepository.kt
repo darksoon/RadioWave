@@ -29,10 +29,6 @@ import javax.inject.Singleton
  * Individual Flow<T> properties on [SettingsRepository] derive from this state
  * with [distinctUntilChanged] so a UI listening only to `themeMode` doesn't
  * recompose when an unrelated setting changes.
- *
- * REA 95fcb33: Feldreihenfolge und Defaults 1:1 aus dem Handy-Build (C0646ql: toString()
- * + No-Arg-Konstruktor). Die sechs neuen Felder stehen dort ganz vorne, wifi/mobile-
- * AudioQuality direkt hinter defaultAudioQuality.
  */
 data class AppSettingsState(
     // Live audio spectrum in the full-screen player (local analysis, no microphone).
@@ -59,8 +55,10 @@ data class AppSettingsState(
     val defaultAudioQuality: String = AppSettings.QUALITY_AUTO,
     // Only used when defaultAudioQuality == auto: chosen at station start by network type
     // (unmetered Wi-Fi/Ethernet vs. mobile or metered Wi-Fi). Values: low/medium/high.
+    // Mobile defaults to medium (~128 kbps) so the car on cellular data doesn't drop to
+    // 64 kbps; a value the user picked explicitly is stored and always wins.
     val wifiAudioQuality: String = AppSettings.QUALITY_HIGH,
-    val mobileAudioQuality: String = AppSettings.QUALITY_LOW,
+    val mobileAudioQuality: String = AppSettings.QUALITY_MEDIUM,
     val eqPreset: String = AppSettings.EQ_PRESET_FLAT,
     val allowMobileData: Boolean = true,
     val bufferProfile: String = AppSettings.BUFFER_MEDIUM,
@@ -111,7 +109,7 @@ open class SettingsRepository @Inject constructor(
     private object Keys {
         val VISUALIZER_ENABLED = booleanPreferencesKey(AppSettings.KEY_VISUALIZER_ENABLED)
         val PAUSE_FOR_NAVIGATION = booleanPreferencesKey(AppSettings.KEY_PAUSE_FOR_NAVIGATION)
-        // Comma-separated (no stringSet: order matters) — REA: Handy-Build liest mit split(",").
+        // Comma-separated (no stringSet: order matters), read with split(",").
         val HOME_GENRES = stringPreferencesKey(AppSettings.KEY_HOME_GENRES)
         val HOME_START_GENRE = stringPreferencesKey(AppSettings.KEY_HOME_START_GENRE)
         val HOME_SHOW_RECENT = booleanPreferencesKey(AppSettings.KEY_HOME_SHOW_RECENT)
@@ -223,10 +221,6 @@ open class SettingsRepository @Inject constructor(
     /**
      * Saves the home-screen layout in one transaction ("Startseite anpassen" → Speichern).
      * If the remembered start genre is no longer selected it falls back to the first one.
-     *
-     * REA 95fcb33: Logik aus jadx handy p000/C0749td.java (Fall 1), Aufruf aus dem
-     * HomeViewModel (p000/fn0.java → qs1). REA-UNSICHER: Methoden-/Parametername geraten,
-     * Parameterreihenfolge (genres, showRecent, showDiscover) gesichert.
      */
     suspend fun setHomeLayout(genres: List<String>, showRecent: Boolean, showDiscover: Boolean) = edit { p ->
         val sanitized = HomeGenres.sanitize(genres)
@@ -239,7 +233,7 @@ open class SettingsRepository @Inject constructor(
 
     /**
      * Remembers the last selected genre tab on the home screen; ignored if the genre is not
-     * part of the current selection. REA 95fcb33: p000/tm0.java Fall 14. REA-UNSICHER: Name.
+     * part of the current selection.
      */
     suspend fun setHomeStartGenre(genre: String) = edit { p ->
         val genres = HomeGenres.sanitize(p[Keys.HOME_GENRES]?.split(",").orEmpty())
@@ -259,8 +253,7 @@ open class SettingsRepository @Inject constructor(
     suspend fun setNotificationShowNext(v: Boolean) = edit { it[Keys.NOTIFICATION_SHOW_NEXT] = v }
     suspend fun setDefaultAudioQuality(v: String) = edit { it[Keys.DEFAULT_AUDIO_QUALITY] = v }
 
-    // REA 95fcb33: beide Setter prüfen per require() auf low/medium/high ("Failed requirement."
-    // in p000/ni4.java → Lambda hh4); "auto" ist hier nicht erlaubt.
+    // Both setters only accept low/medium/high (require); "auto" is not allowed here.
     suspend fun setWifiAudioQuality(v: String) = edit {
         require(v in FIXED_QUALITIES)
         it[Keys.WIFI_AUDIO_QUALITY] = v
@@ -314,7 +307,7 @@ open class SettingsRepository @Inject constructor(
     }
 
     private fun Preferences.toState(): AppSettingsState {
-        // REA 95fcb33: p000/C0648qn.java Fall 12 — Genres werden beim Lesen normalisiert, das
+        // Genres werden beim Lesen normalisiert, das
         // Start-Genre fällt auf das erste gewählte Genre zurück, wenn es nicht (mehr) enthalten ist.
         val homeGenres = HomeGenres.sanitize(this[Keys.HOME_GENRES]?.split(",").orEmpty())
         val storedStartGenre = this[Keys.HOME_START_GENRE] ?: HomeGenres.DEFAULT_START_GENRE
@@ -338,7 +331,7 @@ open class SettingsRepository @Inject constructor(
             notificationShowNext = this[Keys.NOTIFICATION_SHOW_NEXT] ?: true,
             defaultAudioQuality = this[Keys.DEFAULT_AUDIO_QUALITY] ?: AppSettings.QUALITY_AUTO,
             wifiAudioQuality = this[Keys.WIFI_AUDIO_QUALITY] ?: AppSettings.QUALITY_HIGH,
-            mobileAudioQuality = this[Keys.MOBILE_AUDIO_QUALITY] ?: AppSettings.QUALITY_LOW,
+            mobileAudioQuality = this[Keys.MOBILE_AUDIO_QUALITY] ?: AppSettings.QUALITY_MEDIUM,
             eqPreset = this[Keys.EQ_PRESET] ?: AppSettings.EQ_PRESET_FLAT,
             allowMobileData = this[Keys.ALLOW_MOBILE_DATA] ?: true,
             bufferProfile = this[Keys.BUFFER_PROFILE] ?: AppSettings.BUFFER_MEDIUM,

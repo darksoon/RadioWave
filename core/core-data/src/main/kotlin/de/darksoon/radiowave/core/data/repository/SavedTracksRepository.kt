@@ -17,15 +17,6 @@ import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/*
- * REA 95fcb33: Repository = p000/u94.java, DataStore-Property = p000/v94.java
- * ("saved_tracks"), Key "bookmarks_v1", Speichern = p000/wo0.java (default-Zweig) +
- * p000/d00.java Fall 6, Entfernen = d00.java Fall 5 (über C0485m8 Fall 9),
- * Alles löschen = p000/C0475lz.java Fall 13 (über rn0 Fall 2).
- * Hilt-Provider liegt im selben Singleton-Switch wie SettingsRepository (p000/C0498ml.java).
- * REA-UNSICHER: Klassen-/Methodennamen und das Paket core.data.repository sind geraten.
- */
-
 // Separate file from "settings" so clearing settings never touches the bookmarks.
 private val Context.savedTracksStore by preferencesDataStore(name = "saved_tracks")
 

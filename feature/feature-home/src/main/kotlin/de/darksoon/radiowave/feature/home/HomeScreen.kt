@@ -95,24 +95,8 @@ import de.darksoon.radiowave.feature.home.R
 import de.darksoon.radiowave.feature.savedtracks.SavedTracksButton
 
 /*
- * REA 95fcb33 — Startseite, komplett neu als LazyColumn mit festen Item-Keys.
- * Fundstellen (jadx handy, p000/):
- *   HomeScreen            = ls1.java#m6465h          HomeContent       = ls1.java#m6463f
- *   ContinueListeningCard = ls1.java#m6459b (+ w91 Fall 1, tr1 Fall 1)
- *   GenreTile             = ls1.java#m6462e          Genre-Reihe       = v91 Fall 1 + C0507mu Fall 7 + is1 Fall 0
- *   StationRow            = ls1.java#m6466i (+ C0144cz Fall 1, C0882wz Fall 1)
- *   RecentStationCard     = ls1.java#m6469l + C0255fz Fall 1
- *   FavoriteStationGrid   = ls1.java#m6460c + wa2 Fall 5, Tile = m6461d, "+N" = m6468k
- *   SectionTitle          = ls1.java#m6470m (+ y91 Fall 3)
- *   CustomizeHomeDialog   = ls1.java#m6464g + C0470lu Fall 1, fa1 Fall 1, C0491me Fall 3,
- *                           C0507mu Fall 8, C0882wz default, C0697rz Fall 16, C0808uz Fall 2,
- *                           C0845vz Fall 3, C0946yo Fall 2/3, ls1#m6467j
- *   Header ("brand")      = C0580ot Fall 15          Suchkarte ("search") = C0255fz Fall 6 + ke0 Fall 25
- *   Personalisieren-Zeile = C0946yo Fall 1           Genre-Titel = C0255fz Fall 7
- *   Lade-/Fehler-Items    = C0580ot Fall 16, C0993zy Fall 4/6/7
- *   StationArtwork        = ls1.java#m6471n, ArtworkFallback = ls1.java#m6458a
- * Entfallen gegenüber v1.0.19: EmptyStartCard, ErrorState als Vollbild (jetzt Item "load_error"),
- * Column+verticalScroll (jetzt LazyColumn), blur() in RecentStationCard.
+ * Startseite als LazyColumn mit festen Item-Keys (brand, search, Genre-Reihe, Weiterhören,
+ * Favoriten, Zuletzt gehört, Entdecken, Lade-/Fehler-Items).
  */
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -121,7 +105,7 @@ fun HomeScreen(
     onStationClick: (Station) -> Unit,
     onViewAllFavorites: () -> Unit,
     onNavigateToBrowse: (String) -> Unit = {},
-    // REA 95fcb33: Shell reicht den (ggf. Cast-) Player-Zustand und dessen Play/Pause durch;
+    // Shell reicht den (ggf. Cast-) Player-Zustand und dessen Play/Pause durch;
     // null = eigener Zustand aus dem ViewModel.
     playerState: PlayerState? = null,
     onTogglePlayPause: (() -> Unit)? = null,
@@ -205,7 +189,7 @@ private fun HomeContent(
         uiState.recentStations.distinctBy { it.duplicateKeyOrUuid() }.take(12)
     }
     val continueStation = currentStation ?: recentStations.firstOrNull()
-    // Discover = top stations minus favourites (recent ones may appear again — REA: v1.0.19
+    // Discover = top stations minus favourites (recent ones may appear again — v1.0.19
     // excluded recent too, the handy build only excludes favourites).
     val discoverStations = remember(uiState.topStations, uiState.favoriteStations) {
         val favoriteKeys = uiState.favoriteStations.map { it.duplicateKeyOrUuid() }.toSet()
@@ -338,7 +322,7 @@ private fun HomeContent(
                 item(key = "discover_title") {
                     SectionTitle(
                         title = if (showSimilar) {
-                            stringResource(R.string.home_section_similar_because, currentStation!!.name)
+                            stringResource(R.string.home_section_similar_because, currentStation.name)
                         } else {
                             stringResource(R.string.home_section_discover)
                         },
@@ -358,7 +342,6 @@ private fun HomeContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     TextButton(onClick = onRetry) {
-                        // REA: Handy-Build nutzt hier ebenfalls home_genre_retry (C0580ot Fall 19).
                         Text(stringResource(R.string.home_genre_retry))
                     }
                 }
@@ -404,7 +387,7 @@ private fun HomeHeader() {
 
 /**
  * Entry to the station/genre search. Home has no inline search field — the card opens
- * Browse with an empty query (REA 95fcb33: p000/wr1.java Fall 0 → onNavigateToBrowse("")).
+ * Browse with an empty query.
  */
 @Composable
 private fun HomeSearchCard(onClick: () -> Unit) {
@@ -718,7 +701,6 @@ private fun CustomizeToggleRow(
  * Compact favorites grid: small logo tiles in up to [FAVORITE_GRID_MAX_ROWS] rows, so a
  * phone shows eight favorites at once without horizontal swiping. When there are more
  * favorites than fit, the last cell becomes a "+N" tile that opens the full list.
- * REA 95fcb33: unverändert gegenüber v1.0.19 (wa2 Fall 5).
  */
 @Composable
 private fun FavoriteStationGrid(
@@ -925,7 +907,6 @@ private fun SectionTitle(
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 shape = RoundedCornerShape(12.dp),
             ) {
-                // REA 95fcb33: p000/y91.java Fall 3 — identisch zu v1.0.19.
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -973,7 +954,7 @@ private fun RecentStationCard(
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
         ) {
-            // REA 95fcb33: der blur(16.dp) aus v1.0.19 ist entfallen, nur noch der Verlauf.
+            // der blur(16.dp) aus v1.0.19 ist entfallen, nur noch der Verlauf.
             Box(
                 modifier = Modifier
                     .matchParentSize()

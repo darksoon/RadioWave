@@ -11,9 +11,7 @@ import kotlinx.serialization.Serializable
  * [id] is a SHA-256 over the normalised "artist\u0000title" pair, so saving the same song
  * twice (even from another station) updates the existing bookmark instead of duplicating it.
  *
- * REA: Klassenname und Paket sind durch den Serialisierungs-Deskriptor
- * "de.darksoon.radiowave.core.model.SavedTrack" belegt (handy p000/l94.java), Feldnamen
- * und -reihenfolge ebenfalls (id, title, artist?, stationName, savedAt).
+ * Stored as JSON: class name, package and field names are part of the stored format.
  */
 @Serializable
 data class SavedTrack(

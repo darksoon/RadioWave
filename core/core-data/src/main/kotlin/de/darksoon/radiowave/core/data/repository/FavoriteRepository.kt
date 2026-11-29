@@ -17,9 +17,7 @@ interface FavoriteRepository {
     /**
      * Removes the favorite with [uuid] (no-op when it is not a favorite).
      *
-     * REA 95fcb33 (p000/l00.java Fall 0 → c91.m1540c = FavoriteDao.deleteByUuid): Browse entfernt
-     * damit alle Favoriten-Varianten desselben Senders. REA-UNSICHER: Name geraten, R8 hat die
-     * Methode in den Aufrufer inline'd.
+     * Browse uses it to remove every favourite variant of the same station.
      */
     suspend fun removeFavorite(uuid: String)
     suspend fun reorderFavorites(stationIds: List<String>)

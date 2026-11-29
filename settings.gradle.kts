@@ -32,7 +32,7 @@ include(":feature:feature-browse")
 include(":feature:feature-favorites")
 include(":feature:feature-player")
 include(":feature:feature-settings")
-// REA 95fcb33: neues Modul für "Gemerkte Titel" (Rekonstruktions-Entscheidung, siehe report/agenten/startseite.md)
+// Saved tracks ("Gemerkte Titel"), shared by home and player.
 include(":feature:feature-savedtracks")
 
 // Android Auto

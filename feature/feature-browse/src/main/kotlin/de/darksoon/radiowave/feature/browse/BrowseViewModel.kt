@@ -90,7 +90,7 @@ class BrowseViewModel @Inject constructor(
     private val _selectedCountry = MutableStateFlow<String?>(null)
     val selectedCountry: StateFlow<String?> = _selectedCountry.asStateFlow()
 
-    // REA 95fcb33 (p000/m00.java f12705h/f12706i): the quick-genre selection moved from the
+    // the quick-genre selection moved from the
     // screen (remember) into the ViewModel. A selected genre is loaded by TAG instead of being
     // typed into the search field.
     private val _selectedGenre = MutableStateFlow<String?>(null)
@@ -123,7 +123,7 @@ class BrowseViewModel @Inject constructor(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
-    // REA 95fcb33 (p000/m00.java f12722y, C0648qn Fall 2): duplicate keys of all favorites, so a
+    // duplicate keys of all favorites, so a
     // directory variant of a favourite station (other stream URL/bitrate) also shows the heart.
     val favoriteDuplicateKeys: StateFlow<Set<String>> = favoriteRepository.getFavorites()
         .map { favs -> favs.mapNotNull { it.duplicateKey() }.toSet() }
@@ -143,7 +143,7 @@ class BrowseViewModel @Inject constructor(
 
     /** [forceRefresh]: explicit user refresh — bypass the repository's TTL cache once. */
     private fun loadInitial(forceRefresh: Boolean = false) {
-        // REA 95fcb33 (p000/m00.java#m6587i): a selected quick genre wins over search/country.
+        // a selected quick genre wins over search/country.
         val genre = _selectedGenre.value
         if (genre != null) {
             loadStationsByGenre(genre, forceRefresh)
@@ -157,11 +157,8 @@ class BrowseViewModel @Inject constructor(
         }
     }
 
-    // REA 95fcb33 (p000/m00.java Konstruktor, Ende): query, country AND genre are combined and
-    // debounced together; the first emission performs the initial load (the explicit
-    // loadInitial() + drop(1) of v1.0.19 is gone).
-    // REA-UNSICHER: Reihenfolge debounce → distinctUntilChanged aus der Operator-Verschachtelung
-    // (ym0/td1 = debounce(250), n10.m6944t = distinctUntilChanged) abgeleitet.
+    // Query, country AND genre are combined and debounced together; the first emission
+    // performs the initial load.
     @OptIn(FlowPreview::class)
     private fun setupSearch() {
         combine(
@@ -180,7 +177,6 @@ class BrowseViewModel @Inject constructor(
         favoriteRepository.getFavorites().first().mapTo(HashSet()) { it.uuid }
     }
 
-    // REA 95fcb33 (p000/m00.java#m6587i Zweig 1, c00 Fall 0, b00 Fall 0, a00 Fall 1):
     // genre = Radio-Browser tag, optionally narrowed to the selected country.
     private fun loadStationsByGenre(genre: String, forceRefresh: Boolean = false) {
         resultsJob?.cancel()
@@ -225,7 +221,7 @@ class BrowseViewModel @Inject constructor(
         resultsJob = stationRepository.getTopStations(forceRefresh)
             .onStart { _uiState.update { it.copy(isLoading = true) } }
             .onEach { stations ->
-                // REA 95fcb33 (c00 Fall 1 → d00 Fall 0): variants collapsed, favourite preferred.
+                // variants collapsed, favourite preferred.
                 val favoriteIds = currentFavoriteIds()
                 val sorted = withContext(Dispatchers.Default) {
                     collapseDuplicateStations(
@@ -259,7 +255,7 @@ class BrowseViewModel @Inject constructor(
         resultsJob = stationRepository.getStationsByCountry(countryCode, forceRefresh)
             .onStart { _uiState.update { it.copy(isLoading = true) } }
             .onEach { stations ->
-                // REA 95fcb33 (C0158dc Fall 2 → C0474ly Fall 1): + collapseDuplicateStations.
+                // + collapseDuplicateStations.
                 val favoriteIds = currentFavoriteIds()
                 val sorted = withContext(Dispatchers.Default) {
                     val filtered = if (query.isNotBlank()) {
@@ -298,7 +294,7 @@ class BrowseViewModel @Inject constructor(
         resultsJob = stationRepository.searchStations(query, forceRefresh)
             .onStart { _uiState.update { it.copy(isLoading = true) } }
             .onEach { stations ->
-                // REA 95fcb33 (C0698s Fall 6 → b00 Fall 1): + collapseDuplicateStations.
+                // + collapseDuplicateStations.
                 val favoriteIds = currentFavoriteIds()
                 val sorted = withContext(Dispatchers.Default) {
                     collapseDuplicateStations(
@@ -330,14 +326,13 @@ class BrowseViewModel @Inject constructor(
     // ─── Public actions ───────────────────────────────────────────────────────
 
     fun onSearchQueryChange(query: String) {
-        // REA 95fcb33 (AbstractC0920xz az Fall 0): typing leaves genre mode.
+        // typing leaves genre mode.
         _selectedGenre.value = null
         _searchQuery.value = query
     }
 
     /**
      * Selects (or clears with null/blank) a quick genre. Clears the search text.
-     * REA 95fcb33 (p000/m00.java#m6588j, smali geprüft). REA-UNSICHER: Name geraten.
      */
     fun selectGenre(genre: String?) {
         _selectedGenre.value = genre?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
@@ -377,7 +372,7 @@ class BrowseViewModel @Inject constructor(
     }
 
     fun toggleFavorite(station: Station) {
-        // REA 95fcb33 (p000/l00.java Fall 0): if any favourite is a variant of this station
+        // if any favourite is a variant of this station
         // (same duplicateKey), remove all of those variants; otherwise toggle as before.
         viewModelScope.launch {
             val key = station.duplicateKey()

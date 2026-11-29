@@ -40,15 +40,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.darksoon.radiowave.core.model.SavedTrack
 
 /*
- * REA 95fcb33: Alles aus p000/z03.java#m11363a (SavedTracksButton) und #m11364b
- * (SaveTrackButton) plus deren Lambdas:
- *  - Listen-Dialog: C0343ic Fall 7 (Schließen), C0780u7 Fall 22 (Löschen-Knopf nur bei
- *    nicht-leerer Liste), me0 Fall 4 (Titel), C0470lu Fall 3 + C0640qf Fall 7 (LazyColumn),
- *    is1 Fall 1 (Zeile), C0808uz Fall 4/5 (Kopieren/Entfernen), C0845vz Fall 5 (Löschen-Icon).
- *  - Bestätigung: C0780u7 Fall 21 + C0197ee Fall 26, C0343ic Fall 6, me0 Fall 2/3.
- *  - Speichern-Knopf: p000/op3.java default-Zweig (Speichern bzw. Entfernen = Umschalter).
- * Verwendung: Startseiten-Header (iconOnly = true, Farbe primary) und Player
- * (C0299h5.java ~Z. 4226: SaveTrackButton + SavedTracksButton nebeneinander, Farbe Weiß).
+ * SavedTracksButton (list dialog with copy/remove per row, "delete all" only for a non-empty
+ * list, with confirmation) and SaveTrackButton (toggles save/remove).
+ * Used in the Home header (iconOnly = true, colour primary) and the player.
  */
 
 /**

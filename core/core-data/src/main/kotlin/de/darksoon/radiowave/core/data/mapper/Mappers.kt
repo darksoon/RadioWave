@@ -17,11 +17,10 @@ import de.darksoon.radiowave.core.network.dto.RadioBrowserTag
  * Mappers for converting between domain models and entities/DTOs.
  */
 
-// REA 95fcb33 (tk2.f20493a/f20494b, tk2.m9638a): Codec-/Bitraten-Anhänge im
-// Sendernamen ("Radio X - MP3 128k", "Radio X | AAC+ 64 kbps", "Radio X - HLS")
+// Codec-/Bitraten-Anhänge im Sendernamen ("Radio X - MP3 128k", "Radio X | AAC+ 64 kbps", "Radio X - HLS")
 // werden für die Anzeige entfernt. Angewendet auf Radio-Browser-DTOs, den
 // Stations-Cache sowie die Fallback-Zuordnung von Favoriten/Zuletzt gehört –
-// NICHT auf eigene Sender. Name der Funktion/Konstanten geraten.
+// NICHT auf eigene Sender.
 private val CODEC_BITRATE_SUFFIX = Regex(
     "(?i)\\s*[-–—|]?\\s*(?:aac(?:\\s*plus|\\+)?|mp3|ogg|opus|hls)\\s*(?:hd\\s*)?\\d{2,4}\\s*k(?:bps)?\\s*$",
 )

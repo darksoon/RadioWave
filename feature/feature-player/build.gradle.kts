@@ -11,7 +11,7 @@ android {
 dependencies {
     implementation(project(":core:core-model"))
     implementation(project(":core:core-cast"))
-    // REA 95fcb33: "Titel merken"/"Gemerkte Titel" im Player (Modul vom Agenten "startseite").
+    // Save track / saved tracks buttons in the player.
     implementation(project(":feature:feature-savedtracks"))
 
     implementation(libs.media3.cast)
