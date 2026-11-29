@@ -53,6 +53,7 @@ Die oeffentliche Roadmap liegt in [ROADMAP.de.md](./ROADMAP.de.md).
 - 45.000+ Sender ueber Radio Browser
 - Album-Cover ueber die iTunes Search API
 - Launcher Quick Actions fuer `Suche`, `Favoriten`, `Player` und `Settings`
+- Startbildschirm-Widget mit allen Favoriten (Liste oder Logo-Raster), Antippen startet, Play/Pause
 - Android Auto mit Favoriten, Quick Access, Suche und Vor/Zurueck im Car-Player
 - Chromecast / Google Cast mit direkter Geräteauswahl aus dem Player
 - Sleep Timer und direkte Teilen-Aktion im Fullscreen-Player
@@ -224,7 +225,10 @@ Eine Internetradio-App muss mit dem Internet sprechen. Das sind alle Verbindunge
 | Stream-Server der Sender | Waehrend der Wiedergabe | Eine normale HTTP(S)-Anfrage fuer den Stream (IP-Adresse, User-Agent `RadioWave/1.0`) | Gehoert zur Wiedergabe; reine HTTP-Sender lassen sich unter Einstellungen -> Speicher & Daten ausblenden |
 | Server fuer Senderlogos/Cover | Wenn eine Liste, der Player, die Benachrichtigung oder Android Auto ein Logo oder Cover zeigt | Eine Bildanfrage an den im Verzeichniseintrag genannten Server (IP-Adresse) | Nicht einstellbar |
 | Google Cast (Google-Play-Dienste, Default Media Receiver) | Nur beim Oeffnen des Cast-Dialogs oder beim Casten | Geraetesuche im lokalen Netz; beim Casten gehen Stream-URL, Sendername und Logo-URL an das Cast-Geraet, das sich dann selbst mit dem Stream-Server verbindet | Cast nicht nutzen |
+| Spotify (`open.spotify.com`) | Nur beim Antippen von „Spotify“ im Player oder neben einem gemerkten Titel | Oeffnet einen Suchlink mit Interpret und Titel in der Spotify-App oder im Browser; vor dem Antippen wird nichts gesendet | Nicht antippen |
 | GitHub | Nur beim Antippen eines GitHub-Links oder von „GitHub-Issue oeffnen“ | Was du dort selbst absendest | Nicht antippen |
+
+Das Startbildschirm-Widget baut keine eigenen Verbindungen auf: Senderlogos kommen nur aus dem lokalen Bildcache der App, sonst zeigt es die Initialen des Senders.
 
 Wiedergabeverlauf, Favoriten und Geraetekennungen werden nirgendwohin gesendet.
 

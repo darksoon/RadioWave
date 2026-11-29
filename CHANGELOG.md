@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Home-screen widget with your favourites (in app order) as a list or, on wide widgets, as logo tiles: tap a station to play it, play/pause and the current station on top. Resizable, follows light/dark mode and the app's dynamic-colours setting; logos come only from the app's image cache (no extra downloads), otherwise initials. Playback starts through the playback service directly from the tap, so it works under Android 17's background-audio rules, and the Wi-Fi-only setting applies just like in the app.
+- “Spotify” button in the player and next to saved songs: opens a Spotify search for the current artist and title (Spotify app if installed, otherwise the browser). Only shown for a real song, and nothing is sent before you tap it.
+
 ## [1.0.20] - 2026-11-01
 
 ### Added

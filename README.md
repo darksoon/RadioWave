@@ -53,6 +53,7 @@ The public roadmap is available in [ROADMAP.md](./ROADMAP.md).
 - 45,000+ stations via Radio Browser
 - Album art lookup via the iTunes Search API
 - Launcher quick actions for `Search`, `Favorites`, `Player`, and `Settings`
+- Home-screen widget with all favorites (list or logo grid), tap to play, play/pause
 - Android Auto support with favorites, quick access, search, and previous/next in the car player
 - Chromecast / Google Cast support with direct route selection from the player
 - Sleep timer and direct share action in the fullscreen player
@@ -224,7 +225,10 @@ An internet radio app has to talk to the internet. These are all connections Rad
 | Station stream hosts | While playing | A normal HTTP(S) request for the stream (IP address, `RadioWave/1.0` user agent) | Inherent to playback; plain-HTTP stations can be hidden in Settings -> Storage & Data |
 | Station logo / cover image hosts | When a list, the player, the notification or Android Auto shows a logo or cover | An image request to the host named in the directory entry (IP address) | Not configurable |
 | Google Cast (Google Play services, Default Media Receiver) | Only when you open the Cast dialog or cast | Device discovery on the local network; while casting, the stream URL, station name and logo URL go to the Cast device, which then connects to the stream host itself | Don't use Cast |
+| Spotify (`open.spotify.com`) | Only when you tap "Spotify" in the player or next to a saved song | Opens a search link with artist and title in the Spotify app or your browser; nothing is sent before the tap | Don't tap it |
 | GitHub | Only when you tap a GitHub link or "Open GitHub issue" | Whatever you choose to submit there | Don't tap it |
+
+The home-screen widget makes no connections of its own: station logos come only from the app's local image cache, otherwise it shows the station's initials.
 
 The app does not send playback history, favorites or device identifiers anywhere.
 
