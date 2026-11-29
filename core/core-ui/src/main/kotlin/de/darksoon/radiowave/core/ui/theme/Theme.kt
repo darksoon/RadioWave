@@ -6,6 +6,7 @@ import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -57,6 +58,10 @@ private val LightColorScheme = lightColorScheme(
     outline = LightBorder,
     outlineVariant = LightBorder,
 )
+
+/** Brand schemes for surfaces outside the Compose UI tree (home-screen widget's GlanceTheme). */
+val RadioWaveDarkColorScheme: ColorScheme get() = PremiumDarkColorScheme
+val RadioWaveLightColorScheme: ColorScheme get() = LightColorScheme
 
 @Composable
 fun RadioWaveTheme(

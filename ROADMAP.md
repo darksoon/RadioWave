@@ -108,6 +108,8 @@ This roadmap is intended for GitHub and keeps the public product status compact.
 - Content-policy blocklist: stations of designated terrorist organizations excluded from every directory surface and purged from local data (Google Play Violent Extremism compliance)
 - Settings on DataStore (`SettingsRepository`) with automatic migration from the old SharedPreferences
 - Stability pass after the 2026-09 audit: sleep timer runs on the player thread and also stops Cast; mobile-data policy enforced on resume, restart and network change; CI runs the core module unit tests; stations start from their known URL without waiting for the directory (quality variants fetched once with a short cap and cached); offline directory honours Wi-Fi-only on first enable, survives "clear cache" and drops stations removed upstream; fuzzy search off the main thread; one shared validation for manual add, playlist and favorites import (http(s) + host, size/entry limits, content-policy blocklist)
+- Home-screen favorites widget (Jetpack Glance): all favorites in app order as list or logo grid, tap to play, now-playing row with play/pause; resizable, light/dark/dynamic colors, logos only from the local image cache; starts the Media3 playback service directly from the tap (Android 17 background-audio rules) with the same mobile-data policy as in the app
+- "Spotify" button in the player and next to saved songs: opens a Spotify search for artist and title, only on tap
 
 ## In Progress
 
@@ -130,7 +132,6 @@ This roadmap is intended for GitHub and keeps the public product status compact.
 - Podcasts MVP as a dedicated area
 - Android TV / Google TV base (Leanback launcher, D-pad/focus navigation, TV layout MVP)
 - Chromecast expansion
-- Quick-access playback widget — scope as favorites-selectable (a glanceable list/grid to pick any favorite), not just a resume-last button; that narrower version is a recurring complaint about other radio-app widgets
 - Favorite groups (e.g. Car, Work, Relax), offered the same way in Android Auto
 - Local song bookmarks: save heard titles (metadata with station and time) to a list and share them — optional, deletable, no audio recording
 - More transitions, motion, and shimmer

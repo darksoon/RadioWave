@@ -107,6 +107,8 @@ Diese Roadmap ist fuer GitHub gedacht und zeigt den oeffentlichen Produktstatus 
 - Content-Policy-Blockliste: Sender designierter Terror-Organisationen auf allen Verzeichnis-Oberflaechen ausgeschlossen und aus lokalen Daten entfernt (Google-Play-Violent-Extremism-Compliance)
 - Einstellungen auf DataStore (`SettingsRepository`) mit automatischer Migration aus den alten SharedPreferences
 - Stabilitaetsrunde nach dem Audit 2026-09: Sleep-Timer laeuft auf dem Player-Thread und stoppt auch Cast; Mobildaten-Sperre gilt auch bei Fortsetzen, Neustart und Netzwechsel; CI fuehrt die Unit-Tests der Core-Module aus; Sender starten mit ihrer bekannten URL ohne Warten auf das Verzeichnis (Qualitaetsvarianten einmal mit kurzem Zeitlimit geholt und gecacht); Offline-Verzeichnis beachtet "nur WLAN" schon beim ersten Aktivieren, uebersteht "Cache leeren" und entfernt upstream geloeschte Sender; Fuzzy-Suche abseits des Main-Threads; eine gemeinsame Pruefung fuer manuelles Hinzufuegen, Playlist- und Favoriten-Import (http(s) + Host, Groessen-/Eintragslimits, Content-Policy-Blockliste)
+- Favoriten-Widget fuer den Startbildschirm (Jetpack Glance): alle Favoriten in App-Reihenfolge als Liste oder Logo-Raster, Antippen startet den Sender, Zeile "Laeuft gerade" mit Play/Pause; Groesse anpassbar, hell/dunkel/dynamische Farben, Logos nur aus dem lokalen Bildcache; startet den Media3-Wiedergabedienst direkt aus dem Tipp (Android-17-Regeln fuer Hintergrund-Audio) mit derselben Mobildaten-Sperre wie in der App
+- "Spotify"-Knopf im Player und neben gemerkten Titeln: oeffnet eine Spotify-Suche nach Interpret und Titel, nur beim Antippen
 
 ## In Arbeit
 
@@ -128,7 +130,6 @@ Diese Roadmap ist fuer GitHub gedacht und zeigt den oeffentlichen Produktstatus 
 - Podcasts-MVP als eigener Bereich
 - Android TV / Google TV Basis (Leanback-Launcher, D-Pad-/Focus-Navigation, TV-Layout-MVP)
 - Chromecast-Ausbau
-- Schneller Playback-Widget-Zugriff — als favoriten-waehlbar konzipieren (uebersichtliche Liste/Grid zur Auswahl eines beliebigen Favoriten), nicht nur ein "letzten Sender fortsetzen"-Knopf; diese engere Variante ist eine wiederkehrende Beschwerde bei anderen Radio-App-Widgets
 - Favoritengruppen (z. B. Auto, Arbeit, Entspannung), gleich auch in Android Auto
 - Lokale Song-Merkliste: gehoerte Titel (Metadaten mit Sender und Zeit) merken und teilen — optional, loeschbar, keine Audioaufnahme
 - Mehr Transitions, Motion und Shimmer

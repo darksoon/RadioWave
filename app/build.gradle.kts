@@ -95,6 +95,7 @@ dependencies {
     // Saved tracks (its Hilt ViewModel must be visible in the app graph).
     implementation(project(":feature:feature-savedtracks"))
     implementation(project(":feature:feature-settings"))
+    implementation(project(":feature:feature-widget"))
     
     implementation(project(":auto"))
     

@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Home-screen widget with your favourites (in app order) as a list or, on wide widgets, as logo tiles: tap a station to play it, play/pause and the current station on top. Resizable, follows light/dark mode and the app's dynamic-colours setting; logos come only from the app's image cache (no extra downloads), otherwise initials. Playback starts through the playback service directly from the tap, so it works under Android 17's background-audio rules, and the Wi-Fi-only setting applies just like in the app.
+- “Spotify” button in the player and next to saved songs: opens a Spotify search for the current artist and title (Spotify app if installed, otherwise the browser). Only shown for a real song, and nothing is sent before you tap it.
+
 ### Changed
 - Automatic quality on mobile data now defaults to medium (about 128 kbps) instead of low (64 kbps), also in Android Auto and the car mode; medium no longer drops to 96 kbps in the car. A quality you picked yourself is kept. The Wi-Fi and mobile quality settings show the estimated MB per hour.
 - Radio Browser server failover is much faster: a server that accepts the connection but doesn't answer is left after a few seconds instead of the full timeout.

@@ -34,6 +34,7 @@ include(":feature:feature-player")
 include(":feature:feature-settings")
 // Saved tracks ("Gemerkte Titel"), shared by home and player.
 include(":feature:feature-savedtracks")
+include(":feature:feature-widget")
 
 // Android Auto
 include(":auto")

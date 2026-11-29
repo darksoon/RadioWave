@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.darksoon.radiowave.core.model.SavedTrack
+import de.darksoon.radiowave.core.model.TrackInfo
 
 /*
  * SavedTracksButton (list dialog with copy/remove per row, "delete all" only for a non-empty
@@ -183,6 +184,9 @@ private fun SavedTrackRow(
                 Text(text = artist, style = MaterialTheme.typography.bodyMedium)
             }
             Text(text = track.stationName, style = MaterialTheme.typography.bodySmall)
+        }
+        TrackInfo.fromMetadata(track.artist, track.title, stationName = null)?.let { info ->
+            SpotifySearchIconButton(info)
         }
         IconButton(onClick = onCopy) {
             Icon(

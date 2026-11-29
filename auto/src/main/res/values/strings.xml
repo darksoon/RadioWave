@@ -15,4 +15,8 @@
     <string name="auto_next">Next station</string>
     <string name="auto_continue_listening">▶ Continue: %1$s</string>
     <string name="auto_surprise_me">🎲 Surprise me: %1$s</string>
+    <!-- Home-screen widget start requests (WidgetPlaybackRequests) -->
+    <string name="auto_widget_starting">Starting station…</string>
+    <string name="auto_widget_wifi_only">Wi-Fi only – mobile data is off. Connect to Wi-Fi or allow mobile data in Settings.</string>
+    <string name="auto_widget_no_station">Station not found. Open RadioWave and pick a favorite.</string>
 </resources>

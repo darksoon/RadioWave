@@ -15,4 +15,8 @@
     <string name="auto_next">Naechster Sender</string>
     <string name="auto_continue_listening">▶ Weiter hoeren: %1$s</string>
     <string name="auto_surprise_me">🎲 Ueberrasch mich: %1$s</string>
+    <!-- Home-screen widget start requests (WidgetPlaybackRequests) -->
+    <string name="auto_widget_starting">Sender wird gestartet…</string>
+    <string name="auto_widget_wifi_only">Nur WLAN – mobile Daten sind aus. Verbinde dich mit einem WLAN oder erlaube mobile Daten in den Einstellungen.</string>
+    <string name="auto_widget_no_station">Sender nicht gefunden. Öffne RadioWave und wähle einen Favoriten.</string>
 </resources>

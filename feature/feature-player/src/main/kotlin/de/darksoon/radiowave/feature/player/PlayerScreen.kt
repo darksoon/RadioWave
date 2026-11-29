@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -112,6 +113,7 @@ import de.darksoon.radiowave.core.ui.theme.WarningAmber
 import de.darksoon.radiowave.feature.player.R
 import de.darksoon.radiowave.feature.savedtracks.SaveTrackButton
 import de.darksoon.radiowave.feature.savedtracks.SavedTracksButton
+import de.darksoon.radiowave.feature.savedtracks.SpotifySearchButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -378,14 +380,22 @@ fun PlayerScreen(
             }
 
             // Save the current title + list of saved titles (feature-savedtracks).
-            Row(
+            // FlowRow: with the Spotify button three labels can exceed a narrow phone width.
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 SaveTrackButton(
                     title = metadataTitle,
                     artist = metadataArtist,
+                    stationName = station.name,
+                    tint = Color.White,
+                )
+                // Only for a real song; opens a Spotify search link on tap, nothing before.
+                SpotifySearchButton(
+                    artist = metadataArtist,
+                    title = metadataTitle,
                     stationName = station.name,
                     tint = Color.White,
                 )
