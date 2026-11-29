@@ -166,7 +166,7 @@
     <string name="settings_auto_off">Android Auto: Autoplay aus</string>
     <string name="settings_auto_on">Android Auto: Autoplay an</string>
     <string name="settings_auto_quality_explanation">Gilt im Qualitätsmodus Auto beim Senderstart. Für Mobilfunk muss die Wiedergabe erlaubt sein.</string>
-    <string name="settings_auto_quality_help">Auto wählt beim Senderstart die WLAN- oder Mobilfunkpräferenz. Getaktetes WLAN nutzt die Mobilfunkpräferenz. Änderungen gelten ab dem nächsten Senderstart; laufende Wiedergabe wird nicht unterbrochen.</string>
+    <string name="settings_auto_quality_help">Auto wählt beim Senderstart die WLAN- oder Mobilfunkpräferenz (Standard: Hoch im WLAN, Mittel ≈ 128 kbps im Mobilfunk, auch im Auto). Getaktetes WLAN nutzt die Mobilfunkpräferenz. Änderungen gelten ab dem nächsten Senderstart; laufende Wiedergabe wird nicht unterbrochen.</string>
     <string name="settings_cache_explanation">Leert temporäre Such- und Cover-Suchdaten. Ein aktiviertes lokales Senderverzeichnis bleibt erhalten.</string>
     <string name="settings_cancel">Abbrechen</string>
     <string name="settings_car_category">Auto &amp; Geräte</string>

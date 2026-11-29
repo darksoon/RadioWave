@@ -166,7 +166,7 @@
     <string name="settings_auto_off">Android Auto: autoplay off</string>
     <string name="settings_auto_on">Android Auto: autoplay on</string>
     <string name="settings_auto_quality_explanation">Used in Auto quality mode when starting a station. Mobile streaming must be allowed.</string>
-    <string name="settings_auto_quality_help">Auto selects the Wi-Fi or mobile preference at station start. Metered Wi-Fi uses the mobile preference. Changes apply at the next station start; playback is not interrupted.</string>
+    <string name="settings_auto_quality_help">Auto selects the Wi-Fi or mobile preference at station start (default: high on Wi-Fi, medium ≈ 128 kbps on mobile data, also in the car). Metered Wi-Fi uses the mobile preference. Changes apply at the next station start; playback is not interrupted.</string>
     <string name="settings_cache_explanation">Clears temporary search and cover lookup data. An enabled local station directory is kept.</string>
     <string name="settings_cancel">Cancel</string>
     <string name="settings_car_category">Car &amp; devices</string>

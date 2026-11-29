@@ -23,8 +23,8 @@ object DataUsageEstimate {
         val kbps = when (quality) {
             AppSettings.QUALITY_LOW -> LOW_KBPS
             AppSettings.QUALITY_HIGH -> HIGH_KBPS
-            // AUTO currently resolves the same as MEDIUM in StreamQualityResolver (no live
-            // adaptive-bitrate logic yet — see ROADMAP.md) — same estimate is honest, not a bug.
+            // AUTO resolves to the Wi-Fi or mobile preference at station start; the UI shows
+            // the estimate for those two choices, medium is the neutral fallback here.
             AppSettings.QUALITY_MEDIUM, AppSettings.QUALITY_AUTO -> MEDIUM_KBPS
             else -> MEDIUM_KBPS
         }

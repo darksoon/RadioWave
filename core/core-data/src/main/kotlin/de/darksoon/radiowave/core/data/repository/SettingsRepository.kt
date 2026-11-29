@@ -59,8 +59,10 @@ data class AppSettingsState(
     val defaultAudioQuality: String = AppSettings.QUALITY_AUTO,
     // Only used when defaultAudioQuality == auto: chosen at station start by network type
     // (unmetered Wi-Fi/Ethernet vs. mobile or metered Wi-Fi). Values: low/medium/high.
+    // Mobile defaults to medium (~128 kbps) so the car on cellular data doesn't drop to
+    // 64 kbps; a value the user picked explicitly is stored and always wins.
     val wifiAudioQuality: String = AppSettings.QUALITY_HIGH,
-    val mobileAudioQuality: String = AppSettings.QUALITY_LOW,
+    val mobileAudioQuality: String = AppSettings.QUALITY_MEDIUM,
     val eqPreset: String = AppSettings.EQ_PRESET_FLAT,
     val allowMobileData: Boolean = true,
     val bufferProfile: String = AppSettings.BUFFER_MEDIUM,
@@ -338,7 +340,7 @@ open class SettingsRepository @Inject constructor(
             notificationShowNext = this[Keys.NOTIFICATION_SHOW_NEXT] ?: true,
             defaultAudioQuality = this[Keys.DEFAULT_AUDIO_QUALITY] ?: AppSettings.QUALITY_AUTO,
             wifiAudioQuality = this[Keys.WIFI_AUDIO_QUALITY] ?: AppSettings.QUALITY_HIGH,
-            mobileAudioQuality = this[Keys.MOBILE_AUDIO_QUALITY] ?: AppSettings.QUALITY_LOW,
+            mobileAudioQuality = this[Keys.MOBILE_AUDIO_QUALITY] ?: AppSettings.QUALITY_MEDIUM,
             eqPreset = this[Keys.EQ_PRESET] ?: AppSettings.EQ_PRESET_FLAT,
             allowMobileData = this[Keys.ALLOW_MOBILE_DATA] ?: true,
             bufferProfile = this[Keys.BUFFER_PROFILE] ?: AppSettings.BUFFER_MEDIUM,

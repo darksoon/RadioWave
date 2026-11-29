@@ -1049,6 +1049,10 @@ fun SettingsScreen(
                 options = fixedQualityOptions(),
                 selectedValue = settingsFlow.value.wifiAudioQuality,
                 onSelected = viewModel::setWifiAudioQuality,
+                hint = stringResource(
+                    R.string.settings_data_usage_estimate,
+                    DataUsageEstimate.megabytesPerHour(settingsFlow.value.wifiAudioQuality).roundToInt(),
+                ),
                 enabled = defaultAudioQuality == AppSettings.QUALITY_AUTO,
                 disabledHint = stringResource(R.string.settings_auto_quality_explanation),
             )
@@ -1064,6 +1068,10 @@ fun SettingsScreen(
                 options = fixedQualityOptions(),
                 selectedValue = settingsFlow.value.mobileAudioQuality,
                 onSelected = viewModel::setMobileAudioQuality,
+                hint = stringResource(
+                    R.string.settings_data_usage_estimate,
+                    DataUsageEstimate.megabytesPerHour(settingsFlow.value.mobileAudioQuality).roundToInt(),
+                ),
                 enabled = defaultAudioQuality == AppSettings.QUALITY_AUTO && allowMobileData,
                 disabledHint = stringResource(R.string.settings_auto_quality_explanation),
             )
@@ -1640,6 +1648,7 @@ private fun SettingChoiceRow(
     onSelected: (String) -> Unit,
     enabled: Boolean = true,
     disabledHint: String? = null,
+    hint: String? = null,
 ) {
     var showDialog by rememberSaveable { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
@@ -1659,9 +1668,10 @@ private fun SettingChoiceRow(
             color = colors.primary,
             style = MaterialTheme.typography.bodyMedium,
         )
-        if (!enabled && disabledHint != null) {
+        val shownHint = if (enabled) hint else disabledHint
+        if (shownHint != null) {
             Text(
-                text = disabledHint,
+                text = shownHint,
                 color = colors.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )

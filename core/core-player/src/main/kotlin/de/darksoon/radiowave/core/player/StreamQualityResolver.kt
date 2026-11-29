@@ -127,13 +127,15 @@ class StreamQualityResolver internal constructor(
         if (withKnownBitrate.isEmpty()) return originalStation.withStreamOf(candidates.first())
 
         val baseTargetKbps = when (quality) {
-            AppSettings.QUALITY_LOW -> 64
-            AppSettings.QUALITY_MEDIUM -> if (automotiveMode) 96 else 128
-            AppSettings.QUALITY_HIGH -> 192
-            else -> 128
+            AppSettings.QUALITY_LOW -> LOW_KBPS
+            // Medium is the same in the car: the former 96 kbps car target left many stations
+            // on their 64 kbps variant over mobile data.
+            AppSettings.QUALITY_MEDIUM -> MEDIUM_KBPS
+            AppSettings.QUALITY_HIGH -> HIGH_KBPS
+            else -> MEDIUM_KBPS
         }
         val targetKbps = if (automotiveMode && limitAndroidAutoQuality) {
-            minOf(baseTargetKbps, 128)
+            minOf(baseTargetKbps, ANDROID_AUTO_LIMIT_KBPS)
         } else {
             baseTargetKbps
         }
@@ -157,5 +159,9 @@ class StreamQualityResolver internal constructor(
 
     private companion object {
         const val DIRECTORY_LOOKUP_TIMEOUT_MS = 1_500L
+        const val LOW_KBPS = 64
+        const val MEDIUM_KBPS = 128
+        const val HIGH_KBPS = 192
+        const val ANDROID_AUTO_LIMIT_KBPS = 128
     }
 }
