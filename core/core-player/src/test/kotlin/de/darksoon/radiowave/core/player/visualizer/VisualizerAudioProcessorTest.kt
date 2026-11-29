@@ -24,7 +24,7 @@ class VisualizerAudioProcessorTest {
         val windows = mutableListOf<Pair<FloatArray, Int>>()
         val processor = VisualizerAudioProcessor(tap) { samples, rate -> windows += samples.copyOf() to rate }
         processor.configure(AudioProcessor.AudioFormat(sampleRate, 2, C.ENCODING_PCM_FLOAT))
-        processor.flush()
+        processor.flush(AudioProcessor.StreamMetadata.DEFAULT)
 
         val frames = VisualizerAudioProcessor.WINDOW_SIZE * VisualizerAudioProcessor.DECIMATION
         val buffer = ByteBuffer.allocateDirect(frames * 2 * 4).order(ByteOrder.nativeOrder())

@@ -1,17 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">RadioWave</string>
-    <string name="app_slogan">Internetradio, wie es sein sollte.</string>
     <string name="nav_home">Start</string>
     <string name="nav_browse">Suchen</string>
     <string name="nav_favorites">Favoriten</string>
     <string name="nav_settings">Einstellungen</string>
     <string name="toast_favorite_added">Zu Favoriten hinzugefuegt</string>
     <string name="toast_favorite_removed">Aus Favoriten entfernt</string>
-    <string name="update_dialog_release_notes_fallback">Keine Versionshinweise verfuegbar.</string>
-    <string name="first_run_title">Willkommen bei RadioWave</string>
-    <string name="first_run_body">Kurze Hinweise zum Start:\n- Android Auto kann sparsame Streams bevorzugen; das lässt sich in den Einstellungen anpassen.\n- Die Akku-Optimierung für die App sollte deaktiviert werden.\n- Versionshinweise und „Was ist neu?“ findest du in den Einstellungen.</string>
-    <string name="first_run_confirm">Verstanden</string>
     <string name="onboarding_step_welcome_title">Werbefreies Radio für jeden Tag</string>
     <string name="onboarding_step_welcome_body">RadioWave bringt dir schnelles Internetradio ohne Werbung, Konten oder verstecktes Tracking.</string>
     <string name="onboarding_step_search_title">Sender schnell finden</string>
@@ -20,17 +15,10 @@
     <string name="onboarding_step_player_body">Nutze Miniplayer, Fullscreen-Player, Benachrichtigung und Lockscreen-Steuerung, um entspannt weiterzuhören.</string>
     <string name="onboarding_step_auto_title">Android Auto bleibt unter deiner Kontrolle</string>
     <string name="onboarding_step_auto_body">RadioWave unterstützt Android Auto, echte Sendernavigation mit Vor/Weiter und eine optionale sparsame Auto-Qualität in den Einstellungen.</string>
-    <string name="onboarding_step_updates_title">Updates und Versionshinweise sind integriert</string>
-    <string name="onboarding_step_updates_body">Du kannst Versionshinweise öffnen, „Was ist neu?“ ansehen und diese Einführung jederzeit in den Einstellungen erneut starten.</string>
-    <string name="onboarding_progress">Schritt %1$d von %2$d</string>
     <string name="onboarding_skip">Überspringen</string>
     <string name="onboarding_back">Zurück</string>
     <string name="onboarding_next">Weiter</string>
     <string name="onboarding_finish">Fertig</string>
-    <string name="whats_new_title">Neu in %1$s</string>
-    <string name="whats_new_confirm">Alles klar</string>
-    <string name="whats_new_open_release">Release öffnen</string>
-    <string name="whats_new_empty">Gerade sind keine Versionshinweise verfügbar.</string>
     <string name="shortcut_search_short">Suche</string>
     <string name="shortcut_search_long">Sender-Suche oeffnen</string>
     <string name="shortcut_favorites_short">Favoriten</string>

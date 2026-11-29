@@ -322,7 +322,7 @@ private fun HomeContent(
                 item(key = "discover_title") {
                     SectionTitle(
                         title = if (showSimilar) {
-                            stringResource(R.string.home_section_similar_because, currentStation!!.name)
+                            stringResource(R.string.home_section_similar_because, currentStation.name)
                         } else {
                             stringResource(R.string.home_section_discover)
                         },

@@ -1,17 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">RadioWave</string>
-    <string name="app_slogan">Internet radio, the way it should be.</string>
     <string name="nav_home">Home</string>
     <string name="nav_browse">Browse</string>
     <string name="nav_favorites">Favorites</string>
     <string name="nav_settings">Settings</string>
     <string name="toast_favorite_added">Added to favorites</string>
     <string name="toast_favorite_removed">Removed from favorites</string>
-    <string name="update_dialog_release_notes_fallback">No release notes available.</string>
-    <string name="first_run_title">Welcome to RadioWave</string>
-    <string name="first_run_body">Quick setup notes:\n- Android Auto can prefer efficient streams; you can change this in settings.\n- Battery optimization should be disabled for the app.\n- Release notes and “What’s new” are available in settings.</string>
-    <string name="first_run_confirm">Understood</string>
     <string name="onboarding_step_welcome_title">Ad-free radio, built for daily use</string>
     <string name="onboarding_step_welcome_body">RadioWave gives you fast internet radio without ads, accounts, or hidden tracking.</string>
     <string name="onboarding_step_search_title">Find stations quickly</string>
@@ -20,17 +15,10 @@
     <string name="onboarding_step_player_body">Use the mini player, fullscreen player, notification controls, and lockscreen controls to keep listening smoothly.</string>
     <string name="onboarding_step_auto_title">Android Auto stays under your control</string>
     <string name="onboarding_step_auto_body">RadioWave supports Android Auto, previous/next station navigation, and an optional efficient in-car quality limit in settings.</string>
-    <string name="onboarding_step_updates_title">Updates and release notes are built in</string>
-    <string name="onboarding_step_updates_body">You can open release notes, view “What’s new”, and restart this introduction anytime from settings.</string>
-    <string name="onboarding_progress">Step %1$d of %2$d</string>
     <string name="onboarding_skip">Skip</string>
     <string name="onboarding_back">Back</string>
     <string name="onboarding_next">Next</string>
     <string name="onboarding_finish">Finish</string>
-    <string name="whats_new_title">What’s new in %1$s</string>
-    <string name="whats_new_confirm">Got it</string>
-    <string name="whats_new_open_release">Open release</string>
-    <string name="whats_new_empty">No release notes available right now.</string>
     <string name="shortcut_search_short">Search</string>
     <string name="shortcut_search_long">Open station search</string>
     <string name="shortcut_favorites_short">Favorites</string>

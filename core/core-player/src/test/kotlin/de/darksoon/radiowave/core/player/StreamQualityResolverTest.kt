@@ -71,7 +71,6 @@ class StreamQualityResolverTest {
             override suspend fun getCachedStationVariants(station: Station): List<Station> = throw CancellationException()
         }
         StreamQualityResolver(repository, PlaybackTestSettings()).resolve(original, false)
-        Unit
     }
 
     // Auto quality: metered network uses mobileAudioQuality, otherwise wifiAudioQuality.

@@ -41,8 +41,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -94,8 +94,9 @@ fun CarModeScreen(
         else -> R.string.car_mode_paused
     }
     var showRecent by rememberSaveable { mutableStateOf(false) }
-    val configuration = LocalConfiguration.current
-    val isWide = configuration.screenWidthDp > configuration.screenHeightDp
+    // Window size, not the screen: split screen / free-form windows report their own size.
+    val windowSize = LocalWindowInfo.current.containerSize
+    val isWide = windowSize.width > windowSize.height
     val stations = remember(uiState.favoriteStations, uiState.recentStations, showRecent) {
         (if (showRecent) uiState.recentStations else uiState.favoriteStations)
             .distinctBy { it.uuid }

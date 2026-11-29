@@ -55,7 +55,7 @@ class RadioBrowserFailoverInterceptorTest {
 
         get().use { response ->
             assertEquals(200, response.code)
-            assertEquals("[]", response.body!!.string())
+            assertEquals("[]", response.body.string())
         }
         assertEquals(1, first.requestCount)
         assertEquals("/json/stations/topclick/5", second.takeRequest().path)
@@ -69,7 +69,7 @@ class RadioBrowserFailoverInterceptorTest {
         first.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
         second.enqueue(MockResponse().setBody("ok"))
 
-        get().use { assertEquals("ok", it.body!!.string()) }
+        get().use { assertEquals("ok", it.body.string()) }
         assertEquals(1, second.requestCount)
     }
 
@@ -78,7 +78,7 @@ class RadioBrowserFailoverInterceptorTest {
         first.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
         second.enqueue(MockResponse().setBody("ok"))
 
-        get().use { assertEquals("ok", it.body!!.string()) }
+        get().use { assertEquals("ok", it.body.string()) }
         assertEquals(1, first.requestCount)
         assertEquals(1, second.requestCount)
     }
@@ -98,7 +98,7 @@ class RadioBrowserFailoverInterceptorTest {
         second.enqueue(MockResponse().setBody("b"))
         get().close()
 
-        get().use { assertEquals("b", it.body!!.string()) }
+        get().use { assertEquals("b", it.body.string()) }
         assertEquals(1, first.requestCount)
         assertEquals(2, second.requestCount)
     }
@@ -141,7 +141,7 @@ class RadioBrowserFailoverInterceptorTest {
         val target = servers[2]
         target.enqueue(MockResponse().setBody("direct"))
         client.newCall(Request.Builder().url(target.url("/cover")).build()).execute()
-            .use { assertEquals("direct", it.body!!.string()) }
+            .use { assertEquals("direct", it.body.string()) }
         assertEquals(listOf(0, 0, 1), servers.map { it.requestCount })
         assertTrue(confirmed.isEmpty())
     }
