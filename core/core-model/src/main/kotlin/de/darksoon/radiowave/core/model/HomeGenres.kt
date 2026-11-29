@@ -7,10 +7,7 @@ import java.util.Locale
 /**
  * The genres the customisable Home screen offers. Each one has a bundled tile image
  * (genre_*_v1.webp), which is why the set is fixed instead of coming from the directory.
- *
- * REA-UNSICHER: Paket/Name geraten. Im Handy-Build ist das ein eigenes Objekt (p000/qr1.java),
- * genutzt von SettingsRepository (Lesen/Schreiben von "home_genres"/"home_start_genre").
- * Die Liste und die Normalisierung sind exakt aus dem Dekompilat übernommen.
+ * Used by SettingsRepository to read and write "home_genres"/"home_start_genre".
  */
 object HomeGenres {
     val ALL: List<String> = listOf("techno", "rock", "jazz", "chillout")

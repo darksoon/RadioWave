@@ -52,7 +52,7 @@ class RecentRepositoryImpl @Inject constructor(
 
 private fun RecentEntity.toStation(): Station = Station(
     uuid = stationUuid,
-    name = cleanStationName(stationName), // REA 95fcb33 (oa1 Fall: tk2.m9638a)
+    name = cleanStationName(stationName),
     streamUrl = streamUrl,
     homepageUrl = homepageUrl,
     faviconUrl = faviconUrl,

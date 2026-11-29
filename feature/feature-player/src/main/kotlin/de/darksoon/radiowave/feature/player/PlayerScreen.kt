@@ -116,11 +116,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-// REA 95fcb33: PlayerScreen = p000/C0299h5.java m4137s (3785-4759), Release p000/C0318h5.java
-// m4977l. Geändert: Hintergrund (Cover-Farbverlauf + Header-Grafik statt Unschärfe),
-// keine Endlos-Animationen mehr (Cover-"Atmen", pulsierender LIVE-Punkt, rotierender Ring),
-// neue Zeile "Titel merken"/"Gemerkte Titel", Audio-Spektrum + Audioausgabe, Cover im
-// Hochformat 82 % breit, Akzentfarben aus dem Theme statt Türkis/Pink-Literalen.
+// Full-screen player: background from the cover colour + header art, no endless animations,
+// save-track row, audio spectrum + audio output, cover 82 % wide in portrait, accent colours
+// from the theme.
 
 @Composable
 fun PlayerScreen(
@@ -213,8 +211,7 @@ fun PlayerScreen(
     val liveStatus = resolveLiveStatus(playerState, isWifiRequiredError)
     val connectedForMs = connectedDurationMs(playerState, nowElapsedMs)
 
-    // REA 95fcb33: Hintergrundfarbe aus dem Cover (C0825vf Fall 4, ArtworkColors.kt). Das
-    // geladene Drawable meldet PlayerArtwork über onArtworkLoaded; beide States hängen an der
+    // Hintergrundfarbe aus dem Cover. Das geladene Drawable meldet PlayerArtwork über onArtworkLoaded; beide States hängen an der
     // URL, damit ein Senderwechsel nicht kurz die alte Farbe zeigt.
     var artworkDrawable by remember(artworkUrl) { mutableStateOf<Drawable?>(null) }
     var artworkColor by remember(artworkUrl) { mutableStateOf(DarkBackground) }
@@ -249,7 +246,7 @@ fun PlayerScreen(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .height(220.dp),
-            // REA-UNSICHER: ContentScale-Konstante fj0.f6094b — Crop angenommen.
+            // Background art: fill the width, cropping top/bottom is fine.
             contentScale = ContentScale.Crop,
             alpha = 0.22f,
         )
@@ -380,8 +377,7 @@ fun PlayerScreen(
                 station.tags.filter { it.isNotBlank() && it.length <= 20 }.take(3)
             }
 
-            // REA 95fcb33: neu — "Titel merken" + Liste der gemerkten Titel (Modul
-            // feature-savedtracks, p000/z03.java m11364b / m11363a).
+            // Save the current title + list of saved titles (feature-savedtracks).
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -396,7 +392,7 @@ fun PlayerScreen(
                 SavedTracksButton(tint = Color.White)
             }
 
-            // REA 95fcb33: neu — Spektrum-Schalter, Audioausgabe und Spektrum (za0.m11516d).
+            // Spectrum toggle, audio output and spectrum.
             AudioVisualizerSection(isPlaying = isPlaying, isCasting = isCasting)
 
             if (isLandscape) {
@@ -416,7 +412,6 @@ fun PlayerScreen(
                         artworkUrl = artworkUrl,
                         onArtworkLoaded = { artworkDrawable = it },
                         stationName = station.name,
-                        isPlaying = isPlaying,
                         isBuffering = playerState.isBuffering,
                     )
 
@@ -581,7 +576,7 @@ fun PlayerScreen(
                 Spacer(modifier = Modifier.height(20.dp))
 
                 PlayerArtwork(
-                    // REA 95fcb33: 82 % Breite, zentriert (vorher volle Breite).
+                    // 82 % width, centred.
                     modifier = Modifier
                         .fillMaxWidth(0.82f)
                         .aspectRatio(1f)
@@ -589,7 +584,6 @@ fun PlayerScreen(
                     artworkUrl = artworkUrl,
                     onArtworkLoaded = { artworkDrawable = it },
                     stationName = station.name,
-                    isPlaying = isPlaying,
                     isBuffering = playerState.isBuffering,
                 )
 
@@ -711,7 +705,7 @@ fun PlayerScreen(
                         onClick = onPreviousFavoriteClick ?: onPreviousStationClick,
                         contentDescription = stringResource(previousDescription),
                     )
-                    // REA 95fcb33: zeigt "Pause" auch beim Verbinden/Puffern (passend zu
+                    // zeigt "Pause" auch beim Verbinden/Puffern (passend zu
                     // togglePlayPause, das dann ebenfalls pausiert).
                     MainPlaybackButton(
                         isPlaying = isPlaying || playerState.isLoading || playerState.isBuffering,
@@ -859,14 +853,10 @@ private fun PlayerArtwork(
     artworkUrl: String?,
     onArtworkLoaded: (Drawable) -> Unit,
     stationName: String,
-    @Suppress("UNUSED_PARAMETER") isPlaying: Boolean,
     isBuffering: Boolean,
 ) {
-    // REA 95fcb33 (C0299h5.m4131p): eigener ImageRequest — Software-Bitmap (allowHardware
-    // false), damit ArtworkColors die Pixel lesen kann; 220-ms-Crossfade. Kein Skalieren
-    // mehr beim Abspielen; isPlaying wird nicht mehr ausgewertet.
-    // REA-UNSICHER: ob isPlaying als Parameter erhalten blieb, ist nicht sicher (im
-    // Dekompilat wird er übergeben, aber nicht in die Änderungsmaske aufgenommen).
+    // Own ImageRequest — software bitmap (allowHardware false) so ArtworkColors can read
+    // the pixels; 220 ms crossfade.
     val context = LocalContext.current
     val request = remember(artworkUrl, context) {
         ImageRequest.Builder(context)
@@ -1005,7 +995,7 @@ private fun LiveStatusRow(
 
 @Composable
 private fun LiveBadge(isLive: Boolean) {
-    // REA 95fcb33 (C0299h5.m4126m): Punkt statisch (kein Pulsieren mehr), Farbe LiveRed.
+    // Punkt statisch (kein Pulsieren mehr), Farbe LiveRed.
     val red = LiveRed
     Row(
         modifier = Modifier
@@ -1160,7 +1150,7 @@ private fun MainPlaybackButton(
     isPlaying: Boolean,
     onClick: () -> Unit,
 ) {
-    // REA 95fcb33 (C0299h5.m4129o + p000/x91.java default-Fall): kein rotierender Ring mehr,
+    // kein rotierender Ring mehr,
     // Verlauf in den Akzentfarben des Themes, Innenkreis DarkBackground.
     Surface(
         onClick = onClick,
@@ -1229,9 +1219,7 @@ private fun PlayerIconButton(
 
 @Composable
 private fun ArtworkFallback(text: String) {
-    // REA 95fcb33 (C0299h5.m4106c): statt Anfangsbuchstabe auf Türkis-Verlauf nun Header-Grafik
-    // unten, darüber Wortmarke und Sendername (max. 2 Zeilen).
-    // REA-UNSICHER: ContentScale beider Bilder (fj0.f6094b) — Crop angenommen.
+    // Header art at the bottom, wordmark and station name (max. 2 lines) on top.
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1255,7 +1243,8 @@ private fun ArtworkFallback(text: String) {
                 painter = painterResource(CoreUiR.drawable.radiowave_wordmark_v2),
                 contentDescription = null,
                 modifier = Modifier.fillMaxWidth(),
-                contentScale = ContentScale.Crop,
+                // The logo must never be cut off, e.g. in a small artwork box.
+                contentScale = ContentScale.Fit,
             )
             Text(
                 text = text,

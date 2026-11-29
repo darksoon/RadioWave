@@ -84,7 +84,6 @@ fun FloatingPlayerBar(
     val currentStation: Station? = playerState.currentStation
     val isPlaying: Boolean = playerState.isPlaying
     val isBuffering: Boolean = playerState.isBuffering
-    // REA 95fcb33 (p000/AbstractC0395jt.java m5452J, Release p000/n52.java m7840d):
     // Farbe des Covers aus dem Vollbild-Player (ArtworkColorCache) tönt den Hintergrund;
     // Play/Pause zeigt "Pause" auch beim Verbinden; LIVE-Punkt pulsiert nicht mehr;
     // die Unschärfe (blur 18 dp) über dem Glanz-Verlauf ist entfallen.

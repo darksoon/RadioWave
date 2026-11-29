@@ -10,7 +10,6 @@ import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.sin
 
-// REA 95fcb33: neue Tests für die rekonstruierte Spektrum-Analyse und die Stream-Ausweichwahl.
 class VisualizerAndFailoverTest {
 
     @Test fun `silence yields sixteen empty bands`() {

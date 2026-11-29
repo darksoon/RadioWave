@@ -28,10 +28,6 @@ import de.darksoon.radiowave.core.ui.R
  * Brand header for the top-level screens (Browse "browse_title", Favorites
  * "favorites_screen_title"): the v2 header art on the right at 70 % opacity, the wordmark
  * (light variant on light backgrounds) on top, and the screen title as a heading below.
- *
- * REA 95fcb33: p000/n63.java#m6996a(String, Modifier). Aufrufer: p000/C0844vy.java Fall 0
- * (Browse), p000/C0255fz.java Fall 5 (Favoriten). Ersetzt den bg_nebula-Look aus v1.0.19.
- * REA-UNSICHER: Name und Ablage in core-ui geraten (wird von zwei Feature-Modulen benutzt).
  */
 @Composable
 fun RadioWaveScreenHeader(

@@ -8,11 +8,6 @@ import java.util.Locale
 /*
  * Radio-browser lists the same station many times (one entry per stream URL/bitrate).
  * Home (and other lists) collapse those variants to one card.
- *
- * REA-UNSICHER: Datei/Paket geraten. Im Handy-Build: Schlüssel = p000/hr4.java,
- * Zusammenfassen = p000/d43.java#m2127e. Die Funktionen werden auch von anderen
- * Bildschirmen benutzt (b00/d00/C0474ly/l00/wi0/tm0/C0771tz/C0648qn) — falls ein anderer
- * Agent sie schon an anderer Stelle rekonstruiert hat, bitte zusammenführen.
  */
 
 private val WHITESPACE = Regex("\\s+")

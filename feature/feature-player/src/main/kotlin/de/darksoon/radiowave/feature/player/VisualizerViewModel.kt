@@ -16,12 +16,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-// REA 95fcb33: neue Datei. Fundstellen: p000/C0096bp.java (ViewModel: Felder tap, settings,
-// settings-StateFlow mit WhileSubscribed(5000)), Hilt-Factory p000/C0134cp.java:34,
-// keepCapturing = p000/C0624q.java Fall 7, Umschalten = p000/C0197ee.java Fall 2 +
-// p000/C0059ap.java Fall 0 (edit { visualizer_enabled = !current }).
-// REA-UNSICHER: Klassen- und Methodennamen geraten.
-
 @HiltViewModel
 class VisualizerViewModel @Inject constructor(
     private val visualizerTap: AudioVisualizerTap,

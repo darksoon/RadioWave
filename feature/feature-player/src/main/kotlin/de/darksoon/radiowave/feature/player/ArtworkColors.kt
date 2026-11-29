@@ -10,15 +10,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.core.graphics.drawable.toBitmap
 import de.darksoon.radiowave.core.ui.theme.DarkBackground
 
-// REA 95fcb33: neue Datei.
-// Farbbestimmung = p000/em2.java m3006r (Zeilen 1379-1450) + m3008u (1461-1463);
-// Aufruf auf Dispatchers.Default in p000/C0475lz.java Fall 12 (Fehler → DarkBackground);
-// Cache = p000/AbstractC0832vm.java f22413a (SnapshotStateMap), gefüllt in
-// p000/C0825vf.java Fall 4 (max. 24 Einträge, ältester fliegt raus), gelesen vom Mini-Player
-// (p000/AbstractC0395jt.java:1993-1997).
-// Der Anfang von m3006r ist exakt das inline-expandierte androidx.core Drawable.toBitmap(48, 48)
-// (BitmapDrawable → ggf. createScaledBitmap, sonst auf ARGB_8888-Bitmap zeichnen).
-// REA-UNSICHER: Datei-/Funktionsnamen geraten.
+// Cover colour for the player background, computed on Dispatchers.Default (error →
+// DarkBackground). The cache keeps at most 24 entries (oldest out) and is read by the
+// mini player too.
 
 /** Last artwork colours by image URL, shared by the full player and the mini player. */
 internal val ArtworkColorCache: SnapshotStateMap<String, Color> = mutableStateMapOf()

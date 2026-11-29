@@ -2,18 +2,11 @@
 
 package de.darksoon.radiowave.feature.settings
 
-// REA 95fcb33 — Einstellungen komplett neu gegliedert. Rekonstruiert aus jadx handy
-// p000/gc5.java (m3830i = SettingsScreen, Zeilen 847–9984; m3822a..m3834m = Zeilen-Bausteine),
-// p000/fh4.java (SettingsCategory), p000/gh4.java (SettingsEntry), p000/ii4.java
-// (Kategorie-Karten der Übersicht), p000/is1.java (Fall 2: Eintrag in der Liste),
-// p000/gi4.java (Auswahldialog), p000/bg1.java Fall 22 (Sortierung).
-// Grundprinzip im Build: EINE flache Liste von SettingsEntry(key, category, searchTerms,
-// content). Übersicht = Kategorie-Karten; Kategorie gewählt = alle Einträge der Kategorie;
+// Grundprinzip: EINE flache Liste von SettingsEntry(key, category, searchTerms, content).
+// Übersicht = Kategorie-Karten; Kategorie gewählt = alle Einträge der Kategorie;
 // Suchtext vorhanden = alle Einträge, deren Kategorie-Titel oder Suchbegriffe den Text
 // enthalten (kategorieübergreifend, mit Kategorie-Label über jeder Karte).
-// Farben: im Build überall MaterialTheme.colorScheme statt der festen Dark-Farben aus
-// v1.0.19 (Hell/System-Theme ist neu): White → onSurface, RadioAccent → primary,
-// DarkOnSurfaceVariant → onSurfaceVariant (Feldzuordnung über ColorScheme.toString(), ob0.java).
+// Farben überall aus MaterialTheme.colorScheme, damit das helle Theme funktioniert.
 
 import android.content.Context
 import android.content.Intent
@@ -114,9 +107,7 @@ import de.darksoon.radiowave.core.data.update.LocalIssueReporter
 import de.darksoon.radiowave.core.model.AppSettings
 import de.darksoon.radiowave.core.model.DataUsageEstimate
 import de.darksoon.radiowave.core.model.FavoritesImportOutcome
-// REA-UNSICHER: Gemeinsame Audioausgabe-Schaltfläche (+ Dialog). Im Build eine Funktion
-// (p000/za0.m11528l), die von Einstellungen, Player und Auto-Modus aufgerufen wird; ihre
-// Strings (audio_*) liegen im Player-Modul. Paket/Name siehe Bericht „Änderungen an fremden Dateien“.
+// Shared audio output button (+ dialog), also used by the player and the car mode.
 import de.darksoon.radiowave.feature.player.AudioOutputButton
 import java.text.DateFormat
 import java.text.SimpleDateFormat
@@ -128,8 +119,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Settings categories in display order. REA 95fcb33: p000/fh4.java — Enum mit
- * Titel-String und Icon; Namen DISPLAY, PLAYBACK, CAR, NETWORK, PRIVACY, ADVANCED, INFO belegt.
+ * Settings categories in display order, each with title string and icon.
  */
 private enum class SettingsCategory(val titleRes: Int, val icon: ImageVector) {
     DISPLAY(R.string.settings_display_category, Icons.Filled.Tune),
@@ -144,7 +134,7 @@ private enum class SettingsCategory(val titleRes: Int, val icon: ImageVector) {
 /**
  * One searchable settings block. [searchTerms] are string resources whose (localized)
  * text, together with the category title, is matched against the search query.
- * REA 95fcb33: p000/gh4.java — toString() belegt "SettingsEntry(key, category, searchTerms, content)".
+ * One searchable settings row: stable [key], its [category], the strings searched, the UI.
  */
 private data class SettingsEntry(
     val key: String,
@@ -158,8 +148,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
     onRestartOnboarding: () -> Unit = {},
-    // REA 95fcb33: neuer vierter Parameter (gc5.m3830i, sj1Var2) — öffnet den Auto-Modus.
-    // REA-UNSICHER: Name geraten.
+    // Opens the in-app car mode.
     onOpenCarMode: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -212,7 +201,7 @@ fun SettingsScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     var selectedCategory by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
-    // REA 95fcb33: Verlauf löschen fragt jetzt per Dialog nach (settings_history_explanation);
+    // Verlauf löschen fragt jetzt per Dialog nach (settings_history_explanation);
     // der Toast „Verlauf gelöscht“ ist entfallen (String im Build entfernt).
     var showClearHistoryDialog by rememberSaveable { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
@@ -312,15 +301,15 @@ fun SettingsScreen(
         SettingsCategory.entries.associateWith { rememberLazyListState() }
     val searchListState = rememberLazyListState()
     LaunchedEffect(query) {
-        // REA: p000/bc2.java Fall 0 — nicht-suspendierendes Scroll-Request an den Anfang.
+        // Non-suspending scroll request back to the top.
         searchListState.requestScrollToItem(0)
     }
 
     // ---------------------------------------------------------------------------------
-    // All settings entries. Keys like "GENERAL_1"/"SOUND_0"/"DATA_7" are the stable keys
-    // from the build (they still carry the v1.0.19 category + index); new entries got
-    // descriptive keys. The list order is the build's source order; bg1 Fall 22 only pulls
-    // DATA_0 (mobile data), quality_wifi, quality_mobile to the top of their list.
+    // All settings entries. Keys like "GENERAL_1"/"SOUND_0"/"DATA_7" are stable keys
+    // (they still carry the v1.0.19 category + index); newer entries got descriptive keys.
+    // The sort below only pulls DATA_0 (mobile data), quality_wifi and quality_mobile to the
+    // top of their list.
     // ---------------------------------------------------------------------------------
     val entries: List<SettingsEntry> = listOf(
         SettingsEntry(
@@ -354,8 +343,8 @@ fun SettingsScreen(
             category = SettingsCategory.CAR,
             searchTerms = listOf(R.string.settings_output_title),
         ) {
-            // REA: u22.f21052j → me0 Fall 6 → za0.m11528l(): nur die Schaltfläche „Audioausgabe“
-            // (öffnet Dialog mit Systemsteuerung/Bluetooth-Einstellungen).
+            // Only the "audio output" button (opens a dialog with system output / Bluetooth
+            // settings).
             AudioOutputButton()
         },
         SettingsEntry(
@@ -368,7 +357,7 @@ fun SettingsScreen(
                 R.string.settings_theme_dark,
             ),
         ) {
-            // REA 95fcb33: Theme jetzt wählbar (v1.0.19: nur „Dunkel“, deaktiviert).
+            // Theme jetzt wählbar (v1.0.19: nur „Dunkel“, deaktiviert).
             SettingChoiceRow(
                 title = stringResource(R.string.settings_theme_title),
                 options = listOf(
@@ -558,7 +547,7 @@ fun SettingsScreen(
                 onSelected = { value -> viewModel.setDefaultAudioQuality(value) },
                 enabled = true,
             )
-            // REA 95fcb33: bei „Auto“ Erklärung der WLAN/Mobil-Wahl statt MB/h-Schätzung.
+            // bei „Auto“ Erklärung der WLAN/Mobil-Wahl statt MB/h-Schätzung.
             val hint = if (defaultAudioQuality == AppSettings.QUALITY_AUTO) {
                 stringResource(R.string.settings_auto_quality_help)
             } else {
@@ -599,7 +588,7 @@ fun SettingsScreen(
                 onSelected = { value -> viewModel.setEqPreset(value) },
                 enabled = true,
             )
-            // REA 95fcb33: Hinweis, dass der EQ auf Bluetooth-Kopfhörern aus bleibt
+            // Hinweis, dass der EQ auf Bluetooth-Kopfhörern aus bleibt
             // (Logik im EqualizerController/Player, nicht in diesem Modul).
             Text(
                 text = stringResource(R.string.settings_eq_bluetooth_note),
@@ -629,7 +618,6 @@ fun SettingsScreen(
                 R.string.settings_car_mode_action,
             ),
         ) {
-            // REA: p000/fa1.java Fall 3.
             SettingActionRow(
                 title = stringResource(R.string.settings_car_mode_title),
                 subtitle = stringResource(R.string.settings_car_mode_subtitle),
@@ -683,11 +671,12 @@ fun SettingsScreen(
                 R.string.settings_station_mirror_interval_title,
                 R.string.settings_station_mirror_interval_daily,
                 R.string.settings_station_mirror_interval_weekly,
-                // REA-UNSICHER: Rest der Liste im Dekompilat abgeschnitten (gc5.java:6026);
-                // naheliegend die übrigen station_mirror-Strings.
                 R.string.settings_station_mirror_interval_manual,
                 R.string.settings_station_mirror_wifi_only_title,
                 R.string.settings_station_mirror_wifi_only_subtitle,
+                // Status texts with placeholders (last sync, syncing …) aren't search terms.
+                R.string.settings_station_mirror_status_title,
+                R.string.settings_station_mirror_sync_now,
             ),
         ) {
             StationMirrorSettings(viewModel = viewModel, settings = settingsFlow.value)
@@ -702,7 +691,6 @@ fun SettingsScreen(
                 R.string.settings_station_cache_cleared,
             ),
         ) {
-            // REA: p000/C0470lu.java Fall 4 + tr1.java default.
             SettingActionRow(
                 title = stringResource(R.string.settings_clear_cache),
                 subtitle = stringResource(R.string.settings_cache_explanation),
@@ -819,7 +807,7 @@ fun SettingsScreen(
             category = SettingsCategory.ADVANCED,
             searchTerms = listOf(R.string.settings_outage_buffer_title, R.string.settings_outage_buffer_subtitle),
         ) {
-            // REA 95fcb33: Titel umbenannt („Netzausfall-Puffer (MVP)“ →
+            // Titel umbenannt („Netzausfall-Puffer (MVP)“ →
             // „Kurze Verbindungsabbrüche überbrücken“), Key/Funktion (timeshift_guard) unverändert.
             SettingToggleRow(
                 title = stringResource(R.string.settings_outage_buffer_title),
@@ -1010,7 +998,6 @@ fun SettingsScreen(
             category = SettingsCategory.PRIVACY,
             searchTerms = listOf(R.string.settings_clear_history),
         ) {
-            // REA: p000/C0343ic.java Fall 8.
             SettingActionRow(
                 title = stringResource(R.string.settings_clear_history),
                 subtitle = stringResource(R.string.settings_history_explanation),
@@ -1077,7 +1064,7 @@ fun SettingsScreen(
             )
         },
     ).sortedBy { entry ->
-        // REA: p000/bg1.java Fall 22 — stabile Sortierung, nur diese drei rücken nach vorn.
+        // Stable sort: only these three move to the front.
         when (entry.key) {
             "DATA_0" -> 0
             "quality_wifi" -> 1
@@ -1130,8 +1117,6 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.headlineSmall,
             )
         }
-        // REA-UNSICHER: label vs. placeholder — der Slot ist Parameter 6 von OutlinedTextField
-        // (y13.m11031a); singleLine = true ist belegt, Icons gibt es keine.
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -1218,7 +1203,7 @@ fun SettingsScreen(
     }
 }
 
-/** REA: sh4 Fall 0 — Offline-Senderverzeichnis (Inhalt wie v1.0.19, nur Farben/Zeilen neu). */
+/** Offline station directory (local mirror). */
 @Composable
 private fun StationMirrorSettings(viewModel: SettingsViewModel, settings: AppSettingsState) {
     SettingToggleRow(
@@ -1273,7 +1258,7 @@ private fun StationMirrorSettings(viewModel: SettingsViewModel, settings: AppSet
 
 /**
  * One-line summary under each category card in the overview.
- * REA: p000/ii4.java — pro Kategorie fest verdrahtet.
+ * Fixed per category.
  */
 @Composable
 private fun categorySummary(category: SettingsCategory, settings: AppSettingsState, appVersion: String): String =
@@ -1317,7 +1302,7 @@ private fun categorySummary(category: SettingsCategory, settings: AppSettingsSta
         SettingsCategory.INFO -> appVersion
     }
 
-/** low/medium/high for the per-network Auto preferences (no "auto" there). REA: gc5.m3817M. */
+/** low/medium/high for the per-network Auto preferences (no "auto" there). */
 @Composable
 private fun fixedQualityOptions(): List<ChoiceOption> = listOf(
     ChoiceOption(AppSettings.QUALITY_LOW, stringResource(R.string.settings_quality_low)),
@@ -1334,7 +1319,7 @@ private fun applyAppLanguage(language: String) {
     AppCompatDelegate.setApplicationLocales(locales)
 }
 
-/** REA: gc5.m3833l — wie v1.0.19, Farben aus dem ColorScheme. */
+/** Support card; colours from the ColorScheme. */
 @Composable
 private fun SettingsSupportCard(
     title: String,
@@ -1491,7 +1476,7 @@ private fun SupportRichText(
     )
 }
 
-/** REA: gc5.m3829h + v91 Fall 2 — Kategorie-Karte der Übersicht. */
+/** Category card of the overview. */
 @Composable
 private fun SettingsCategoryCard(
     title: String,
@@ -1560,8 +1545,8 @@ private fun SettingsCategoryCard(
 }
 
 /**
- * Card around one entry. REA: gc5.m3828g + C0255fz Fall 10. Anders als v1.0.19 ohne
- * Überschrift — die Kategorie steht in der Kopfzeile bzw. (bei Suche) über der Karte.
+ * Card around one entry, without a heading — the category is in the header or (when
+ * searching) above the card.
  */
 @Composable
 private fun SettingsCard(content: @Composable () -> Unit) {
@@ -1589,8 +1574,8 @@ private fun SettingsCard(content: @Composable () -> Unit) {
 }
 
 /**
- * Whole row toggles (accessibility: one merged Switch node). REA: gc5.m3827f —
- * toggleable(role = Switch) + semantics(mergeDescendants) statt Switch-Callback.
+ * Whole row toggles (accessibility: one merged Switch node): toggleable(role = Switch) +
+ * semantics(mergeDescendants) instead of a Switch callback.
  */
 @Composable
 private fun SettingToggleRow(
@@ -1638,7 +1623,7 @@ private fun SettingToggleRow(
 
 /**
  * Choice as a single row (title + current value); tapping opens a radio-list dialog.
- * REA 95fcb33: gc5.m3826e + gi4.java — ersetzt die FilterChip-Reihe aus v1.0.19.
+ * Shows the current choice; tapping opens a selection dialog.
  */
 @Composable
 private fun SettingChoiceRow(
@@ -1821,7 +1806,7 @@ private fun InfoTextRow(
     }
 }
 
-/** REA: p000/v25.java — (value, label)-Paar; Name aus v1.0.19 (ThemeOption) wäre auch möglich. */
+/** (value, label) pair of a choice row. */
 private data class ChoiceOption(
     val value: String,
     val label: String,

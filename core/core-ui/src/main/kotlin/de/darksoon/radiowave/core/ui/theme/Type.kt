@@ -8,35 +8,28 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// REA 95fcb33: rekonstruiert aus p000/z85.java (Handy) ↔ p000/yc5.java (Release = 1.0.19 Type.kt).
-// Werte (Größe, Gewicht, letterSpacing, lineHeight, FontFamily.Default) sind exakt abgelesen
-// (TextStyle-Maske 16645977: color/fontStyle/... = Default, fontFamily gesetzt). Sicherheit: hoch.
-// Zuordnung f25714a/b/c → SectionTitleStyle/CardBodyStyle/CardCaptionStyle über die
-// Deklarationsreihenfolge (identisch zu 1.0.19): Sicherheit mittel.
-// 1.0.19 hatte nur bodyLarge/titleLarge/labelSmall angepasst; 95fcb33 definiert alle 15 Stile.
-
 val SectionTitleStyle = TextStyle(
     fontFamily = FontFamily.Default,
     fontWeight = FontWeight.Bold,
     fontSize = 24.sp, // 1.0.19: 26.sp
-    lineHeight = 30.sp, // neu
-    letterSpacing = (-0.3).sp, // neu
+    lineHeight = 30.sp,
+    letterSpacing = (-0.3).sp,
 )
 
 val CardBodyStyle = TextStyle(
     fontFamily = FontFamily.Default,
     fontWeight = FontWeight.SemiBold,
     fontSize = 14.sp, // 1.0.19: 13.sp
-    lineHeight = 19.sp, // neu
-    letterSpacing = 0.sp, // neu (explizit 0.sp gesetzt)
+    lineHeight = 19.sp,
+    letterSpacing = 0.sp,
 )
 
 val CardCaptionStyle = TextStyle(
     fontFamily = FontFamily.Default,
     fontWeight = FontWeight.Normal,
     fontSize = 12.sp, // 1.0.19: 9.sp
-    lineHeight = 16.sp, // neu
-    letterSpacing = 0.1.sp, // neu
+    lineHeight = 16.sp,
+    letterSpacing = 0.1.sp,
 )
 
 val Typography = Typography(

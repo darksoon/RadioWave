@@ -2,9 +2,8 @@ plugins {
     id("radiowave.android.feature")
 }
 
-// REA-UNSICHER: Eigenes Modul ist eine Rekonstruktions-Entscheidung. Im Handy-Build werden
-// SavedTracksButton/SaveTrackButton sowohl von der Startseite (Header) als auch vom Player
-// benutzt; ein gemeinsames Feature-Modul vermeidet eine Abhängigkeit home <-> player.
+// SavedTracksButton/SaveTrackButton are used by the home header and the player; a shared
+// feature module avoids a home <-> player dependency.
 android {
     namespace = "de.darksoon.radiowave.feature.savedtracks"
 }

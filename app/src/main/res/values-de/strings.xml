@@ -45,7 +45,7 @@
     <string name="onboarding_step_mirror_body">RadioWave kann das komplette Senderverzeichnis (~15 MB, wöchentlich über WLAN aktualisiert) auf deinem Gerät speichern. Die Suche wird sofortig und tippfehlertolerant — und funktioniert auch, wenn der Verzeichnis-Server ausfällt. Jederzeit in den Einstellungen änderbar.</string>
     <string name="onboarding_mirror_opt_in_label">Verzeichnis lokal speichern</string>
 
-    <!-- REA 95fcb33: neu im Handy-Build (aus resources.arsc rekonstruiert) -->
+    <!-- In-app car mode -->
     <string name="car_favorites">Favoriten</string>
     <string name="car_mode_close">Auto-Modus schließen</string>
     <string name="car_mode_connecting">Verbinde …</string>

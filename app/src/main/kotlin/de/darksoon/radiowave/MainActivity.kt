@@ -145,8 +145,7 @@ class MainActivity : AppCompatActivity() {
             val themeMode = appSettings.themeMode
             val dynamicColors = appSettings.dynamicColors
             val appLanguage = appSettings.appLanguage
-            // REA 95fcb33 (p000/vi2.java Fall 1): "light" -> hell, "dark" -> dunkel, sonst System
-            // (dort über Configuration.uiMode statt isSystemInDarkTheme() — gleichwertig).
+            // "light" -> hell, "dark" -> dunkel, sonst System.
             val systemInDark = isSystemInDarkTheme()
             val useDarkTheme = when (themeMode) {
                 AppSettings.THEME_LIGHT -> false
@@ -232,7 +231,7 @@ sealed class BottomNavItem(
 /**
  * Full-screen in-app car mode (big buttons, high contrast, screen stays on). Not a bottom-nav
  * tab: opened from Settings, closed with its own close button / back.
- * REA 95fcb33: Route-String "car" (p000/yi2.java, p000/nj2.java Fall 1, p000/rj2.java Z. 347).
+ * Route-String "car".
  */
 const val CAR_MODE_ROUTE = "car"
 
@@ -608,8 +607,7 @@ fun RadioWaveMainScreen(
     val isSettingsRoute = currentDestination
         ?.hierarchy
         ?.any { destination -> destination.route == BottomNavItem.Settings.route } == true
-    // REA 95fcb33: in the car mode the bottom bar and the mini player are hidden (rj2.java Z. 347,
-    // C0292gz Fall 3, xi2 "if (!showPlayerBar || isCarRoute)").
+    // In the car mode the bottom bar and the mini player are hidden.
     val isCarRoute = currentDestination?.route == CAR_MODE_ROUTE
 
     val currentStation = playerState.currentStation
@@ -720,11 +718,9 @@ fun RadioWaveMainScreen(
         containerColor = Color.Transparent,
         bottomBar = {
             if (!isCarRoute) {
-                // REA 95fcb33 (p000/C0292gz.java Fall 3, C0993zy.java Fall 8): Farben jetzt aus dem
-                // MaterialTheme (Hell/System-Theme) statt fest DarkSurface/RadioAccent.
+                // Colours from the MaterialTheme so the light theme works too.
                 NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surface,
-                    // REA-UNSICHER: tonalElevation von R8 wegkonstantiert, 0.dp aus v1.0.19 übernommen.
                     tonalElevation = 0.dp,
                 ) {
                     bottomNavItems.forEach { item ->
@@ -797,8 +793,8 @@ fun RadioWaveMainScreen(
                                     restoreState = true
                                 }
                             },
-                            // REA 95fcb33 (p000/yi2.java Fall 0, fj2): Cast-bewusster Player-Zustand und
-                            // Play/Pause für die "Weiterhören"-Karte.
+                            // Cast-aware player state and play/pause for the
+                            // "continue listening" card.
                             playerState = effectivePlayerState,
                             onTogglePlayPause = handlePlayPause,
                             viewModel = homeViewModel,
@@ -832,15 +828,10 @@ fun RadioWaveMainScreen(
                                 onboardingStep = 0
                                 showOnboarding = true
                             },
-                            // REA 95fcb33 (p000/nj2.java Fall 1): Einstieg in den Auto-Modus.
-                            // REA-UNSICHER: Parametername; SettingsScreen gehört dem Agenten "einstellungen".
+                            // Entry into the in-app car mode.
                             onOpenCarMode = { navController.navigate(CAR_MODE_ROUTE) },
                         )
                     }
-                    // REA 95fcb33 (p000/yi2.java, gj2 Fall 1 → C0299h5.java#m4110e).
-                    // REA-UNSICHER: Name/Ablage/Parameternamen von CarModeScreen — der Bildschirm wird
-                    // vom Auto-Modus-Agenten rekonstruiert. Reihenfolge laut Dekompilat:
-                    // (HomeViewModel, PlayerState, onPlayPause, onPlayStation, onClose, modifier).
                     composable(CAR_MODE_ROUTE) {
                         CarModeScreen(
                             homeViewModel = homeViewModel,

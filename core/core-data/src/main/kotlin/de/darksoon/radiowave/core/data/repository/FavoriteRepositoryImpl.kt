@@ -40,7 +40,7 @@ class FavoriteRepositoryImpl @Inject constructor(
                     ?: run {
                         Station(
                             uuid = favorite.stationUuid,
-                            name = cleanStationName(favorite.stationName), // REA 95fcb33 (f91: tk2.m9638a)
+                            name = cleanStationName(favorite.stationName),
                             streamUrl = favorite.streamUrl,
                             homepageUrl = favorite.homepageUrl,
                             faviconUrl = favorite.faviconUrl,
@@ -72,7 +72,6 @@ class FavoriteRepositoryImpl @Inject constructor(
         favoriteDao.toggleFavorite(station.toFavoriteEntity())
     }
 
-    // REA 95fcb33 (p000/l00.java Fall 0): direkt FavoriteDao.deleteByUuid.
     override suspend fun removeFavorite(uuid: String) {
         favoriteDao.deleteByUuid(uuid)
     }

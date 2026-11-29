@@ -216,7 +216,7 @@ private fun FavoritesContent(
                     .padding(top = 12.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // REA 95fcb33 (C0255fz Fall 5): Titel jetzt über den Marken-Header aus core-ui
+                // Titel jetzt über den Marken-Header aus core-ui
                 // (Header-Art + Wortmarke + Titel) statt headlineLarge-Text in Weiß.
                 RadioWaveScreenHeader(
                     title = stringResource(R.string.favorites_screen_title),
@@ -230,7 +230,7 @@ private fun FavoritesContent(
                         Text(
                             text = stations.size.toString(),
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            // REA 95fcb33 (s91 Fall 0): Textfarbe colorScheme.primary statt RadioAccent.
+                            // Textfarbe colorScheme.primary statt RadioAccent.
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         )
@@ -239,7 +239,7 @@ private fun FavoritesContent(
             }
         }
 
-        // REA 95fcb33 (a91 Fall 3): Item-Key mit Präfix, damit Favorit und eigener Sender mit
+        // Item-Key mit Präfix, damit Favorit und eigener Sender mit
         // gleicher UUID nicht kollidieren.
         items(stations, key = { "favorite:${it.uuid}" }) { station ->
             val isActive = station.uuid == playingUuid
@@ -288,7 +288,7 @@ private fun FavoritesContent(
                         Text(
                             text = stringResource(R.string.favorites_add_custom_station),
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            // REA 95fcb33 (ke0 Fall 15): Text primary, Icon bleibt RadioAccent.
+                            // Text primary, Icon bleibt RadioAccent.
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(start = 4.dp),
                         )
@@ -297,7 +297,6 @@ private fun FavoritesContent(
             }
         }
 
-        // REA 95fcb33 (a91 Fall 5)
         items(customStations, key = { "custom:${it.uuid}" }) { station ->
             val isActive = station.uuid == playingUuid
             FavoriteStationCard(
@@ -397,7 +396,7 @@ private fun FavoriteStationCard(
     val playButtonSize = if (large) 52.dp else 34.dp
     val heartButtonSize = if (large) 44.dp else 30.dp
     val actionSpacing = if (large) 12.dp else 6.dp
-    // REA 95fcb33 (za0.m11522g): „Nach oben“/„Ganz nach oben“ stecken jetzt in einem
+    // „Nach oben“/„Ganz nach oben“ stecken jetzt in einem
     // „Mehr Aktionen“-Menü statt in zwei eigenen Kreisknöpfen.
     var showActions by remember { mutableStateOf(false) }
     Card(
@@ -410,7 +409,7 @@ private fun FavoriteStationCard(
         border = if (isActive)
             BorderStroke(1.5.dp, RadioAccent.copy(alpha = 0.65f))
         else
-            // REA 95fcb33: outline α0.5 statt White α0.14 (Hell-Theme-tauglich).
+            // outline α0.5 statt White α0.14 (Hell-Theme-tauglich).
             BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
         onClick = onPlayClick,
     ) {
@@ -420,7 +419,7 @@ private fun FavoriteStationCard(
                     .fillMaxSize()
                     .background(
                         Brush.linearGradient(
-                            // REA 95fcb33 (t91): Verlauf aus surfaceVariant statt Weiß-Transparenzen.
+                            // Verlauf aus surfaceVariant statt Weiß-Transparenzen.
                             colors = if (isActive) listOf(
                                 RadioAccent.copy(alpha = 0.12f),
                                 MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
@@ -474,7 +473,6 @@ private fun FavoriteStationCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (!isCustom) {
-                        // REA 95fcb33 (t91, v91 Fall 0, ke0 Fälle 0/21–24, C0454le 13/14, ba1 0/1)
                         Box {
                             Surface(
                                 onClick = { showActions = true },
@@ -508,8 +506,6 @@ private fun FavoriteStationCard(
                                         showActions = false
                                         onMoveUpClick()
                                     },
-                                    // REA-UNSICHER: Icon über em2.m2967A() (Material-Icon-Getter) – vermutlich
-                                    // KeyboardArrowUp wie im bisherigen Knopf; Pfad nicht geprüft.
                                     leadingIcon = { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = null) },
                                 )
                             }
@@ -549,7 +545,7 @@ private fun FavoriteStationCard(
                             imageVector = if (isCustom) Icons.Filled.Delete else Icons.Filled.Favorite,
                             contentDescription = if (isCustom)
                                 stringResource(R.string.favorites_delete_custom_station) else null,
-                            // REA 95fcb33 (x91 Fall 0): Tint colorScheme.primary statt 0xFFFF5A7A.
+                            // Tint colorScheme.primary statt 0xFFFF5A7A.
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.fillMaxSize().padding(6.dp),
                         )
@@ -561,7 +557,7 @@ private fun FavoriteStationCard(
                 Surface(
                     modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
                     shape = RoundedCornerShape(6.dp),
-                    // REA 95fcb33: primary α0.88 statt RadioAccent α0.88.
+                    // primary α0.88 statt RadioAccent α0.88.
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.88f),
                 ) {
                     Text(
@@ -694,7 +690,7 @@ private fun EmptyFavorites(onAddCustom: () -> Unit, modifier: Modifier = Modifie
                     Text(
                         text = stringResource(R.string.favorites_add_custom_station),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        // REA 95fcb33 (ke0 Fall 12): Text primary, Icon bleibt RadioAccent.
+                        // Text primary, Icon bleibt RadioAccent.
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(start = 8.dp),
                     )

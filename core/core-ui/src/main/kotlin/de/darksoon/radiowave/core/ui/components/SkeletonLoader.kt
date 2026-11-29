@@ -40,8 +40,6 @@ private val skeletonBase = Color.White.copy(alpha = 0.06f)
  */
 @Composable
 private fun rememberShimmerBrush(): Brush {
-    // REA 95fcb33 (p000/zl4.java:322): shimmer unchanged, but the animation labels
-    // "shimmer"/"shimmerAlpha" are no longer passed (literals gone from the dex).
     val transition = rememberInfiniteTransition()
     val alpha by transition.animateFloat(
         initialValue = 0f,

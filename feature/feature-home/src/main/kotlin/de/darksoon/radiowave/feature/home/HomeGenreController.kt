@@ -24,9 +24,6 @@ import java.util.Locale
  * [select] is called with `forceRefresh = true` (pull-to-refresh, "Try again").
  * While a new genre loads, the previous genre's stations are not shown; when the same genre
  * is refreshed, its stations stay visible until the new result arrives.
- *
- * REA 95fcb33: p000/or1.java (+ nr1 Fall 0 Laden, ge1#m3863b Ergebnis, cf0 Fall 1 Fehler,
- * sw0 Fall 2 Aufbereitung). Klassenname geraten (REA-UNSICHER), Logik hoch.
  */
 class HomeGenreController(
     private val stationRepository: StationRepository,
@@ -71,7 +68,7 @@ class HomeGenreController(
     }
 
     companion object {
-        // Separate copy of HomeGenres.ALL in the handy build (or1.f15459g vs qr1.f17567a).
+        // Separate copy of HomeGenres.ALL in the handy build.
         val SUPPORTED_GENRES: List<String> = listOf("techno", "rock", "jazz", "chillout")
         const val DEFAULT_GENRE = "chillout"
         private const val MAX_GENRE_STATIONS = 12

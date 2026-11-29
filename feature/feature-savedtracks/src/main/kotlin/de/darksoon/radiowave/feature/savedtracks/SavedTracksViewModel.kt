@@ -21,10 +21,6 @@ import javax.inject.Inject
 
 /**
  * Backs the "Saved songs" button/dialog and the player's "Save song" button.
- *
- * REA 95fcb33: p000/x94.java (Felder f23988d = hasError, f23989e = tracks),
- * catch-Zweig p000/w94.java, onEach p000/sw0.java Fall 7, launch-Hülle p000/ba2.java Fall 17.
- * Sicherheit: hoch (Logik), Namen mittel.
  */
 @HiltViewModel
 class SavedTracksViewModel @Inject constructor(

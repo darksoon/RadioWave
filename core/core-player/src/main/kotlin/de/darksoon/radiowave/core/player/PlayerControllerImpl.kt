@@ -74,8 +74,7 @@ class PlayerControllerImpl @Inject constructor(
     private val stationRepository: StationRepository,
     private val settingsRepository: de.darksoon.radiowave.core.data.repository.SettingsRepository,
     private val coverArtRepository: de.darksoon.radiowave.core.data.repository.CoverArtRepository,
-    // REA 95fcb33: neuer fünfter Konstruktorparameter (cp3.f3405e = ll3), siehe
-    // visualizer/AudioVisualizerTap.kt. Wird in den RenderersFactory gereicht.
+    // Spectrum tap (visualizer/AudioVisualizerTap.kt), handed to the RenderersFactory.
     private val visualizerTap: AudioVisualizerTap,
 ) : PlayerController {
 
@@ -91,14 +90,13 @@ class PlayerControllerImpl @Inject constructor(
     private var restartGuardJob: Job? = null
     private var reconnectAttempts = 0
     private var playbackLostRecoveryAttempts = 0
-    // REA 95fcb33: Stream-Ausweichlogik bei Wiedergabefehlern (bp3.mo1238z, wi0, cp3.m1899h).
-    // cp3.f3426s — fast retries of the same stream before looking for another stream
-    // variant; cp3.f3422o — stream URLs that already failed in this session; cp3.f3423p —
-    // set once an error is classified as permanent: no automatic recovery path may restart
-    // the stream after that until the user starts/resumes playback again; cp3.f3424q —
-    // bumped by every user/stop/pause action so a running failover lookup can tell that it
-    // is stale; cp3.f3425r — the failover lookup job.
-    // REA-UNSICHER: Namen geraten, Semantik aus den Zugriffen abgeleitet.
+    // Stream failover on playback errors: quickRetryCount — fast retries of the same stream
+    // before looking for another variant; failedStreamUrls — URLs that already failed in
+    // this session; isPermanentPlaybackFailure — set once an error is classified as
+    // permanent: no automatic recovery path may restart the stream until the user
+    // starts/resumes playback again; playbackGeneration — bumped by every user/stop/pause
+    // action so a running failover lookup can tell that it is stale; streamFailoverJob —
+    // the failover lookup.
     private var quickRetryCount = 0
     private val maxQuickRetries = 2
     private val failedStreamUrls = LinkedHashSet<String>()
@@ -110,8 +108,6 @@ class PlayerControllerImpl @Inject constructor(
     private var playbackGeneration = 0L
     private var streamFailoverJob: Job? = null
     private val failoverRestartDelayMs = 250L
-    // REA 95fcb33: cp3.f3398a0 — re-checks the output route for the EQ every 3 s while
-    // playing (ba2 Fall 12).
     private var userPausedPlayback = false
     private var isStopping = false
     // Set by release(): late callbacks (Player.Listener, controller bind) must not
@@ -174,8 +170,7 @@ class PlayerControllerImpl @Inject constructor(
     private val maxPlaybackHistorySize = 40
     private val audioManager: AudioManager? = context.getSystemService(AudioManager::class.java)
     private var audioDeviceCallback: AudioDeviceCallback? = null
-    // REA 95fcb33: cp3.f3414i0 (lazy e52 Fall 21) — media attributes for
-    // AudioManager.getAudioDevicesForAttributes (API 33+).
+    // Media attributes for AudioManager.getAudioDevicesForAttributes (API 33+).
     private val mediaPlaybackAttributes: PlatformAudioAttributes by lazy {
         PlatformAudioAttributes.Builder()
             .setUsage(PlatformAudioAttributes.USAGE_MEDIA)
@@ -287,11 +282,8 @@ class PlayerControllerImpl @Inject constructor(
             .setAllowCrossProtocolRedirects(true)
         val bufferDurations = resolveBufferDurations(bufferProfile)
 
-        // REA 95fcb33: eigener RenderersFactory (p000/qq2.java Konstruktor (cp3, Context),
-        // buildRenderers inlined in qq2.m8241j): die Audio-Senke bekommt den
-        // VisualizerAudioProcessor in die Prozessorkette. Er reicht das Audio unverändert durch.
-        // REA-UNSICHER: ob buildAudioSink überschrieben oder setAudioProcessors benutzt wurde,
-        // ist im Bytecode nicht unterscheidbar (beides ergibt DefaultAudioProcessorChain(ap4)).
+        // Own RenderersFactory: the audio sink gets the VisualizerAudioProcessor in its
+        // processor chain. It passes the audio through unchanged.
         val renderersFactory = object : DefaultRenderersFactory(context) {
             override fun buildAudioSink(
                 context: Context,
@@ -601,7 +593,7 @@ class PlayerControllerImpl @Inject constructor(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                // REA 95fcb33 (bp3.mo1238z): neue Fehlerbehandlung.
+                // Error handling:
                 //  1. bis zu [maxQuickRetries] normale Reconnects (exponentiell, kein 350-ms-
                 //     Schnellversuch mehr) — außer der Fehler ist dauerhaft (4xx, Format …),
                 //  2. danach wird die URL als gescheitert gemerkt und eine andere Stream-
@@ -1053,7 +1045,7 @@ class PlayerControllerImpl @Inject constructor(
         if (!shouldRecover) return
 
         networkLossObserved = false
-        // REA 95fcb33 (vo3 Fall 2): a returning network gives every stream a new chance.
+        // A returning network gives every stream a new chance.
         failedStreamUrls.clear()
         quickRetryCount = 0
         logDebug("Network restored. Triggering fast stream recovery.")
@@ -1089,8 +1081,8 @@ class PlayerControllerImpl @Inject constructor(
 
             val player = exoPlayer ?: return@launch
             if (_playerState.value.currentStation?.uuid != station.uuid) return@launch
-            // REA 95fcb33 (ap3 Fall 0): neue Abbruchbedingungen; neu gestartet wird der
-            // AKTUELLE Sender aus dem State — nach einem Failover hat er eine andere streamUrl.
+            // Restart the CURRENT station from the state — after a failover it has a
+            // different streamUrl.
             if (isStopping || userPausedPlayback || isPermanentPlaybackFailure) return@launch
             val current = _playerState.value.currentStation ?: return@launch
             restartStream(player, current)
@@ -1098,7 +1090,7 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     /**
-     * REA 95fcb33: neu (cp3.m1899h). Ends the automatic recovery for this session and shows
+     * Ends the automatic recovery for this session and shows
      * the mapped error. A permanent error additionally blocks all recovery paths until the
      * user starts or resumes playback.
      */
@@ -1123,7 +1115,7 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     /**
-     * REA 95fcb33: neu (p000/wi0.java, letzter Fall). Looks for another stream of the same
+     * Looks for another stream of the same
      * station among the locally known variants and continues with it; gives up with
      * [failPlayback] when none is left.
      */
@@ -1285,8 +1277,7 @@ class PlayerControllerImpl @Inject constructor(
             }
 
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                // REA 95fcb33 (os1 Fall 2) paused here when the setting was on.
-                // FIX 2026-11-01: never pause for a duck request. Pausing a live stream
+                // Never pause for a duck request. Pausing a live stream
                 // left it a few seconds behind live after every navigation prompt (the
                 // buffer kept growing until the connection broke). With the setting on
                 // the stream now keeps running silently and is audible again, live, as
@@ -1334,7 +1325,7 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     private fun pausePlaybackForAudioFocus(resumeWhenFocusReturns: Boolean) {
-        // REA 95fcb33 (cp3.m1907p): ein laufender Failover wird verworfen.
+        // A running failover is dropped.
         playbackGeneration++
         streamFailoverJob?.cancel()
         val player = exoPlayer ?: return
@@ -1547,7 +1538,7 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     private suspend fun startPlayback(station: Station) {
-        // REA 95fcb33 (cp3.m1916z): Spektrum zurücksetzen, Failover-Zustand neu beginnen.
+        // Reset the spectrum and start the failover state afresh.
         visualizerTap.reset()
         playbackGeneration++
         streamFailoverJob?.cancel()
@@ -1628,7 +1619,7 @@ class PlayerControllerImpl @Inject constructor(
 
     override fun togglePlayPause() {
         exoPlayer?.let { player ->
-            // REA 95fcb33 (lx3.m6552d): also pauses while connecting/buffering — the UI now
+            // Also pauses while connecting/buffering — the UI
             // shows "pause" in that state too (MainPlaybackButton, mini player).
             val state = _playerState.value
             // FIX 2026-11-01 (Review P2-3): in an error state (recovery exhausted) playWhenReady
@@ -1653,7 +1644,7 @@ class PlayerControllerImpl @Inject constructor(
                     return
                 }
                 userPausedPlayback = false
-                // REA 95fcb33: a manual resume gives every stream a new chance.
+                // A manual resume gives every stream a new chance.
                 resetFailureStateForManualResume()
                 registerNetworkCallbackIfNeeded()
                 if (focus == AudioFocusResult.DELAYED) {
@@ -1683,7 +1674,6 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     private fun pauseForExternalPlayback(markAsUserPaused: Boolean) {
-        // REA 95fcb33 (cp3.m1906o)
         playbackGeneration++
         streamFailoverJob?.cancel()
         val player = exoPlayer ?: return
@@ -1774,7 +1764,7 @@ class PlayerControllerImpl @Inject constructor(
     private fun isExternalOutputType(type: Int): Boolean = type in EXTERNAL_OUTPUT_DEVICE_TYPES
 
     /**
-     * REA 95fcb33: neu (cp3.m1902k, Smali-geprüft). The EQ stays off while media is routed to
+     * The EQ stays off while media is routed to
      * a Bluetooth sink: some BT stacks go silent with an effect in the chain
      * (settings_eq_bluetooth_note). API 33+ asks for the actual media route; older devices
      * (or an empty answer) fall back to "any connected output", which is stricter.
@@ -1826,7 +1816,6 @@ class PlayerControllerImpl @Inject constructor(
     override fun sessionPlayer(): Player? = exoPlayer
 
     override fun stop() {
-        // REA 95fcb33 (cp3.m1891A)
         playbackGeneration++
         isStopping = true
         streamFailoverJob?.cancel()
@@ -2123,7 +2112,7 @@ class PlayerControllerImpl @Inject constructor(
         )
         const val thermalMetadataUpdateMinIntervalMs = 2_500L
 
-        /** REA 95fcb33: cp3.f3367l0 — Bluetooth outputs on which the EQ stays off. */
+        /** Bluetooth outputs on which the EQ stays off. */
         val BLUETOOTH_OUTPUT_DEVICE_TYPES = setOf(
             AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
             AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
@@ -2161,7 +2150,7 @@ private class RadioLoadErrorHandlingPolicy : DefaultLoadErrorHandlingPolicy() {
         val exception = loadErrorInfo.exception
         val errorCount = loadErrorInfo.errorCount
 
-        // REA 95fcb33 (p000/jx3.java): no load retries for any client error except
+        // No load retries for any client error except
         // 408 Request Timeout / 429 Too Many Requests (was: only 404 and 410).
         if (exception is HttpDataSource.InvalidResponseCodeException &&
             exception.responseCode in 400..499 &&
@@ -2184,7 +2173,7 @@ private class RadioLoadErrorHandlingPolicy : DefaultLoadErrorHandlingPolicy() {
 private const val NAVIGATION_DUCK_VOLUME = 0.25f
 
 /**
- * REA 95fcb33: neu (p000/ch4.java m1641r). An error the stream won't recover from by itself:
+ * An error the stream won't recover from by itself:
  * an HTTP client error (4xx except 408/429) anywhere in the first 12 causes, or a file-not-found,
  * content-type, container or decoder error.
  */
@@ -2225,8 +2214,7 @@ private val PERMANENT_ERROR_CODES = setOf(
 )
 
 /**
- * REA 95fcb33: Kandidatenwahl aus p000/wi0.java (Filterkette tm0/px3/zr1/sd4/zb2, Sortierung
- * e00/bg1). Same station identity ([duplicateKey]), not custom, not yet failed, never a
+ * Candidate choice: same station identity ([duplicateKey]), not custom, not yet failed, never a
  * scheme downgrade, at most the original bitrate; https first, then highest bitrate.
  */
 internal fun selectFailoverStream(

@@ -45,7 +45,7 @@
     <string name="onboarding_step_mirror_body">RadioWave can store the full station directory (~15 MB, updated weekly over Wi-Fi) on your device. Search becomes instant and typo-tolerant — and keeps working when the directory server is down. You can change this anytime in Settings.</string>
     <string name="onboarding_mirror_opt_in_label">Store directory locally</string>
 
-    <!-- REA 95fcb33: neu im Handy-Build (aus resources.arsc rekonstruiert) -->
+    <!-- In-app car mode -->
     <string name="car_favorites">Favorites</string>
     <string name="car_mode_close">Close car mode</string>
     <string name="car_mode_connecting">Connecting…</string>

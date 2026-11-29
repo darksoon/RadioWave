@@ -80,10 +80,10 @@
     <string name="settings_buffer_small">Klein</string>
     <string name="settings_buffer_medium">Mittel</string>
     <string name="settings_buffer_large">Groß</string>
-    <string name="settings_outage_buffer_title">Kurze Verbindungsabbrüche überbrücken</string> <!-- REA 95fcb33: Text geaendert -->
+    <string name="settings_outage_buffer_title">Kurze Verbindungsabbrüche überbrücken</string>
     <string name="settings_outage_buffer_subtitle">Erhöht den Puffer und wartet länger bei kurzen Verbindungsabbrüchen.</string>
     <string name="settings_thermal_mode_title">Hitzemodus (Auto/Laden)</string>
-    <string name="settings_thermal_mode_subtitle">Nutzt das kleine Pufferprofil, um die Last zu begrenzen. Titel und Cover bleiben verfügbar.</string> <!-- REA 95fcb33: Text geaendert -->
+    <string name="settings_thermal_mode_subtitle">Nutzt das kleine Pufferprofil, um die Last zu begrenzen. Titel und Cover bleiben verfügbar.</string>
     <string name="settings_insecure_streams_title">Unsichere HTTP-Streams anzeigen</string>
     <string name="settings_insecure_streams_subtitle">Wenn deaktiviert, werden HTTP-Sender ausgeblendet.</string>
     <string name="settings_data_section_privacy">Datenschutz</string>
@@ -113,7 +113,7 @@
     <string name="settings_import_favorites_unsupported_version">Dieses Backup wurde mit einer neueren RadioWave-Version erstellt und kann noch nicht importiert werden</string>
     <string name="settings_import_favorites_result">%1$d Favoriten importiert (%2$d bereits vorhanden, %3$d ungültig oder nicht erlaubt)</string>
     <string name="settings_import_playlist_title">Sender aus Playlist importieren</string>
-    <string name="settings_import_playlist_subtitle">Mehrere eigene Sender aus einer M3U/M3U8- oder PLS-Datei hinzufügen.</string> <!-- REA 95fcb33: Text geaendert -->
+    <string name="settings_import_playlist_subtitle">Mehrere eigene Sender aus einer M3U/M3U8- oder PLS-Datei hinzufügen.</string>
     <string name="settings_import_playlist_action">Playlist importieren</string>
     <string name="settings_import_playlist_empty">Keine importierbaren Sender in dieser Datei gefunden (max. 2 MB)</string>
     <string name="settings_import_playlist_result">%1$d Sender importiert, %2$d übersprungen</string>
@@ -160,7 +160,6 @@
     <string name="settings_station_mirror_never_synced">Noch nicht heruntergeladen</string>
     <string name="settings_station_mirror_sync_now">Jetzt aktualisieren</string>
 
-    <!-- REA 95fcb33: neu im Handy-Build (aus resources.arsc rekonstruiert) -->
     <string name="settings_advanced_category">Erweitert &amp; Fehlerhilfe</string>
     <string name="settings_advanced_summary">Puffer, Akku &amp; Diagnose</string>
     <string name="settings_auto_off">Android Auto: Autoplay aus</string>

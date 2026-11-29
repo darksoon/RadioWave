@@ -43,7 +43,7 @@
     <string name="player_cd_volume_unmute">Ton an</string>
     <string name="player_cd_shuffle">Zufälliger Sender</string>
 
-    <!-- REA 95fcb33: neu im Handy-Build (aus resources.arsc rekonstruiert) -->
+    <!-- Audio output and spectrum -->
     <string name="audio_bluetooth">Bluetooth-Einstellungen</string>
     <string name="audio_devices">Audioausgabe</string>
     <string name="audio_devices_help">Wähle deine Ausgabe in Android. Für Chromecast nutze die Cast-Taste im Player.</string>
@@ -52,5 +52,4 @@
     <string name="audio_visualizer_hint">Live-Audiospektrum · nur bei sichtbarem Player aktiv</string>
     <string name="audio_visualizer_off">Spektrum ausschalten</string>
     <string name="audio_visualizer_on">Spektrum einschalten</string>
-    <!-- REA rest: saved_tracks_* liegen nur noch in feature-savedtracks/res (Duplikate entfernt). -->
 </resources>

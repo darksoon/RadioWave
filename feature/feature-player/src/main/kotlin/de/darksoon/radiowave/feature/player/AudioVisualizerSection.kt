@@ -34,16 +34,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 
-// REA 95fcb33: neue Datei.
-// AudioVisualizerSection = p000/za0.java m11516d (Zeilen 1164-1330), Effekt p000/C0983zo.java,
-// Schalter-Text p000/C0946yo.java Fall 0, Zeichnung Lambda "vo" in za0.java:1271-1295.
-// AudioOutputButton = p000/za0.java m11528l (2863-2903), Dialoginhalt p000/C0637qc.java Fall 1,
-// Texte p000/C0580ot.java Fälle 2-5, Intents p000/C0908xo.java Fälle 0/1.
-// REA-UNSICHER: Funktionsnamen geraten. collectAsState vs. collectAsStateWithLifecycle ist im
-// Dekompilat nicht unterscheidbar (AbstractC0067ax.m834y); hier wie im übrigen Player-Code
-// collectAsStateWithLifecycle.
+// Spectrum toggle + spectrum of the full-screen player, and the shared audio output
+// button with its dialog.
 
-/** Bar colour of the spectrum (0xFFBA94FF, za0.java:1273). */
+/** Bar colour of the spectrum. */
 private val SpectrumBarColor = Color(0xFFBA94FF)
 private const val SPECTRUM_BAR_COUNT = 32
 

@@ -18,20 +18,16 @@ import kotlin.math.abs
 /**
  * Picks the stream variant of a station that matches the quality setting.
  *
- * REA 95fcb33 (p000/ms4.java) — Änderungen gegenüber v1.0.19:
- *  - Qualität "Auto" löst jetzt über den Netztyp auf: getaktet/Mobilfunk →
- *    `mobileAudioQuality`, sonst `wifiAudioQuality` (vorher fest 128 kbps). Kann der
- *    Netztyp nicht bestimmt werden (Exception), gilt "getaktet".
- *  - Varianten werden nur noch genommen, wenn ihre URL einen Host hat und https ist —
- *    http nur, wenn auch der Ausgangssender http ist UND "Unsichere HTTP-Streams anzeigen"
- *    an ist. So wird ein https-Sender nie auf einen http-Spiegel herabgestuft.
- *  - Ergebnis ist der ORIGINAL-Sender mit ausgetauschter streamUrl/codec/bitrate
- *    (vorher: die Variante mit übernommenen Favoriten-/Verlaufsfeldern) — Name, UUID und
- *    Logo bleiben also die des gewählten Senders.
- * Neuer dritter Konstruktorparameter (p000/js4.java, hier [StreamNetworkInfo]); im Build
- * wird daraus im Konstruktor die Funktionsreferenz `js4::isMetered` (C0486m9) gebaut.
- * REA-UNSICHER: Der interne Lambda-Konstruktor (für Tests) ist nicht belegt — R8 hätte
- * eine solche Konstruktor-Kette zu genau dem beobachteten Bytecode zusammengefaltet.
+ *  - Quality "Auto" resolves by network type: metered/mobile → `mobileAudioQuality`,
+ *    otherwise `wifiAudioQuality`. If the network type can't be determined, "metered"
+ *    applies.
+ *  - A variant is only used if its URL has a host and is https — http only if the station
+ *    itself is http AND "show insecure HTTP streams" is on, so an https station is never
+ *    downgraded to an http mirror.
+ *  - The result is the ORIGINAL station with the variant's streamUrl/codec/bitrate — name,
+ *    UUID and logo stay those of the chosen station.
+ *
+ * The internal constructor takes the metered check as a lambda for tests.
  */
 @Singleton
 class StreamQualityResolver internal constructor(
@@ -150,7 +146,7 @@ class StreamQualityResolver internal constructor(
         return originalStation.withStreamOf(selected)
     }
 
-    /** REA 95fcb33: ms4.m6844c — nur streamUrl, codec und bitrate der Variante übernehmen. */
+    /** Takes only streamUrl, codec and bitrate from the variant. */
     private fun Station.withStreamOf(variant: Station): Station = copy(
         streamUrl = variant.streamUrl,
         codec = variant.codec,
