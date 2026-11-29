@@ -158,4 +158,37 @@ class RadioBrowserFailoverInterceptorTest {
         assertEquals(listOf("de1.api.radio-browser.info", "fi1.api.radio-browser.info"), parsed.map { it.host })
         assertTrue(parsed.all { it.scheme == "https" })
     }
+    private fun clientWithShortAttempts(clientReadTimeoutMs: Long) = OkHttpClient.Builder()
+        .readTimeout(clientReadTimeoutMs, TimeUnit.MILLISECONDS)
+        .addInterceptor(
+            RadioBrowserFailoverInterceptor(pool, userAgent = "RadioWave/test", attemptReadTimeoutMs = 300),
+        )
+        .build()
+
+    @Test fun `hanging server is left after the short attempt timeout`() {
+        val (first, second) = order()
+        first.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        second.enqueue(MockResponse().setBody("ok"))
+        val slowClient = clientWithShortAttempts(clientReadTimeoutMs = 10_000)
+
+        val startedAt = System.nanoTime()
+        slowClient.newCall(Request.Builder().url("https://all.api.radio-browser.info/json/stats").build()).execute()
+            .use { assertEquals("ok", it.body.string()) }
+        val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
+        assertTrue("failover took $elapsedMs ms", elapsedMs < 3_000)
+        assertEquals(1, first.requestCount)
+    }
+
+    @Test fun `last attempt keeps the longer client read timeout`() {
+        val (first, second, third) = order()
+        first.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        second.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        // Slower than an intermediate attempt may take, but within the client timeout.
+        third.enqueue(MockResponse().setBody("late").setHeadersDelay(800, TimeUnit.MILLISECONDS))
+        val slowClient = clientWithShortAttempts(clientReadTimeoutMs = 5_000)
+
+        slowClient.newCall(Request.Builder().url("https://all.api.radio-browser.info/json/stats").build()).execute()
+            .use { assertEquals("late", it.body.string()) }
+        assertEquals(listOf(1, 1, 1), listOf(first, second, third).map { it.requestCount })
+    }
 }
