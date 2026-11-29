@@ -11,4 +11,7 @@
     <string name="saved_tracks_clear">Gemerkte Titel löschen</string>
     <string name="saved_tracks_clear_confirm">Alle gemerkten Titel löschen? Deine Senderfavoriten bleiben erhalten.</string>
     <string name="saved_tracks_close">Schließen</string>
+    <!-- "Search on Spotify": opens a link only when tapped -->
+    <string name="spotify_search_cd">„%1$s“ auf Spotify suchen</string>
+    <string name="spotify_search_no_app">Keine App oder kein Browser kann den Link öffnen.</string>
 </resources>

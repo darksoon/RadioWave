@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.darksoon.radiowave.core.model.SavedTrack
+import de.darksoon.radiowave.core.model.TrackInfo
 
 /*
  * REA 95fcb33: Alles aus p000/z03.java#m11363a (SavedTracksButton) und #m11364b
@@ -189,6 +190,9 @@ private fun SavedTrackRow(
                 Text(text = artist, style = MaterialTheme.typography.bodyMedium)
             }
             Text(text = track.stationName, style = MaterialTheme.typography.bodySmall)
+        }
+        TrackInfo.fromMetadata(track.artist, track.title, stationName = null)?.let { info ->
+            SpotifySearchIconButton(info)
         }
         IconButton(onClick = onCopy) {
             Icon(
