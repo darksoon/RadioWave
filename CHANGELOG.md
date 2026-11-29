@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- Automatic quality on mobile data now defaults to medium (about 128 kbps) instead of low (64 kbps), also in Android Auto and the car mode; medium no longer drops to 96 kbps in the car. A quality you picked yourself is kept. The Wi-Fi and mobile quality settings show the estimated MB per hour.
+- Radio Browser server failover is much faster: a server that accepts the connection but doesn't answer is left after a few seconds instead of the full timeout.
+
+### Fixed
+- Play from the notification, media buttons, steering wheel or Android Auto requests audio focus again after another app took it permanently; if Android refuses focus (possible from the background on Android 17), playback pauses with a message instead of appearing to play silently.
+- Audio spectrum: treble (hi-hats, cymbals) no longer folds into the displayed bands, and tones between two band centres are shown instead of missing.
+- Equalizer: when switching to Bluetooth during playback the effect is removed within about a second; the output check no longer keeps running after the player was rebuilt.
+- Car mode decides between wide and narrow layout by its window size (split screen).
+
 ## [1.0.20] - 2026-11-01
 
 ### Added
