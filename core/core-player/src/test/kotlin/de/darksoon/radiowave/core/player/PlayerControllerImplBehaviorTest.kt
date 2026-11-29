@@ -201,6 +201,38 @@ class PlayerControllerImplBehaviorTest {
         assertFalse(controller.testIsEqualizerAttached())
     }
 
+    // Android 17: focus requested from the background can be refused.
+    @Test
+    fun `session play without focus pauses and reports refused focus`() = runTest {
+        val controller = createController(stations = emptyList())
+        val player = controller.ensureSessionPlayer()
+        controller.testSetPlayerState(PlayerState(currentStation = Station(uuid = "s", name = "Radio", streamUrl = "https://example.test/s")))
+        val audioManager = ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSystemService(AudioManager::class.java)
+        org.robolectric.Shadows.shadowOf(audioManager).setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+
+        player.play()
+
+        assertFalse(player.playWhenReady)
+        assertFalse(controller.testHoldsAudioFocus())
+        assertNotNull(controller.playerState.value.error)
+        assertFalse(controller.playerState.value.isLoading)
+    }
+
+    @Test
+    fun `session play after a permanent focus loss asks for focus again`() = runTest {
+        val controller = createController(stations = emptyList())
+        val player = controller.ensureSessionPlayer()
+        assertTrue(controller.testRequestAudioFocusGranted())
+        controller.testHandleAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        assertFalse(controller.testHoldsAudioFocus())
+
+        player.play()
+
+        assertTrue(player.playWhenReady)
+        assertTrue(controller.testHoldsAudioFocus())
+    }
+
     private fun createController(
         stations: List<Station>,
         settings: PlaybackTestSettings = PlaybackTestSettings(),

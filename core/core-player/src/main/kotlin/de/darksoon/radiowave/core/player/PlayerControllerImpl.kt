@@ -153,6 +153,10 @@ class PlayerControllerImpl @Inject constructor(
     private var isInternalRestartInProgress = false
     private var shouldResumeAfterAudioFocusGain = false
     private var wasDuckedForAudioFocus = false
+    // True while the focus request is granted and not lost (a duck keeps it). Play commands
+    // that reach ExoPlayer directly through the media session (notification, media buttons,
+    // Android Auto) request focus only when this is false.
+    private var holdsAudioFocus = false
     private var activeBufferProfile: String? = null
     private var lastMetadataUpdateAtElapsedMs = 0L
     private var lastPlaybackResumedAtElapsedMs: Long? = null
@@ -450,6 +454,11 @@ class PlayerControllerImpl @Inject constructor(
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 // MediaSession commands can reach ExoPlayer without togglePlayPause().
                 if (playWhenReady && blockPlaybackIfMobileDataForbidden()) return
+                if (playWhenReady &&
+                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST &&
+                    !holdsAudioFocus &&
+                    !acquireAudioFocusForSessionPlay(player)
+                ) return
                 // FIX 2026-11-01 (Review P1-2): Play from steering wheel, Android Auto,
                 // notification or a BT button bypasses togglePlayPause(). Treat it like a
                 // manual resume, otherwise isPermanentPlaybackFailure stays set and every
@@ -1267,11 +1276,13 @@ class PlayerControllerImpl @Inject constructor(
     private suspend fun handleAudioFocusChange(focusChange: Int) {
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS -> {
+                holdsAudioFocus = false
                 pausePlaybackForAudioFocus(resumeWhenFocusReturns = false)
                 abandonAudioFocus()
             }
 
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                holdsAudioFocus = false
                 pausePlaybackForAudioFocus(resumeWhenFocusReturns = true)
             }
 
@@ -1285,7 +1296,42 @@ class PlayerControllerImpl @Inject constructor(
                 duckPlaybackForAudioFocus(silent = settingsState.value.pauseForNavigation)
             }
 
-            AudioManager.AUDIOFOCUS_GAIN -> resumePlaybackAfterAudioFocusGainIfNeeded()
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                holdsAudioFocus = true
+                resumePlaybackAfterAudioFocusGainIfNeeded()
+            }
+        }
+    }
+
+    /**
+     * Play command that bypassed [togglePlayPause] (media session: notification, media
+     * buttons, Android Auto) while focus isn't held — e.g. after a permanent focus loss.
+     * Since Android 17 a request from the background can also be refused
+     * (AUDIOFOCUS_REQUEST_FAILED). Returns true when playback may continue; otherwise the
+     * player is paused and the state shows why, so it never sits silently in "playing".
+     */
+    private fun acquireAudioFocusForSessionPlay(player: ExoPlayer): Boolean {
+        return when (requestAudioFocus()) {
+            AudioFocusResult.GRANTED -> true
+            AudioFocusResult.DELAYED -> {
+                player.pause()
+                shouldResumeAfterAudioFocusGain = _playerState.value.currentStation != null
+                _playerState.update { it.copy(error = null, isLoading = true, isBuffering = true) }
+                false
+            }
+            AudioFocusResult.FAILED -> {
+                player.pause()
+                shouldResumeAfterAudioFocusGain = false
+                _playerState.update {
+                    it.copy(
+                        error = PlayerError.Unknown(context.getString(R.string.player_error_audio_focus_unavailable)),
+                        isPlaying = false,
+                        isLoading = false,
+                        isBuffering = false,
+                    )
+                }
+                false
+            }
         }
     }
 
@@ -1354,20 +1400,39 @@ class PlayerControllerImpl @Inject constructor(
     private enum class AudioFocusResult { GRANTED, DELAYED, FAILED }
 
     private fun requestAudioFocus(): AudioFocusResult {
-        val manager = audioManager ?: return AudioFocusResult.GRANTED.also { applyAudibleVolume() }
-        return when (manager.requestAudioFocus(audioFocusRequest)) {
+        val manager = audioManager ?: return AudioFocusResult.GRANTED.also {
+            holdsAudioFocus = true
+            applyAudibleVolume()
+        }
+        // Android 17 refuses focus to background apps without a while-in-use foreground
+        // service (AUDIOFOCUS_REQUEST_FAILED, or an exception in hardening test mode).
+        val result = try {
+            manager.requestAudioFocus(audioFocusRequest)
+        } catch (error: RuntimeException) {
+            logWarning("Audio focus request rejected: ${error.message}")
+            AudioManager.AUDIOFOCUS_REQUEST_FAILED
+        }
+        return when (result) {
             AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> {
+                holdsAudioFocus = true
                 // An immediate grant arrives as a return value, not as GAIN — so the
                 // duck from an earlier CAN_DUCK would otherwise stick at 25 %.
                 applyAudibleVolume()
                 AudioFocusResult.GRANTED
             }
-            AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> AudioFocusResult.DELAYED
-            else -> AudioFocusResult.FAILED
+            AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> {
+                holdsAudioFocus = false
+                AudioFocusResult.DELAYED
+            }
+            else -> {
+                holdsAudioFocus = false
+                AudioFocusResult.FAILED
+            }
         }
     }
 
     private fun abandonAudioFocus() {
+        holdsAudioFocus = false
         val manager = audioManager ?: return
         shouldResumeAfterAudioFocusGain = false
         wasDuckedForAudioFocus = false
@@ -1964,6 +2029,9 @@ class PlayerControllerImpl @Inject constructor(
 
     @VisibleForTesting
     internal fun testPlayerVolume(): Float? = exoPlayer?.volume
+
+    @VisibleForTesting
+    internal fun testHoldsAudioFocus(): Boolean = holdsAudioFocus
 
     @VisibleForTesting
     internal fun testIsEqualizerAttached(): Boolean = equalizerController.isAttached
