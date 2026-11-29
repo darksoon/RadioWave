@@ -1,30 +1,30 @@
 [versions]
-agp = "9.2.1"
-kotlin = "2.3.21"
-coreKtx = "1.18.0"
+agp = "9.5.3"
+kotlin = "2.4.21"
+coreKtx = "1.19.1"
 splashscreen = "1.2.0"
-appcompat = "1.7.1"
+appcompat = "1.8.0"
 googleMaterial = "1.14.0"
 androidxMedia = "1.8.0"
 junit = "4.13.2"
-lifecycleRuntimeKtx = "2.10.0"
+lifecycleRuntimeKtx = "2.11.1"
 activityCompose = "1.13.0"
-composeBom = "2026.06.00"
-media3 = "1.10.1"
-room = "2.8.4"
-hilt = "2.60"
-hiltNavigationCompose = "1.3.0"
-retrofit = "2.11.0"
-okhttp = "4.12.0"
-kotlinxSerialization = "1.11.0"
-navigationCompose = "2.9.8"
-datastore = "1.2.1"
-coil = "2.7.0"
+composeBom = "2026.11.01"
+media3 = "1.11.1"
+room = "2.8.5"
+hilt = "2.60.1"
+hiltNavigationCompose = "1.4.0"
+retrofit = "3.0.0"
+okhttp = "5.5.1"
+kotlinxSerialization = "1.13.0"
+navigationCompose = "2.10.2"
+datastore = "1.3.0"
+coil = "3.6.3"
 carApp = "1.7.0"
 coroutines = "1.11.0"
-ksp = "2.3.8"
-robolectric = "4.16.1"
-versionsPlugin = "0.54.0"
+ksp = "2.3.14"
+robolectric = "4.18.1"
+versionsPlugin = "0.67.0"
 
 [libraries]
 # AndroidX Core
@@ -81,7 +81,8 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
 
 # Image Loading
-coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coil" }
+coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
+coil-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp", version.ref = "coil" }
 
 # Car App (only used for CarConnection — authoritative "is the car connected" signal)
 androidx-car-app = { group = "androidx.car.app", name = "app", version.ref = "carApp" }

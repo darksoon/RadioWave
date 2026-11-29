@@ -86,8 +86,11 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.mediarouter.app.MediaRouteButton
-import coil.compose.SubcomposeAsyncImage
-import coil.request.ImageRequest
+import coil3.asDrawable
+import coil3.compose.SubcomposeAsyncImage
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.request.crossfade
 import com.google.android.gms.cast.framework.CastButtonFactory
 import de.darksoon.radiowave.core.model.PlayerError
 import de.darksoon.radiowave.core.model.PlayerState
@@ -886,7 +889,7 @@ private fun PlayerArtwork(
             contentScale = ContentScale.Crop,
             loading = { ArtworkFallback(stationName) },
             error = { ArtworkFallback(stationName) },
-            onSuccess = { state -> onArtworkLoaded(state.result.drawable) },
+            onSuccess = { state -> onArtworkLoaded(state.result.image.asDrawable(context.resources)) },
         )
         Box(
             modifier = Modifier

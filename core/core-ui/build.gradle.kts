@@ -13,4 +13,5 @@ dependencies {
     
     api(libs.androidx.material3)
     api(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
 }

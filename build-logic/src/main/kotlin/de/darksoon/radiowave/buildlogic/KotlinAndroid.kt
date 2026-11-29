@@ -16,13 +16,14 @@ internal val Project.libs: VersionCatalog
     get() = extensions.getByType<VersionCatalogsExtension>().named("libs")
 
 internal fun Project.configureKotlinAndroid(
-    commonExtension: CommonExtension<*, *, *, *, *, *,>,
+    commonExtension: CommonExtension,
 ) {
     // Direct property assignments here (instead of nested DSL blocks like
     // `defaultConfig { ... }`) — AGP 9 changed those block signatures from
     // Function1 to Action, and the Kotlin SAM conversion at the build-logic
     // call site emits bytecode that NoSuchMethodErrors against the new API.
-    commonExtension.compileSdk = 36
+    commonExtension.compileSdk = 37
+    commonExtension.compileSdkMinor = 2
     commonExtension.defaultConfig.minSdk = 26
     commonExtension.defaultConfig.testInstrumentationRunner =
         "androidx.test.runner.AndroidJUnitRunner"

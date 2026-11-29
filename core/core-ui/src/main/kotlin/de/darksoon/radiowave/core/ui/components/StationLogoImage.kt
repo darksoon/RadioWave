@@ -11,12 +11,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import coil.compose.AsyncImagePainter
-import coil.compose.rememberAsyncImagePainter
-import coil.request.CachePolicy
-import coil.request.ImageRequest
-import coil.size.Precision
-import coil.size.Scale
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import coil3.compose.AsyncImagePainter
+import coil3.compose.rememberAsyncImagePainter
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.request.crossfade
+import coil3.size.Precision
+import coil3.size.Scale
 
 /**
  * Station artwork URLs (`favicon`) come from the community-editable Radio Browser API, the
@@ -61,7 +65,7 @@ fun StationLogoImage(
             .build()
     }
     val painter = rememberAsyncImagePainter(model = request)
-    val state = painter.state
+    val state by painter.state.collectAsState()
 
     Box(modifier = modifier) {
         Image(

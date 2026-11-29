@@ -25,10 +25,10 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
                 // libraries don't need a runtime targetSdk. Move to testOptions/lint
                 // if specific test/lint behavior is needed.
                 @Suppress("UnstableApiUsage")
-                testOptions.targetSdk = 36
+                testOptions.targetSdk = 37
                 @Suppress("UnstableApiUsage")
                 testOptions.animationsDisabled = true
-                lint.targetSdk = 36
+                lint.targetSdk = 37
             }
 
             dependencies {
