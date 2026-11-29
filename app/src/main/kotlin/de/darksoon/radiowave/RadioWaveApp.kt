@@ -9,6 +9,7 @@ import de.darksoon.radiowave.core.data.repository.SettingsRepository
 import de.darksoon.radiowave.core.data.repository.StationMirrorRepository
 import de.darksoon.radiowave.core.data.update.LocalIssueReporter
 import dagger.hilt.android.HiltAndroidApp
+import de.darksoon.radiowave.feature.widget.FavoritesWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,6 +33,9 @@ class RadioWaveApp : Application() {
     @Inject
     lateinit var settingsRepository: SettingsRepository
 
+    @Inject
+    lateinit var favoritesWidgetUpdater: FavoritesWidgetUpdater
+
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
@@ -45,6 +49,8 @@ class RadioWaveApp : Application() {
         // cache. Must stay after applyPersistedLanguage(): the first DataStore access
         // runs the SharedPreferences migration, which deletes the legacy file it reads.
         applicationScope.launch { settingsRepository.warmUpInitialSnapshot() }
+        // Home-screen widget follows favorites and playback (event-driven, no-op without widget).
+        favoritesWidgetUpdater.start(applicationScope)
         // Refresh the local station-directory mirror when it's enabled and due
         // (interval + Wi-Fi-only constraints checked inside; cheap no-op otherwise).
         applicationScope.launch {

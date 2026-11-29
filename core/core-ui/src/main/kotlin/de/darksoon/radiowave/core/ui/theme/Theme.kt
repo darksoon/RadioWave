@@ -6,6 +6,7 @@ import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -63,6 +64,10 @@ private val LightColorScheme = lightColorScheme(
     outline = LightBorder,
     outlineVariant = LightBorder,
 )
+
+/** Brand schemes for surfaces outside the Compose UI tree (home-screen widget's GlanceTheme). */
+val RadioWaveDarkColorScheme: ColorScheme get() = PremiumDarkColorScheme
+val RadioWaveLightColorScheme: ColorScheme get() = LightColorScheme
 
 // REA 95fcb33: Signatur, Dynamic-Color-Zweig, SideEffect (Status-/Navigationsleisten-Icons)
 // und MaterialTheme-Aufruf unverändert (p000/u25.m9906a ↔ p000/n65.m7871a; shapes = Default).

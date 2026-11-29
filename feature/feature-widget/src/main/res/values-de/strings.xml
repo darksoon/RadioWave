@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Widget-Auswahl -->
+    <string name="widget_favorites_name">RadioWave Favoriten</string>
+    <string name="widget_favorites_description">Deine Lieblingssender auf dem Startbildschirm – antippen und hören.</string>
+    <!-- Zeile „Läuft gerade“ -->
+    <string name="widget_status_live">Live</string>
+    <string name="widget_status_connecting">Verbindet…</string>
+    <string name="widget_status_paused">Pausiert</string>
+    <string name="widget_status_error">Wiedergabe unterbrochen</string>
+    <string name="widget_status_idle">Tippe auf einen Favoriten</string>
+    <!-- Leerzustand -->
+    <string name="widget_empty_title">Noch keine Favoriten</string>
+    <string name="widget_empty_message">Tippe in der App bei einem Sender auf ♥, dann erscheint er hier.</string>
+    <!-- Screenreader -->
+    <string name="widget_cd_play">Abspielen</string>
+    <string name="widget_cd_pause">Pausieren</string>
+    <string name="widget_cd_favorite">%1$s abspielen</string>
+    <string name="widget_cd_favorite_current">%1$s, läuft gerade</string>
+    <string name="widget_cd_open_app">%1$s, %2$s. RadioWave öffnen</string>
+</resources>

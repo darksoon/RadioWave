@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package de.darksoon.radiowave.auto
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.util.Log
+import android.widget.Toast
+import androidx.core.app.NotificationChannelCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.ServiceCompat
+import de.darksoon.radiowave.core.data.repository.FavoriteRepository
+import de.darksoon.radiowave.core.data.repository.SettingsRepository
+import de.darksoon.radiowave.core.model.PlayerState
+import de.darksoon.radiowave.core.model.Station
+import de.darksoon.radiowave.core.player.PlaybackServiceIntents
+import de.darksoon.radiowave.core.player.PlayerController
+import de.darksoon.radiowave.core.player.RadioPlayerManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * Handles the playback start intents of the home-screen widget ([PlaybackServiceIntents]).
+ *
+ * The widget starts the service through a foreground-service PendingIntent, i.e. as a
+ * direct result of the user's tap. That gives the `mediaPlayback` service while-in-use
+ * capabilities, which Android 17 requires for audio focus and playback from the
+ * background. Two rules follow from it:
+ *
+ *  1. `startForegroundService()` obliges the service to call `startForeground()` within a
+ *     few seconds, and audio focus is only granted once it runs in the foreground — so it
+ *     goes foreground FIRST (reusing the Media3 notification when one is showing, otherwise
+ *     a short "starting" notification under the same id that Media3 replaces).
+ *  2. Playback goes through [RadioPlayerManager.playStation] exactly like a start inside the
+ *     app, so the mobile-data lock and stream quality rules apply unchanged. If nothing ends
+ *     up playing (e.g. the lock blocked it), the foreground state is dropped again.
+ */
+internal class WidgetPlaybackRequests(
+    private val service: Service,
+    private val scope: CoroutineScope,
+    private val radioPlayerManager: RadioPlayerManager,
+    private val playerController: PlayerController,
+    private val favoriteRepository: FavoriteRepository,
+    private val settingsRepository: SettingsRepository,
+    private val lastStation: () -> Station?,
+    private val notificationChannelId: String,
+    private val notificationId: Int,
+) {
+    private var activeRequest: Job? = null
+
+    fun isWidgetRequest(intent: Intent?): Boolean =
+        intent?.action == PlaybackServiceIntents.ACTION_PLAY_FAVORITE ||
+            intent?.action == PlaybackServiceIntents.ACTION_RESUME
+
+    fun handle(intent: Intent, startId: Int) {
+        enterForeground()
+        activeRequest?.cancel()
+        activeRequest = scope.launch {
+            val outcome = try {
+                when (intent.action) {
+                    PlaybackServiceIntents.ACTION_PLAY_FAVORITE -> playFavorite(
+                        intent.getStringExtra(PlaybackServiceIntents.EXTRA_STATION_UUID),
+                    )
+                    else -> resume()
+                }
+            } catch (cancelled: CancellationException) {
+                // A newer widget tap took over; it owns the foreground state now.
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(LOG_TAG, "Widget playback request failed", error)
+                Outcome.FAILED
+            }
+            finish(outcome, startId)
+        }
+    }
+
+    private suspend fun playFavorite(uuid: String?): Outcome {
+        if (uuid.isNullOrBlank()) return Outcome.NO_STATION
+        val station = favoriteRepository.getFavorites().first().firstOrNull { it.uuid == uuid }
+            ?: return Outcome.NO_STATION
+        radioPlayerManager.playStation(station)
+        return Outcome.ATTEMPTED
+    }
+
+    private suspend fun resume(): Outcome {
+        val state = playerController.playerState.value
+        if (state.isActive()) return Outcome.ATTEMPTED
+        val current = state.currentStation
+        if (current != null && playerController.sessionPlayer() != null) {
+            radioPlayerManager.togglePlayPause()
+            return Outcome.ATTEMPTED
+        }
+        val station = current ?: lastStation() ?: return Outcome.NO_STATION
+        radioPlayerManager.playStation(station)
+        return Outcome.ATTEMPTED
+    }
+
+    private suspend fun finish(outcome: Outcome, startId: Int) {
+        if (outcome == Outcome.ATTEMPTED && awaitPlaybackActive()) return
+        currentCoroutineContext().ensureActive()
+        // Nothing plays: leave the foreground again so no empty notification lingers.
+        ServiceCompat.stopForeground(service, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        // The mobile-data lock resets the player state (no station) — that is the only
+        // failure worth a hint here; stream errors show up in the app as usual.
+        val blockedByDataPolicy = outcome == Outcome.ATTEMPTED &&
+            playerController.playerState.value.currentStation == null &&
+            !settingsRepository.data.first().allowMobileData
+        val message = when {
+            outcome == Outcome.NO_STATION -> R.string.auto_widget_no_station
+            blockedByDataPolicy -> R.string.auto_widget_wifi_only
+            else -> null
+        }
+        message?.let { Toast.makeText(service, it, Toast.LENGTH_LONG).show() }
+        service.stopSelf(startId)
+    }
+
+    /**
+     * A resume only flips playWhenReady, so "playing" can lag a moment behind the call.
+     * A start the data policy blocked resets the state (no station) or reports an error —
+     * that ends the wait immediately instead of after the timeout.
+     */
+    private suspend fun awaitPlaybackActive(): Boolean {
+        val result = withTimeoutOrNull(ACTIVE_WAIT_MS) {
+            playerController.playerState.first { state ->
+                state.isActive() || state.currentStation == null || state.error != null
+            }
+        }
+        return result?.isActive() == true
+    }
+
+    private fun PlayerState.isActive(): Boolean = isPlaying || isLoading || isBuffering
+
+    private fun enterForeground() {
+        val notification = currentMediaNotification() ?: startingNotification()
+        try {
+            ServiceCompat.startForeground(
+                service,
+                notificationId,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+            )
+        } catch (error: RuntimeException) {
+            // ForegroundServiceStartNotAllowedException and friends: playback below then
+            // fails like any other background start — nothing more we can do here.
+            Log.w(LOG_TAG, "Could not enter foreground for widget request", error)
+        }
+    }
+
+    private fun currentMediaNotification(): Notification? =
+        service.getSystemService(NotificationManager::class.java)
+            ?.activeNotifications
+            ?.firstOrNull { it.id == notificationId }
+            ?.notification
+
+    private fun startingNotification(): Notification {
+        NotificationManagerCompat.from(service).createNotificationChannel(
+            NotificationChannelCompat.Builder(
+                notificationChannelId,
+                NotificationManagerCompat.IMPORTANCE_LOW,
+            ).setName(service.getString(de.darksoon.radiowave.core.player.R.string.notification_channel_name))
+                .build(),
+        )
+        return NotificationCompat.Builder(service, notificationChannelId)
+            .setSmallIcon(androidx.media3.session.R.drawable.media3_notification_small_icon)
+            .setContentTitle(service.getString(R.string.auto_widget_starting))
+            .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .build()
+    }
+
+    private enum class Outcome { ATTEMPTED, NO_STATION, FAILED }
+
+    private companion object {
+        const val LOG_TAG = "RadioWaveWidget"
+        const val ACTIVE_WAIT_MS = 3_000L
+    }
+}

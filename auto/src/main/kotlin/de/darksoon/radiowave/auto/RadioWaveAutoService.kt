@@ -35,6 +35,7 @@ import de.darksoon.radiowave.core.data.repository.StationRepository
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.model.Genre
 import de.darksoon.radiowave.core.player.PlayerController
+import de.darksoon.radiowave.core.player.RadioPlayerManager
 import de.darksoon.radiowave.core.player.StreamQualityResolver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -75,6 +76,24 @@ class RadioWaveAutoService : MediaLibraryService() {
 
     @Inject
     lateinit var settingsRepository: de.darksoon.radiowave.core.data.repository.SettingsRepository
+
+    @Inject
+    lateinit var radioPlayerManager: RadioPlayerManager
+
+    // Home-screen widget taps start this service directly (see WidgetPlaybackRequests).
+    private val widgetPlaybackRequests by lazy {
+        WidgetPlaybackRequests(
+            service = this,
+            scope = serviceScope,
+            radioPlayerManager = radioPlayerManager,
+            playerController = playerController,
+            favoriteRepository = favoriteRepository,
+            settingsRepository = settingsRepository,
+            lastStation = ::resumeStationFromSettings,
+            notificationChannelId = NOTIFICATION_CHANNEL_ID,
+            notificationId = NOTIFICATION_ID,
+        )
+    }
 
     private val settingsState by lazy {
         settingsRepository.data.stateIn(
@@ -209,6 +228,15 @@ class RadioWaveAutoService : MediaLibraryService() {
         // performance mode is applied first and the connection is fully established
         // before we request audio focus — see RadioWaveLibraryCallback.onPostConnect.
         return mediaLibrarySession
+    }
+
+    override fun onStartCommand(intent: android.content.Intent?, flags: Int, startId: Int): Int {
+        if (intent != null && widgetPlaybackRequests.isWidgetRequest(intent)) {
+            widgetPlaybackRequests.handle(intent, startId)
+            // Same restart mode MediaSessionService uses for its own start commands.
+            return START_STICKY
+        }
+        return super.onStartCommand(intent, flags, startId)
     }
 
     override fun onTaskRemoved(rootIntent: android.content.Intent?) {

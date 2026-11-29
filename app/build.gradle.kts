@@ -101,6 +101,7 @@ dependencies {
     // REA 95fcb33: "Gemerkte Titel" (Hilt-ViewModel muss im App-Graph sichtbar sein).
     implementation(project(":feature:feature-savedtracks"))
 implementation(project(":feature:feature-settings"))
+    implementation(project(":feature:feature-widget"))
     
     implementation(project(":auto"))
     

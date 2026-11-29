@@ -21,6 +21,7 @@ navigationCompose = "2.10.2"
 datastore = "1.3.0"
 coil = "3.6.3"
 carApp = "1.7.0"
+glance = "1.2.0"
 coroutines = "1.11.0"
 ksp = "2.3.14"
 robolectric = "4.18.1"
@@ -86,6 +87,10 @@ coil-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp"
 
 # Car App (only used for CarConnection — authoritative "is the car connected" signal)
 androidx-car-app = { group = "androidx.car.app", name = "app", version.ref = "carApp" }
+
+# Glance (home-screen widget)
+androidx-glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }
+androidx-glance-material3 = { group = "androidx.glance", name = "glance-material3", version.ref = "glance" }
 
 # Coroutines
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }

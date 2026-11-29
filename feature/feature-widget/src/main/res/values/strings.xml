@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_app_name" translatable="false">RadioWave</string>
+    <!-- Widget picker -->
+    <string name="widget_favorites_name">RadioWave favorites</string>
+    <string name="widget_favorites_description">Your favorite stations on the home screen – tap one to listen.</string>
+    <!-- Now-playing row -->
+    <string name="widget_status_live">Live</string>
+    <string name="widget_status_connecting">Connecting…</string>
+    <string name="widget_status_paused">Paused</string>
+    <string name="widget_status_error">Playback interrupted</string>
+    <string name="widget_status_idle">Tap a favorite to listen</string>
+    <!-- Empty state -->
+    <string name="widget_empty_title">No favorites yet</string>
+    <string name="widget_empty_message">In the app, tap ♥ on a station and it shows up here.</string>
+    <!-- Screen reader -->
+    <string name="widget_cd_play">Play</string>
+    <string name="widget_cd_pause">Pause</string>
+    <string name="widget_cd_favorite">Play %1$s</string>
+    <string name="widget_cd_favorite_current">%1$s, now playing</string>
+    <string name="widget_cd_open_app">%1$s, %2$s. Open RadioWave</string>
+    <!-- Static preview in the widget picker -->
+    <string name="widget_preview_station" translatable="false">Radio Wave FM</string>
+    <string name="widget_preview_favorite_1" translatable="false">Jazz Lounge</string>
+    <string name="widget_preview_favorite_2" translatable="false">City Rock</string>
+</resources>
