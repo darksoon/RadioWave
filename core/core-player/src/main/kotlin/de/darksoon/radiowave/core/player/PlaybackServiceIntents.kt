@@ -5,6 +5,8 @@ package de.darksoon.radiowave.core.player
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import java.security.MessageDigest
+import java.security.SecureRandom
 
 /**
  * Start intents for the unified Media3 playback service, used by surfaces outside the app
@@ -27,6 +29,39 @@ object PlaybackServiceIntents {
 
     const val EXTRA_STATION_UUID = "de.darksoon.radiowave.extra.STATION_UUID"
 
+    /**
+     * Per-install secret carried by every widget intent. The playback service is exported
+     * (Android Auto binds to it), so without this any app could send these actions and
+     * start playback without a widget tap.
+     */
+    const val EXTRA_TOKEN = "de.darksoon.radiowave.extra.WIDGET_TOKEN"
+
+    private const val PREFS = "widget_intents"
+    private const val KEY_TOKEN = "token"
+
+    @Volatile
+    private var cachedToken: String? = null
+
+    private fun token(context: Context): String {
+        cachedToken?.let { return it }
+        synchronized(this) {
+            cachedToken?.let { return it }
+            val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val token = prefs.getString(KEY_TOKEN, null) ?: ByteArray(24)
+                .also { SecureRandom().nextBytes(it) }
+                .joinToString("") { "%02x".format(it) }
+                .also { prefs.edit().putString(KEY_TOKEN, it).apply() }
+            cachedToken = token
+            return token
+        }
+    }
+
+    /** True when [intent] carries this install's widget token. */
+    fun isTrusted(context: Context, intent: Intent): Boolean {
+        val given = intent.getStringExtra(EXTRA_TOKEN) ?: return false
+        return MessageDigest.isEqual(given.toByteArray(), token(context).toByteArray())
+    }
+
     fun serviceComponent(context: Context): ComponentName =
         ComponentName(context.packageName, SERVICE_CLASS)
 
@@ -34,7 +69,10 @@ object PlaybackServiceIntents {
         Intent(ACTION_PLAY_FAVORITE)
             .setComponent(serviceComponent(context))
             .putExtra(EXTRA_STATION_UUID, stationUuid)
+            .putExtra(EXTRA_TOKEN, token(context))
 
     fun resume(context: Context): Intent =
-        Intent(ACTION_RESUME).setComponent(serviceComponent(context))
+        Intent(ACTION_RESUME)
+            .setComponent(serviceComponent(context))
+            .putExtra(EXTRA_TOKEN, token(context))
 }

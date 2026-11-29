@@ -3,7 +3,6 @@
 package de.darksoon.radiowave.core.model
 
 import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 import java.util.Locale
 
 /**
@@ -30,7 +29,8 @@ data class TrackInfo(
         get() {
             val query = listOfNotNull(artist, title).joinToString(" ")
             // URLEncoder is a form encoder ("+" for spaces); a path segment needs %20.
-            val encoded = URLEncoder.encode(query, StandardCharsets.UTF_8).replace("+", "%20")
+            // The String overload: encode(String, Charset) only exists from API 33 on.
+            val encoded = URLEncoder.encode(query, "UTF-8").replace("+", "%20")
             return "$SPOTIFY_SEARCH_BASE$encoded"
         }
 

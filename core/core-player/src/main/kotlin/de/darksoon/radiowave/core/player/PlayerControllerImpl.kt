@@ -1304,6 +1304,10 @@ class PlayerControllerImpl @Inject constructor(
             AudioFocusResult.GRANTED -> true
             AudioFocusResult.DELAYED -> {
                 player.pause()
+                // A play from the session is a user resume: without this a pause made
+                // earlier in the app would block the resume once focus is granted (e.g.
+                // play over Bluetooth during a call) and the UI would stay in "loading".
+                userPausedPlayback = false
                 shouldResumeAfterAudioFocusGain = _playerState.value.currentStation != null
                 _playerState.update { it.copy(error = null, isLoading = true, isBuffering = true) }
                 false

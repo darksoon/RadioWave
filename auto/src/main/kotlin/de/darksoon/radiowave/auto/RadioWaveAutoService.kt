@@ -90,6 +90,7 @@ class RadioWaveAutoService : MediaLibraryService() {
             favoriteRepository = favoriteRepository,
             settingsRepository = settingsRepository,
             lastStation = ::resumeStationFromSettings,
+            isAutomotiveSession = { automotiveSessionActive },
             notificationChannelId = NOTIFICATION_CHANNEL_ID,
             notificationId = NOTIFICATION_ID,
         )
@@ -232,6 +233,11 @@ class RadioWaveAutoService : MediaLibraryService() {
 
     override fun onStartCommand(intent: android.content.Intent?, flags: Int, startId: Int): Int {
         if (intent != null && widgetPlaybackRequests.isWidgetRequest(intent)) {
+            if (!de.darksoon.radiowave.core.player.PlaybackServiceIntents.isTrusted(this, intent)) {
+                // Exported service: ignore widget actions that didn't come from our widget.
+                Log.w("RadioWaveAutoService", "Ignoring widget action without a valid token")
+                return super.onStartCommand(null, flags, startId)
+            }
             widgetPlaybackRequests.handle(intent, startId)
             // Same restart mode MediaSessionService uses for its own start commands.
             return START_STICKY

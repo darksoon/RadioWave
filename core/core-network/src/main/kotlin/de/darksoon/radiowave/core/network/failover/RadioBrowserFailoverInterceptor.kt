@@ -19,8 +19,8 @@ import java.util.concurrent.TimeUnit
  * that did register the call isn't followed by a whole chain of duplicates.
  * Requests to any other host pass through untouched.
  *
- * Every attempt except the last runs with short connect/read timeouts
- * ([attemptConnectTimeoutMs], [attemptReadTimeoutMs]) so a server that accepts the
+ * Every attempt except the last runs with a short connect timeout and, for small GET
+ * requests, a short read timeout ([attemptConnectTimeoutMs], [attemptReadTimeoutMs]) so a server that accepts the
  * connection but never answers costs seconds, not the client's full read timeout. The
  * last attempt keeps [lastAttemptConnectTimeoutMs] and the client's read timeout, so a
  * merely slow last server still gets its chance. A timeout never exceeds the client's
@@ -44,6 +44,7 @@ class RadioBrowserFailoverInterceptor(
             return chain.proceed(original)
         }
         val idempotent = original.method == "GET" || original.method == "HEAD"
+        val shortReadAllowed = idempotent && original.url.encodedPath.trimEnd('/') != FULL_DIRECTORY_PATH
         val servers = pool.candidates()
             .take(if (idempotent) maxAttempts else maxNonIdempotentAttempts)
         var lastFailure: IOException? = null
@@ -59,9 +60,17 @@ class RadioBrowserFailoverInterceptor(
                 .header("User-Agent", userAgent)
                 .build()
             val attemptChain = if (index < servers.lastIndex) {
-                chain
+                val short = chain
                     .withConnectTimeout(capped(attemptConnectTimeoutMs, chain.connectTimeoutMillis()), TimeUnit.MILLISECONDS)
-                    .withReadTimeout(capped(attemptReadTimeoutMs, chain.readTimeoutMillis()), TimeUnit.MILLISECONDS)
+                // The read timeout also covers reading the body after this interceptor has
+                // returned. Only shorten it for small idempotent reads: a POST (click count)
+                // must not be repeated early, and the full directory download (mirror) may
+                // stall briefly mid-body on a weak mobile connection.
+                if (shortReadAllowed) {
+                    short.withReadTimeout(capped(attemptReadTimeoutMs, chain.readTimeoutMillis()), TimeUnit.MILLISECONDS)
+                } else {
+                    short
+                }
             } else {
                 chain.withConnectTimeout(capped(lastAttemptConnectTimeoutMs, chain.connectTimeoutMillis()), TimeUnit.MILLISECONDS)
             }
@@ -97,7 +106,8 @@ class RadioBrowserFailoverInterceptor(
         /** Host of the Retrofit base URL; it only marks requests this interceptor routes. */
         const val PLACEHOLDER_HOST = "all.api.radio-browser.info"
         const val ATTEMPT_CONNECT_TIMEOUT_MS = 4_000
-        const val ATTEMPT_READ_TIMEOUT_MS = 4_000
+        const val ATTEMPT_READ_TIMEOUT_MS = 6_000
+        private const val FULL_DIRECTORY_PATH = "/json/stations"
         const val LAST_ATTEMPT_CONNECT_TIMEOUT_MS = 8_000
     }
 }

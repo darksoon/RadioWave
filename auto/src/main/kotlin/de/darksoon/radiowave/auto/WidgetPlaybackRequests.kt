@@ -15,6 +15,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import de.darksoon.radiowave.core.data.repository.FavoriteRepository
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
+import de.darksoon.radiowave.core.model.PlayerError
 import de.darksoon.radiowave.core.model.PlayerState
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.player.PlaybackServiceIntents
@@ -53,6 +54,7 @@ internal class WidgetPlaybackRequests(
     private val favoriteRepository: FavoriteRepository,
     private val settingsRepository: SettingsRepository,
     private val lastStation: () -> Station?,
+    private val isAutomotiveSession: () -> Boolean,
     private val notificationChannelId: String,
     private val notificationId: Int,
 ) {
@@ -63,7 +65,12 @@ internal class WidgetPlaybackRequests(
             intent?.action == PlaybackServiceIntents.ACTION_RESUME
 
     fun handle(intent: Intent, startId: Int) {
-        enterForeground()
+        if (!enterForeground()) {
+            // Without the foreground state playback can't start (and the system would kill
+            // the service for not calling startForeground in time) — drop the request.
+            service.stopSelf(startId)
+            return
+        }
         activeRequest?.cancel()
         activeRequest = scope.launch {
             val outcome = try {
@@ -88,7 +95,7 @@ internal class WidgetPlaybackRequests(
         if (uuid.isNullOrBlank()) return Outcome.NO_STATION
         val station = favoriteRepository.getFavorites().first().firstOrNull { it.uuid == uuid }
             ?: return Outcome.NO_STATION
-        radioPlayerManager.playStation(station)
+        radioPlayerManager.playStation(station, automotiveMode = isAutomotiveSession())
         return Outcome.ATTEMPTED
     }
 
@@ -101,20 +108,32 @@ internal class WidgetPlaybackRequests(
             return Outcome.ATTEMPTED
         }
         val station = current ?: lastStation() ?: return Outcome.NO_STATION
-        radioPlayerManager.playStation(station)
+        radioPlayerManager.playStation(station, automotiveMode = isAutomotiveSession())
         return Outcome.ATTEMPTED
     }
 
     private suspend fun finish(outcome: Outcome, startId: Int) {
         if (outcome == Outcome.ATTEMPTED && awaitPlaybackActive()) return
         currentCoroutineContext().ensureActive()
-        // Nothing plays: leave the foreground again so no empty notification lingers.
-        ServiceCompat.stopForeground(service, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        // The mobile-data lock resets the player state (no station) — that is the only
-        // failure worth a hint here; stream errors show up in the app as usual.
+        val state = playerController.playerState.value
+        // Something else is still playing (e.g. the tapped favourite was stale): the
+        // playback service must stay in the foreground, otherwise the running stream
+        // loses its notification and, on Android 17, its audio.
+        if (state.isActive() || playerController.sessionPlayer()?.playWhenReady == true) return
+        // Nothing plays: leave the foreground again so no empty notification lingers. A
+        // paused session keeps its media notification (same id), so only detach then; after
+        // an error (e.g. the data lock) only our placeholder may be showing, so remove it.
+        val stopMode = if (state.currentStation != null && state.error == null) {
+            ServiceCompat.STOP_FOREGROUND_DETACH
+        } else {
+            ServiceCompat.STOP_FOREGROUND_REMOVE
+        }
+        ServiceCompat.stopForeground(service, stopMode)
+        // The mobile-data lock is the only failure worth a hint here; stream errors show
+        // up in the app as usual.
         val blockedByDataPolicy = outcome == Outcome.ATTEMPTED &&
-            playerController.playerState.value.currentStation == null &&
-            !settingsRepository.data.first().allowMobileData
+            (state.error is PlayerError.MobileDataBlocked ||
+                (state.currentStation == null && !settingsRepository.data.first().allowMobileData))
         val message = when {
             outcome == Outcome.NO_STATION -> R.string.auto_widget_no_station
             blockedByDataPolicy -> R.string.auto_widget_wifi_only
@@ -140,19 +159,20 @@ internal class WidgetPlaybackRequests(
 
     private fun PlayerState.isActive(): Boolean = isPlaying || isLoading || isBuffering
 
-    private fun enterForeground() {
+    private fun enterForeground(): Boolean {
         val notification = currentMediaNotification() ?: startingNotification()
-        try {
+        return try {
             ServiceCompat.startForeground(
                 service,
                 notificationId,
                 notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
             )
+            true
         } catch (error: RuntimeException) {
-            // ForegroundServiceStartNotAllowedException and friends: playback below then
-            // fails like any other background start — nothing more we can do here.
+            // ForegroundServiceStartNotAllowedException and friends.
             Log.w(LOG_TAG, "Could not enter foreground for widget request", error)
+            false
         }
     }
 
