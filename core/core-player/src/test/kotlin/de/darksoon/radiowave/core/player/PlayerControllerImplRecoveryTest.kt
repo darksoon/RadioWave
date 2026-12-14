@@ -35,6 +35,7 @@ import org.junit.runner.Description
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetwork
 import java.lang.reflect.Proxy
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -115,7 +116,7 @@ class PlayerControllerImplRecoveryTest {
         runCurrent()
         assertEquals(0, controller.testPlaybackLostRecoveryAttempts())
 
-        advanceTimeBy(12_000L)
+        advanceTimeBy(STARTUP_STALL_GRACE_MS)
         runCurrent()
 
         assertEquals(1, controller.testPlaybackLostRecoveryAttempts())
@@ -126,9 +127,65 @@ class PlayerControllerImplRecoveryTest {
     // FIX 2026-12-14 (Funkloch) ------------------------------------------------------------
 
     @Test
-    fun `live stream timeouts are short enough for a dead spot`() {
-        assertEquals(8_000, STREAM_CONNECT_TIMEOUT_MS)
-        assertEquals(12_000, STREAM_READ_TIMEOUT_MS)
+    fun `fresh connection gets the startup grace before the watchdog fires`() = runTest {
+        setTimeshiftGuardEnabled(false)
+        val controller = createController()
+        val station = station(uuid = "fresh")
+        controller.testSetPlayerState(PlayerState(currentStation = station))
+        val player = createBufferingPlayerProxy(bufferedPosition = { 0L })
+
+        controller.testStartBufferingWatchdog(player)
+        runCurrent()
+        advanceTimeBy(STARTUP_STALL_GRACE_MS - 1_000L)
+        runCurrent()
+        assertEquals(0, controller.testPlaybackLostRecoveryAttempts())
+
+        advanceTimeBy(1_001L)
+        runCurrent()
+        assertEquals(1, controller.testPlaybackLostRecoveryAttempts())
+    }
+
+    @Test
+    fun `rebuffer mid-stream without new data fires after 12 seconds`() = runTest {
+        setTimeshiftGuardEnabled(false)
+        val controller = createController()
+        val station = station(uuid = "rebuffer")
+        controller.testSetPlayerState(PlayerState(currentStation = station))
+        val player = createBufferingPlayerProxy(bufferedPosition = { 30_000L })
+
+        controller.testStartBufferingWatchdog(player)
+        runCurrent()
+        advanceTimeBy(11_000L)
+        runCurrent()
+        assertEquals(0, controller.testPlaybackLostRecoveryAttempts())
+
+        advanceTimeBy(1_001L)
+        runCurrent()
+        assertEquals(1, controller.testPlaybackLostRecoveryAttempts())
+    }
+
+    @Test
+    fun `watchdog fires once data stops after a period of progress`() = runTest {
+        setTimeshiftGuardEnabled(false)
+        val controller = createController()
+        val station = station(uuid = "then-stall")
+        controller.testSetPlayerState(PlayerState(currentStation = station))
+        var calls = 0
+        val player = createBufferingPlayerProxy(bufferedPosition = {
+            calls++
+            if (calls <= 3) 10_000L * calls else 30_000L
+        })
+
+        controller.testStartBufferingWatchdog(player)
+        runCurrent()
+        // Progress at 12 s and 24 s, none at 36 s.
+        advanceTimeBy(12_000L * 2)
+        runCurrent()
+        assertEquals(0, controller.testPlaybackLostRecoveryAttempts())
+
+        advanceTimeBy(12_001L)
+        runCurrent()
+        assertEquals(1, controller.testPlaybackLostRecoveryAttempts())
     }
 
     @Test
@@ -179,12 +236,54 @@ class PlayerControllerImplRecoveryTest {
         controller.testSetPlaybackLostRecoveryAttempts(4)
         controller.testTriggerPlaybackLostRecovery(station = station, reason = "test")
 
+        val deadline = controller.testNetworkRetryDeadlineAt()
+        assertTrue(deadline > 0L)
+
         advanceTimeBy(15_001L)
         runCurrent()
 
         assertEquals(null, controller.playerState.value.error)
-        assertTrue(controller.playerState.value.isLoading)
         assertEquals(0, controller.testPlaybackLostRecoveryAttempts())
+        val player = controller.sessionPlayer()!!
+        assertTrue(player.playWhenReady)
+        assertTrue(player.playbackState != Player.STATE_IDLE)
+        // The automatic restart is no user resume: the 10-minute window keeps running.
+        assertEquals(deadline, controller.testNetworkRetryDeadlineAt())
+    }
+
+    @Test
+    fun `slow retry waits while another recovery is still pending`() = runTest {
+        val controller = createController()
+        controller.ensureSessionPlayer()
+        val station = station(uuid = "busy")
+        controller.testSetPlayerState(PlayerState(currentStation = station))
+        controller.testSetPlaybackLostRecoveryAttempts(4)
+        controller.testTriggerPlaybackLostRecovery(station = station, reason = "test")
+        controller.testScheduleReconnect(station, delayOverrideMs = 60_000L, countAttempt = false)
+
+        advanceTimeBy(15_001L)
+        runCurrent()
+
+        assertTrue(controller.testIsNetworkRetryActive())
+        assertTrue(controller.testIsReconnectPending())
+    }
+
+    @Test
+    fun `first onAvailable after registering does not restart a fresh connection`() = runTest {
+        val controller = createController()
+        controller.ensureSessionPlayer()
+        val station = station(uuid = "cold-start")
+        controller.testSetPlayerState(
+            PlayerState(currentStation = station, isLoading = true, isBuffering = true),
+        )
+
+        controller.testHandleDefaultNetworkAvailable(ShadowNetwork.newInstance(1))
+        runCurrent()
+        assertFalse(controller.testIsReconnectPending())
+
+        controller.testHandleDefaultNetworkAvailable(ShadowNetwork.newInstance(2))
+        runCurrent()
+        assertTrue(controller.testIsReconnectPending())
     }
 
     @Test
@@ -214,11 +313,14 @@ class PlayerControllerImplRecoveryTest {
         controller.testHandleDefaultNetworkValidated(false)
         controller.testHandleDefaultNetworkValidated(true)
         runCurrent()
-
         assertFalse(controller.testIsNetworkRetryActive())
-        assertEquals(null, controller.playerState.value.error)
-        assertTrue(controller.playerState.value.isLoading)
         assertFalse(controller.testNetworkLossObserved())
+
+        advanceTimeBy(251L)
+        runCurrent()
+
+        assertEquals(null, controller.playerState.value.error)
+        assertTrue(controller.sessionPlayer()!!.playWhenReady)
     }
 
     @Test
@@ -231,10 +333,11 @@ class PlayerControllerImplRecoveryTest {
         )
 
         controller.testAttemptRecoveryAfterNetworkReturn(force = true)
+        advanceTimeBy(251L)
         runCurrent()
 
         assertEquals(null, controller.playerState.value.error)
-        assertTrue(controller.playerState.value.isLoading)
+        assertTrue(controller.sessionPlayer()!!.playWhenReady)
     }
 
     @Test

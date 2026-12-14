@@ -12,6 +12,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.PowerManager
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
@@ -45,6 +46,7 @@ import de.darksoon.radiowave.core.model.StreamMetadata
 import de.darksoon.radiowave.core.model.duplicateKey
 import de.darksoon.radiowave.core.player.visualizer.AudioVisualizerTap
 import de.darksoon.radiowave.core.player.visualizer.VisualizerAudioProcessor
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +65,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancel
+import okhttp3.ConnectionPool
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.min
@@ -137,6 +142,31 @@ class PlayerControllerImpl @Inject constructor(
     // Last known VALIDATED state of the default network; a false -> true change means the
     // internet is back (cellular dead spots usually never fire onLost).
     private var defaultNetworkValidated: Boolean? = null
+    // The default network seen last by onAvailable. The first onAvailable after registering
+    // the callback only reports the current network and must not restart anything (Audit W1).
+    private var lastDefaultNetwork: Network? = null
+    // Set while restartStream itself flips playWhenReady, so the listener does not take
+    // that for a user resume (Audit W2).
+    private var isProgrammaticPlayWhenReady = false
+    // Keeps the CPU awake while the app tries to get the stream back: without it, backoff
+    // and slow-retry timers freeze in deep sleep (screen off, phone not charging; Audit W6).
+    private val recoveryWakeLock: PowerManager.WakeLock? = runCatching {
+        context.getSystemService(PowerManager::class.java)
+            ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "RadioWave:streamRecovery")
+            ?.apply { setReferenceCounted(false) }
+    }.getOrNull()
+    // Own OkHttp client for the streams: Happy Eyeballs (IPv4/IPv6 in parallel) instead of
+    // trying addresses one after the other, and a pool that is emptied on a network change
+    // so no request reuses a socket from before the dead spot (Audit "station switch").
+    private val streamHttpClient: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(STREAM_CONNECT_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+        .readTimeout(STREAM_READ_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+        .connectionPool(ConnectionPool())
+        .fastFallback(true)
+        .retryOnConnectionFailure(true)
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .build()
     private val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     // The EQ follows the output route (off on Bluetooth): checked on device callbacks and
     // every few seconds while playing.
@@ -220,18 +250,19 @@ class PlayerControllerImpl @Inject constructor(
         override fun onAvailable(network: Network) {
             controllerScope.launch {
                 if (blockPlaybackIfMobileDataForbidden()) return@launch
-                // FIX 2026-12-14 (Funkloch): a new default network is a reason to retry by
-                // itself — the old one is often replaced without an onLost first.
-                attemptRecoveryAfterNetworkReturn(force = true)
+                handleDefaultNetworkAvailable(network)
             }
         }
 
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-            val validated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            // Usable = internet validated AND not suspended. In a cellular dead spot the
+            // network often stays up and only becomes SUSPENDED (Audit W5).
+            val usable = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED)
             controllerScope.launch {
                 if (network != connectivityManager?.activeNetwork) return@launch
                 if (blockPlaybackIfMobileDataForbidden()) return@launch
-                handleDefaultNetworkValidated(validated)
+                handleDefaultNetworkValidated(usable)
             }
         }
 
@@ -239,6 +270,7 @@ class PlayerControllerImpl @Inject constructor(
             controllerScope.launch {
                 networkLossObserved = true
                 defaultNetworkValidated = false
+                evictStreamConnections()
             }
         }
     }
@@ -294,13 +326,11 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     private fun createPlayer(bufferProfile: String): ExoPlayer {
-        val httpDataSourceFactory = DefaultHttpDataSource.Factory()
+        // FIX 2026-12-14 (Funkloch): OkHttp instead of HttpURLConnection, see
+        // streamHttpClient. Timeouts: a live stream sends data all the time — 12 s without a
+        // byte means the connection is dead (was 30 s), 8 s to connect (was 15 s).
+        val httpDataSourceFactory = OkHttpDataSource.Factory(streamHttpClient)
             .setUserAgent("RadioWave/1.0")
-            // FIX 2026-12-14 (Funkloch): a live stream sends data all the time — 12 s without
-            // a byte means the connection is dead (was 30 s), 8 s to connect (was 15 s).
-            .setConnectTimeoutMs(STREAM_CONNECT_TIMEOUT_MS)
-            .setReadTimeoutMs(STREAM_READ_TIMEOUT_MS)
-            .setAllowCrossProtocolRedirects(true)
         val bufferDurations = resolveBufferDurations(bufferProfile)
 
         // Own RenderersFactory: the audio sink gets the VisualizerAudioProcessor in its
@@ -488,7 +518,8 @@ class PlayerControllerImpl @Inject constructor(
                 // later error is silently ignored (no reconnect after the next dead spot).
                 if (playWhenReady &&
                     reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST &&
-                    !isInternalRestartInProgress
+                    !isInternalRestartInProgress &&
+                    !isProgrammaticPlayWhenReady
                 ) {
                     resetFailureStateForManualResume()
                 }
@@ -578,7 +609,7 @@ class PlayerControllerImpl @Inject constructor(
                         bufferingWatchdogJob?.cancel()
                         playbackLostRecoveryJob?.cancel()
                         cancelNetworkRetry()
-                        defaultNetworkValidated = null
+                        releaseRecoveryWakeLock()
                         // Report click to Radio Browser once per station session so the
                         // community "topclick" rankings reflect actual usage. Opt-out via
                         // Settings -> Storage & Data -> Privacy (on by default).
@@ -757,14 +788,20 @@ class PlayerControllerImpl @Inject constructor(
     private fun startBufferingWatchdog(player: ExoPlayer) {
         bufferingWatchdogJob?.cancel()
         val stationUuid = _playerState.value.currentStation?.uuid ?: return
-        // The 60s timeshift-guard threshold only makes sense when the LARGE buffer
+        // The longer timeshift-guard window (20 s) only makes sense when the LARGE buffer
         // is actually in use. In low-load mode (automotive / thermal) the buffer is
-        // forced to SMALL, so a 60s stall window would leave the car silent far too
-        // long before recovery kicks in — use the responsive default there.
-        val stallThresholdMs = if (isTimeshiftGuardEnabled() && !isLowLoadModeEnabled()) {
+        // forced to SMALL — use the responsive default (12 s) there.
+        val rebufferThresholdMs = if (isTimeshiftGuardEnabled() && !isLowLoadModeEnabled()) {
             timeshiftGuardBufferingStallThresholdMs
         } else {
             defaultBufferingStallThresholdMs
+        }
+        // A fresh connection (nothing buffered yet) also needs DNS, TCP, TLS and the first
+        // audio: give it the full connect + read budget before the first check (Audit W4).
+        val stallThresholdMs = if (player.bufferedPosition <= 0L) {
+            maxOf(rebufferThresholdMs, STARTUP_STALL_GRACE_MS)
+        } else {
+            rebufferThresholdMs
         }
 
         bufferingWatchdogJob = controllerScope.launch {
@@ -772,8 +809,10 @@ class PlayerControllerImpl @Inject constructor(
             // If the buffer grew since the last check the connection is alive (just slow) and
             // the watchdog waits another round instead of killing it.
             var lastBufferedMs = player.bufferedPosition
+            var waitMs = stallThresholdMs
             while (true) {
-                delay(stallThresholdMs)
+                delay(waitMs)
+                waitMs = rebufferThresholdMs
 
                 val currentStation = _playerState.value.currentStation ?: return@launch
                 if (currentStation.uuid != stationUuid) return@launch
@@ -819,6 +858,7 @@ class PlayerControllerImpl @Inject constructor(
         }
 
         playbackLostRecoveryAttempts++
+        acquireRecoveryWakeLock()
         logWarning(
             "Playback lost recovery $playbackLostRecoveryAttempts/$maxPlaybackLostRecoveryAttempts ($reason)",
         )
@@ -1062,6 +1102,10 @@ class PlayerControllerImpl @Inject constructor(
             logWarning("Unable to unregister network callback: ${error.message}")
         } finally {
             isNetworkCallbackRegistered = false
+            // A later registration starts from scratch: its first onAvailable is only a
+            // report of the current network (Audit W1).
+            lastDefaultNetwork = null
+            defaultNetworkValidated = null
         }
     }
 
@@ -1095,7 +1139,8 @@ class PlayerControllerImpl @Inject constructor(
         if (player.isPlaying) return
 
         val state = _playerState.value
-        val shouldRecover = state.error is PlayerError.NetworkError || state.isLoading || state.isBuffering
+        val shouldRecover = (state.error != null && state.error !is PlayerError.MobileDataBlocked) ||
+            state.isLoading || state.isBuffering
         if (!shouldRecover) return
 
         val now = SystemClock.elapsedRealtime()
@@ -1110,6 +1155,7 @@ class PlayerControllerImpl @Inject constructor(
         streamFailoverJob?.cancel()
         networkLossObserved = false
         playbackLostRecoveryAttempts = 0
+        evictStreamConnections()
         // A returning network gives every stream a new chance.
         failedStreamUrls.clear()
         quickRetryCount = 0
@@ -1132,6 +1178,7 @@ class PlayerControllerImpl @Inject constructor(
         reconnectJob?.cancel()
 
         logDebug("Reconnect $effectiveAttempt/$maxReconnectAttempts in ${delayMs}ms")
+        acquireRecoveryWakeLock()
 
         reconnectJob = controllerScope.launch {
             _playerState.update {
@@ -1164,6 +1211,9 @@ class PlayerControllerImpl @Inject constructor(
         permanent: Boolean = isPermanentForCurrentStream(error),
     ) {
         isPermanentPlaybackFailure = permanent
+        // Only an error during wanted playback gets the slow retry — not one that arrives
+        // after a pause for a call or for Cast (Audit, minor).
+        val playbackWanted = exoPlayer?.playWhenReady == true && !userPausedPlayback
         reconnectJob?.cancel()
         playbackLostRecoveryJob?.cancel()
         bufferingWatchdogJob?.cancel()
@@ -1178,14 +1228,17 @@ class PlayerControllerImpl @Inject constructor(
             )
         }
         // FIX 2026-12-14 (Funkloch): a network error is not the end — keep trying slowly.
-        if (!permanent && isRetryableNetworkError(error)) {
+        if (!permanent && playbackWanted && isRetryableNetworkError(error)) {
             startNetworkRetry(reason = "fail-playback")
+        } else {
+            releaseRecoveryWakeLock()
         }
     }
 
+    /** Any I/O error (network, timeout, 5xx/408/429 — 4xx are permanent) or a live-window slip. */
     private fun isRetryableNetworkError(error: PlaybackException): Boolean =
-        mapPlayerError(error) is PlayerError.NetworkError ||
-            error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED
+        error.errorCode in IO_ERROR_CODES ||
+            error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW
 
     /**
      * FIX 2026-12-14 (Funkloch): slow retry after the fast recovery paths gave up. Restarts
@@ -1203,22 +1256,72 @@ class PlayerControllerImpl @Inject constructor(
             return
         }
         val generation = playbackGeneration
+        acquireRecoveryWakeLock()
         logWarning("Waiting for the network ($reason), next try in ${networkRetryIntervalMs}ms")
         networkRetryJob = controllerScope.launch {
-            delay(networkRetryIntervalMs)
-            if (generation != playbackGeneration) return@launch
-            if (isStopping || userPausedPlayback || isPermanentPlaybackFailure) return@launch
-            val current = _playerState.value.currentStation ?: return@launch
-            if (current.uuid != station.uuid) return@launch
-            val player = exoPlayer ?: return@launch
-            if (player.isPlaying) return@launch
-            // A fresh budget for the fast paths, as after a manual resume.
-            reconnectAttempts = 0
-            quickRetryCount = 0
-            playbackLostRecoveryAttempts = 0
-            failedStreamUrls.clear()
-            _playerState.update { it.copy(error = null, isBuffering = true, isLoading = true) }
-            restartStream(player, current)
+            var lastBufferedMs = exoPlayer?.bufferedPosition ?: 0L
+            while (true) {
+                delay(networkRetryIntervalMs)
+                if (generation != playbackGeneration) return@launch
+                if (isStopping || userPausedPlayback || isPermanentPlaybackFailure) return@launch
+                val current = _playerState.value.currentStation ?: return@launch
+                if (current.uuid != station.uuid) return@launch
+                val player = exoPlayer ?: return@launch
+                if (player.isPlaying) return@launch
+                if (SystemClock.elapsedRealtime() >= networkRetryDeadlineAt) {
+                    logWarning("Network retry window exhausted")
+                    releaseRecoveryWakeLock()
+                    return@launch
+                }
+                // Another recovery path is busy, or a connection is loading data: let it
+                // finish instead of tearing it down (Audit W3).
+                val bufferedMs = player.bufferedPosition
+                val loadingProgress = player.playbackState == Player.STATE_BUFFERING &&
+                    bufferedMs > lastBufferedMs + MIN_BUFFER_PROGRESS_MS
+                lastBufferedMs = bufferedMs
+                if (reconnectJob?.isActive == true ||
+                    streamFailoverJob?.isActive == true ||
+                    playbackLostRecoveryJob?.isActive == true ||
+                    loadingProgress
+                ) continue
+                // A fresh budget for the fast paths, as after a manual resume.
+                reconnectAttempts = 0
+                quickRetryCount = 0
+                playbackLostRecoveryAttempts = 0
+                failedStreamUrls.clear()
+                _playerState.update { it.copy(error = null, isBuffering = true, isLoading = true) }
+                restartStream(player, current)
+                return@launch
+            }
+        }
+    }
+
+    private fun acquireRecoveryWakeLock() {
+        runCatching { recoveryWakeLock?.acquire(networkRetryWindowMs + 60_000L) }
+    }
+
+    private fun releaseRecoveryWakeLock() {
+        runCatching { if (recoveryWakeLock?.isHeld == true) recoveryWakeLock.release() }
+    }
+
+    /** Drops every pooled stream connection; called when the network changes or is lost. */
+    private fun evictStreamConnections() {
+        runCatching { streamHttpClient.connectionPool.evictAll() }
+    }
+
+    /**
+     * onAvailable: the first report after registering only records the network (Audit W1).
+     * A different network than before — or one that follows a reported loss — is a reason
+     * to retry at once.
+     */
+    private fun handleDefaultNetworkAvailable(network: Network) {
+        val previous = lastDefaultNetwork
+        lastDefaultNetwork = network
+        if (previous != null && previous != network) {
+            evictStreamConnections()
+            attemptRecoveryAfterNetworkReturn(force = true)
+        } else {
+            attemptRecoveryAfterNetworkReturn(force = false)
         }
     }
 
@@ -1226,6 +1329,7 @@ class PlayerControllerImpl @Inject constructor(
         networkRetryJob?.cancel()
         networkRetryJob = null
         networkRetryDeadlineAt = 0L
+        releaseRecoveryWakeLock()
     }
 
     /**
@@ -1358,7 +1462,14 @@ class PlayerControllerImpl @Inject constructor(
         player.stop()
         player.setMediaItem(mediaItem)
         player.prepare()
-        player.playWhenReady = true
+        // Listener events are delivered synchronously here; the flag tells the listener
+        // that this is an automatic restart, not a user resume (Audit W2).
+        isProgrammaticPlayWhenReady = true
+        try {
+            player.playWhenReady = true
+        } finally {
+            isProgrammaticPlayWhenReady = false
+        }
     }
 
     private fun mapPlayerError(error: PlaybackException): PlayerError {
@@ -2174,6 +2285,17 @@ class PlayerControllerImpl @Inject constructor(
     internal fun testNetworkLossObserved(): Boolean = networkLossObserved
 
     @VisibleForTesting
+    internal fun testHandleDefaultNetworkAvailable(network: Network) {
+        handleDefaultNetworkAvailable(network)
+    }
+
+    @VisibleForTesting
+    internal fun testIsReconnectPending(): Boolean = reconnectJob?.isActive == true
+
+    @VisibleForTesting
+    internal fun testNetworkRetryDeadlineAt(): Long = networkRetryDeadlineAt
+
+    @VisibleForTesting
     internal fun testPlaybackLostRecoveryAttempts(): Int = playbackLostRecoveryAttempts
 
     @VisibleForTesting
@@ -2316,6 +2438,9 @@ private const val NAVIGATION_DUCK_VOLUME = 0.25f
 internal const val STREAM_CONNECT_TIMEOUT_MS = 8_000
 internal const val STREAM_READ_TIMEOUT_MS = 12_000
 private const val MIN_BUFFER_PROGRESS_MS = 500L
+// Connect + read timeout: the first check after a fresh prepare waits at least this long.
+internal const val STARTUP_STALL_GRACE_MS = 20_000L
+private val IO_ERROR_CODES = 2000..2999
 
 /**
  * An error the stream won't recover from by itself:
