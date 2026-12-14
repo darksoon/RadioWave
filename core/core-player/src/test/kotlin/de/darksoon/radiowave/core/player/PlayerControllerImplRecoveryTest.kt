@@ -178,10 +178,10 @@ class PlayerControllerImplRecoveryTest {
         val controller = createController()
         val station = station(uuid = "then-stall")
         controller.testSetPlayerState(PlayerState(currentStation = station))
-        var calls = 0
+        // Data arrives for the first 24 s (buffer follows the clock), then stops at 25 s.
         val player = createBufferingPlayerProxy(bufferedPosition = {
-            calls++
-            if (calls <= 3) 10_000L * calls else 30_000L
+            val now = testScheduler.currentTime
+            if (now < 24_000L) now + 1_000L else 25_000L
         })
 
         controller.testStartBufferingWatchdog(player)
