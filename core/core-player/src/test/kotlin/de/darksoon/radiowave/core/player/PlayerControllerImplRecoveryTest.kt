@@ -26,6 +26,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -114,12 +115,141 @@ class PlayerControllerImplRecoveryTest {
         runCurrent()
         assertEquals(0, controller.testPlaybackLostRecoveryAttempts())
 
-        advanceTimeBy(24_000L)
+        advanceTimeBy(12_000L)
         runCurrent()
 
         assertEquals(1, controller.testPlaybackLostRecoveryAttempts())
         assertTrue(controller.playerState.value.isLoading)
         assertTrue(controller.playerState.value.isBuffering)
+    }
+
+    // FIX 2026-12-14 (Funkloch) ------------------------------------------------------------
+
+    @Test
+    fun `live stream timeouts are short enough for a dead spot`() {
+        assertEquals(8_000, STREAM_CONNECT_TIMEOUT_MS)
+        assertEquals(12_000, STREAM_READ_TIMEOUT_MS)
+    }
+
+    @Test
+    fun `watchdog leaves a slow but working connection alone`() = runTest {
+        setTimeshiftGuardEnabled(false)
+        val controller = createController()
+        val station = station(uuid = "slow")
+        controller.testSetPlayerState(PlayerState(currentStation = station))
+        var buffered = 0L
+        val player = createBufferingPlayerProxy(bufferedPosition = { buffered += 5_000L; buffered })
+
+        controller.testStartBufferingWatchdog(player)
+        runCurrent()
+        advanceTimeBy(40_000L)
+        runCurrent()
+
+        assertEquals(0, controller.testPlaybackLostRecoveryAttempts())
+    }
+
+    @Test
+    fun `losing validation of the default network counts as a network loss`() = runTest {
+        val controller = createController()
+
+        controller.testHandleDefaultNetworkValidated(false)
+
+        assertTrue(controller.testNetworkLossObserved())
+    }
+
+    @Test
+    fun `exhausted recovery keeps retrying slowly instead of giving up`() = runTest {
+        val controller = createController()
+        val station = station(uuid = "dead-spot")
+        controller.testSetPlayerState(PlayerState(currentStation = station))
+        controller.testSetPlaybackLostRecoveryAttempts(4)
+
+        controller.testTriggerPlaybackLostRecovery(station = station, reason = "test")
+
+        assertEquals(PlayerError.NetworkError, controller.playerState.value.error)
+        assertTrue(controller.testIsNetworkRetryActive())
+    }
+
+    @Test
+    fun `slow retry restarts the station after its interval`() = runTest {
+        val controller = createController()
+        controller.ensureSessionPlayer()
+        val station = station(uuid = "retry")
+        controller.testSetPlayerState(PlayerState(currentStation = station))
+        controller.testSetPlaybackLostRecoveryAttempts(4)
+        controller.testTriggerPlaybackLostRecovery(station = station, reason = "test")
+
+        advanceTimeBy(15_001L)
+        runCurrent()
+
+        assertEquals(null, controller.playerState.value.error)
+        assertTrue(controller.playerState.value.isLoading)
+        assertEquals(0, controller.testPlaybackLostRecoveryAttempts())
+    }
+
+    @Test
+    fun `stop ends the slow retry`() = runTest {
+        val controller = createController()
+        val station = station(uuid = "stop")
+        controller.testSetPlayerState(PlayerState(currentStation = station))
+        controller.testSetPlaybackLostRecoveryAttempts(4)
+        controller.testTriggerPlaybackLostRecovery(station = station, reason = "test")
+        assertTrue(controller.testIsNetworkRetryActive())
+
+        controller.stop()
+
+        assertFalse(controller.testIsNetworkRetryActive())
+    }
+
+    @Test
+    fun `returning network restarts at once without waiting for the slow retry`() = runTest {
+        val controller = createController()
+        controller.ensureSessionPlayer()
+        val station = station(uuid = "back")
+        controller.testSetPlayerState(PlayerState(currentStation = station))
+        controller.testSetPlaybackLostRecoveryAttempts(4)
+        controller.testTriggerPlaybackLostRecovery(station = station, reason = "test")
+        assertTrue(controller.testIsNetworkRetryActive())
+
+        controller.testHandleDefaultNetworkValidated(false)
+        controller.testHandleDefaultNetworkValidated(true)
+        runCurrent()
+
+        assertFalse(controller.testIsNetworkRetryActive())
+        assertEquals(null, controller.playerState.value.error)
+        assertTrue(controller.playerState.value.isLoading)
+        assertFalse(controller.testNetworkLossObserved())
+    }
+
+    @Test
+    fun `a new default network triggers recovery even without onLost`() = runTest {
+        val controller = createController()
+        controller.ensureSessionPlayer()
+        val station = station(uuid = "new-net")
+        controller.testSetPlayerState(
+            PlayerState(currentStation = station, error = PlayerError.NetworkError),
+        )
+
+        controller.testAttemptRecoveryAfterNetworkReturn(force = true)
+        runCurrent()
+
+        assertEquals(null, controller.playerState.value.error)
+        assertTrue(controller.playerState.value.isLoading)
+    }
+
+    @Test
+    fun `network return does nothing without a preceding loss unless forced`() = runTest {
+        val controller = createController()
+        controller.ensureSessionPlayer()
+        val station = station(uuid = "idle")
+        controller.testSetPlayerState(
+            PlayerState(currentStation = station, error = PlayerError.NetworkError),
+        )
+
+        controller.testAttemptRecoveryAfterNetworkReturn(force = false)
+        runCurrent()
+
+        assertEquals(PlayerError.NetworkError, controller.playerState.value.error)
     }
 
     // The test now drives the timeshift-guard flag via the shared mutable fake settings
@@ -135,7 +265,7 @@ class PlayerControllerImplRecoveryTest {
         return PlayerControllerImpl(context, FakeStationRepository(), fakeSettingsRepository, FakeCoverArtRepository(), AudioVisualizerTap()).also(controllers::add)
     }
 
-    private fun createBufferingPlayerProxy(): ExoPlayer {
+    private fun createBufferingPlayerProxy(bufferedPosition: () -> Long = { 0L }): ExoPlayer {
         return Proxy.newProxyInstance(
             ExoPlayer::class.java.classLoader,
             arrayOf(ExoPlayer::class.java),
@@ -144,6 +274,7 @@ class PlayerControllerImplRecoveryTest {
                 "getPlayWhenReady" -> true
                 "getPlaybackState" -> Player.STATE_BUFFERING
                 "isPlaying" -> false
+                "getBufferedPosition" -> bufferedPosition()
                 "toString" -> "ExoPlayerBufferingProxy"
                 "hashCode" -> 0
                 "equals" -> false
