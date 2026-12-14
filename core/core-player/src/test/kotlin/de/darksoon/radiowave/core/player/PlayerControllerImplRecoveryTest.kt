@@ -143,6 +143,10 @@ class PlayerControllerImplRecoveryTest {
         advanceTimeBy(1_001L)
         runCurrent()
         assertEquals(1, controller.testPlaybackLostRecoveryAttempts())
+
+        // Stop the controller's loops (watchdog / slow retry) before runTest drains the
+        // scheduler — otherwise an endless virtual-time loop keeps the test from ending.
+        controller.release()
     }
 
     @Test
@@ -162,6 +166,10 @@ class PlayerControllerImplRecoveryTest {
         advanceTimeBy(1_001L)
         runCurrent()
         assertEquals(1, controller.testPlaybackLostRecoveryAttempts())
+
+        // Stop the controller's loops (watchdog / slow retry) before runTest drains the
+        // scheduler — otherwise an endless virtual-time loop keeps the test from ending.
+        controller.release()
     }
 
     @Test
@@ -186,6 +194,10 @@ class PlayerControllerImplRecoveryTest {
         advanceTimeBy(12_001L)
         runCurrent()
         assertEquals(1, controller.testPlaybackLostRecoveryAttempts())
+
+        // Stop the controller's loops (watchdog / slow retry) before runTest drains the
+        // scheduler — otherwise an endless virtual-time loop keeps the test from ending.
+        controller.release()
     }
 
     @Test
@@ -203,6 +215,10 @@ class PlayerControllerImplRecoveryTest {
         runCurrent()
 
         assertEquals(0, controller.testPlaybackLostRecoveryAttempts())
+
+        // Stop the controller's loops (watchdog / slow retry) before runTest drains the
+        // scheduler — otherwise an endless virtual-time loop keeps the test from ending.
+        controller.release()
     }
 
     @Test
@@ -212,6 +228,10 @@ class PlayerControllerImplRecoveryTest {
         controller.testHandleDefaultNetworkValidated(false)
 
         assertTrue(controller.testNetworkLossObserved())
+
+        // Stop the controller's loops (watchdog / slow retry) before runTest drains the
+        // scheduler — otherwise an endless virtual-time loop keeps the test from ending.
+        controller.release()
     }
 
     @Test
@@ -225,6 +245,10 @@ class PlayerControllerImplRecoveryTest {
 
         assertEquals(PlayerError.NetworkError, controller.playerState.value.error)
         assertTrue(controller.testIsNetworkRetryActive())
+
+        // Stop the controller's loops (watchdog / slow retry) before runTest drains the
+        // scheduler — otherwise an endless virtual-time loop keeps the test from ending.
+        controller.release()
     }
 
     @Test
@@ -236,8 +260,7 @@ class PlayerControllerImplRecoveryTest {
         controller.testSetPlaybackLostRecoveryAttempts(4)
         controller.testTriggerPlaybackLostRecovery(station = station, reason = "test")
 
-        val deadline = controller.testNetworkRetryDeadlineAt()
-        assertTrue(deadline > 0L)
+        assertEquals(0, controller.testNetworkRetryRounds())
 
         advanceTimeBy(15_001L)
         runCurrent()
@@ -247,8 +270,13 @@ class PlayerControllerImplRecoveryTest {
         val player = controller.sessionPlayer()!!
         assertTrue(player.playWhenReady)
         assertTrue(player.playbackState != Player.STATE_IDLE)
-        // The automatic restart is no user resume: the 10-minute window keeps running.
-        assertEquals(deadline, controller.testNetworkRetryDeadlineAt())
+        // The automatic restart is no user resume: the round counter (10-minute window)
+        // is not reset by it.
+        assertEquals(1, controller.testNetworkRetryRounds())
+
+        // Stop the controller's loops (watchdog / slow retry) before runTest drains the
+        // scheduler — otherwise an endless virtual-time loop keeps the test from ending.
+        controller.release()
     }
 
     @Test
@@ -266,6 +294,10 @@ class PlayerControllerImplRecoveryTest {
 
         assertTrue(controller.testIsNetworkRetryActive())
         assertTrue(controller.testIsReconnectPending())
+
+        // Stop the controller's loops (watchdog / slow retry) before runTest drains the
+        // scheduler — otherwise an endless virtual-time loop keeps the test from ending.
+        controller.release()
     }
 
     @Test
@@ -284,6 +316,10 @@ class PlayerControllerImplRecoveryTest {
         controller.testHandleDefaultNetworkAvailable(ShadowNetwork.newInstance(2))
         runCurrent()
         assertTrue(controller.testIsReconnectPending())
+
+        // Stop the controller's loops (watchdog / slow retry) before runTest drains the
+        // scheduler — otherwise an endless virtual-time loop keeps the test from ending.
+        controller.release()
     }
 
     @Test
@@ -298,6 +334,10 @@ class PlayerControllerImplRecoveryTest {
         controller.stop()
 
         assertFalse(controller.testIsNetworkRetryActive())
+
+        // Stop the controller's loops (watchdog / slow retry) before runTest drains the
+        // scheduler — otherwise an endless virtual-time loop keeps the test from ending.
+        controller.release()
     }
 
     @Test
@@ -321,6 +361,10 @@ class PlayerControllerImplRecoveryTest {
 
         assertEquals(null, controller.playerState.value.error)
         assertTrue(controller.sessionPlayer()!!.playWhenReady)
+
+        // Stop the controller's loops (watchdog / slow retry) before runTest drains the
+        // scheduler — otherwise an endless virtual-time loop keeps the test from ending.
+        controller.release()
     }
 
     @Test
@@ -338,6 +382,10 @@ class PlayerControllerImplRecoveryTest {
 
         assertEquals(null, controller.playerState.value.error)
         assertTrue(controller.sessionPlayer()!!.playWhenReady)
+
+        // Stop the controller's loops (watchdog / slow retry) before runTest drains the
+        // scheduler — otherwise an endless virtual-time loop keeps the test from ending.
+        controller.release()
     }
 
     @Test
@@ -353,6 +401,10 @@ class PlayerControllerImplRecoveryTest {
         runCurrent()
 
         assertEquals(PlayerError.NetworkError, controller.playerState.value.error)
+
+        // Stop the controller's loops (watchdog / slow retry) before runTest drains the
+        // scheduler — otherwise an endless virtual-time loop keeps the test from ending.
+        controller.release()
     }
 
     // The test now drives the timeshift-guard flag via the shared mutable fake settings

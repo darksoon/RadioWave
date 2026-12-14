@@ -136,9 +136,12 @@ class PlayerControllerImpl @Inject constructor(
     // gives up for good. It keeps trying every [networkRetryIntervalMs] for
     // [networkRetryWindowMs], and immediately when Android reports a working network again.
     private var networkRetryJob: Job? = null
-    private var networkRetryDeadlineAt = 0L
+    // Counted in rounds, not wall-clock time: SystemClock does not follow virtual test
+    // time, and a stuck clock would turn the window into an endless loop.
+    private var networkRetryRounds = 0
     private val networkRetryIntervalMs = 15_000L
     private val networkRetryWindowMs = 10 * 60_000L
+    private val maxNetworkRetryRounds = (networkRetryWindowMs / networkRetryIntervalMs).toInt()
     // Last known VALIDATED state of the default network; a false -> true change means the
     // internet is back (cellular dead spots usually never fire onLost).
     private var defaultNetworkValidated: Boolean? = null
@@ -1249,10 +1252,9 @@ class PlayerControllerImpl @Inject constructor(
         if (isReleased || isStopping || userPausedPlayback || isPermanentPlaybackFailure) return
         val station = _playerState.value.currentStation ?: return
         if (networkRetryJob?.isActive == true) return
-        val now = SystemClock.elapsedRealtime()
-        if (networkRetryDeadlineAt == 0L) networkRetryDeadlineAt = now + networkRetryWindowMs
-        if (now >= networkRetryDeadlineAt) {
+        if (networkRetryRounds >= maxNetworkRetryRounds) {
             logWarning("Network retry window exhausted ($reason)")
+            releaseRecoveryWakeLock()
             return
         }
         val generation = playbackGeneration
@@ -1268,11 +1270,6 @@ class PlayerControllerImpl @Inject constructor(
                 if (current.uuid != station.uuid) return@launch
                 val player = exoPlayer ?: return@launch
                 if (player.isPlaying) return@launch
-                if (SystemClock.elapsedRealtime() >= networkRetryDeadlineAt) {
-                    logWarning("Network retry window exhausted")
-                    releaseRecoveryWakeLock()
-                    return@launch
-                }
                 // Another recovery path is busy, or a connection is loading data: let it
                 // finish instead of tearing it down (Audit W3).
                 val bufferedMs = player.bufferedPosition
@@ -1284,6 +1281,7 @@ class PlayerControllerImpl @Inject constructor(
                     playbackLostRecoveryJob?.isActive == true ||
                     loadingProgress
                 ) continue
+                networkRetryRounds++
                 // A fresh budget for the fast paths, as after a manual resume.
                 reconnectAttempts = 0
                 quickRetryCount = 0
@@ -1328,7 +1326,7 @@ class PlayerControllerImpl @Inject constructor(
     private fun cancelNetworkRetry() {
         networkRetryJob?.cancel()
         networkRetryJob = null
-        networkRetryDeadlineAt = 0L
+        networkRetryRounds = 0
         releaseRecoveryWakeLock()
     }
 
@@ -2293,7 +2291,7 @@ class PlayerControllerImpl @Inject constructor(
     internal fun testIsReconnectPending(): Boolean = reconnectJob?.isActive == true
 
     @VisibleForTesting
-    internal fun testNetworkRetryDeadlineAt(): Long = networkRetryDeadlineAt
+    internal fun testNetworkRetryRounds(): Int = networkRetryRounds
 
     @VisibleForTesting
     internal fun testPlaybackLostRecoveryAttempts(): Int = playbackLostRecoveryAttempts
