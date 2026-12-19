@@ -883,6 +883,8 @@ class PlayerControllerImpl @Inject constructor(
             if (isStopping || userPausedPlayback || isPermanentPlaybackFailure) return@launch
             if (streamFailoverJob?.isActive == true || reconnectJob?.isActive == true) return@launch
             if (!playbackWanted(player)) {
+                // Paused from outside meanwhile: no "connecting…" left behind
+                _playerState.update { it.copy(isLoading = false, isBuffering = false) }
                 releaseRecoveryWakeLock()
                 return@launch
             }
@@ -1205,6 +1207,8 @@ class PlayerControllerImpl @Inject constructor(
             // different streamUrl.
             if (isStopping || userPausedPlayback || isPermanentPlaybackFailure) return@launch
             if (!playbackWanted(player)) {
+                // Paused from outside meanwhile: no "connecting…" left behind
+                _playerState.update { it.copy(isLoading = false, isBuffering = false) }
                 releaseRecoveryWakeLock()
                 return@launch
             }
