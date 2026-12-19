@@ -158,6 +158,7 @@ class PlaybackPolicyTest {
         try {
             val player = controller.ensureSessionPlayer()
             controller.testSetPlayerState(PlayerState(currentStation = station))
+            controller.testSetPlaybackWanted()
             controller.testScheduleReconnect(station, delayOverrideMs = 500)
             runCurrent()
             setNetwork(NetworkCapabilities.TRANSPORT_CELLULAR)

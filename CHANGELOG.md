@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.21] - 2026-12-19
+
 ### Added
 - Home-screen widget with your favourites (in app order) as a list or, on wide widgets, as logo tiles: tap a station to play it, play/pause and the current station on top. Resizable, follows light/dark mode and the app's dynamic-colours setting; logos come only from the app's image cache (no extra downloads), otherwise initials. Playback starts through the playback service directly from the tap, so it works under Android 17's background-audio rules, and the Wi-Fi-only setting applies just like in the app.
 - “Spotify” button in the player and next to saved songs: opens a Spotify search for the current artist and title (Spotify app if installed, otherwise the browser). Only shown for a real song, and nothing is sent before you tap it.
@@ -11,12 +13,17 @@ All notable changes to this project will be documented in this file.
 ### Changed
 - Automatic quality on mobile data now defaults to medium (about 128 kbps) instead of low (64 kbps), also in Android Auto and the car mode; medium no longer drops to 96 kbps in the car. A quality you picked yourself is kept. The Wi-Fi and mobile quality settings show the estimated MB per hour.
 - Radio Browser server failover is much faster: a server that accepts the connection but doesn't answer is left after a few seconds instead of the full timeout.
+- Updated libraries (image loading with Coil 3, networking with OkHttp 5 and Retrofit 3, Jetpack Compose, Hilt, Kotlin tooling).
 
 ### Fixed
 - Play from the notification, media buttons, steering wheel or Android Auto requests audio focus again after another app took it permanently; if Android refuses focus (possible from the background on Android 17), playback pauses with a message instead of appearing to play silently.
 - Audio spectrum: treble (hi-hats, cymbals) no longer folds into the displayed bands, and tones between two band centres are shown instead of missing.
 - Equalizer: when switching to Bluetooth during playback the effect is removed within about a second; the output check no longer keeps running after the player was rebuilt.
 - Car mode decides between wide and narrow layout by its window size (split screen).
+- Dead zones (tunnels, rural areas, switching between Wi-Fi and mobile data): the stream reconnects as soon as the network is back, even when Android never reported it as lost, instead of giving up after a few tries. A stream that stalls is noticed after about 12 seconds instead of up to a minute; RadioWave then keeps retrying every 15 seconds for up to 10 minutes.
+- A pause from the notification, a Bluetooth button, the steering wheel or Android Auto is respected by the automatic reconnect: the radio no longer starts by itself when the network comes back.
+- The CPU stays awake for reconnecting at most about 11 minutes per dead zone (saves battery on long trips with many dead zones).
+- Tapping the home-screen widget after the app data was cleared no longer crashes the app.
 
 ## [1.0.20] - 2026-11-01
 

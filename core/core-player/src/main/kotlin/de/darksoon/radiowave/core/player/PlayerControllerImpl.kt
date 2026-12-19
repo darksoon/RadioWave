@@ -882,6 +882,10 @@ class PlayerControllerImpl @Inject constructor(
             if (currentStation.uuid != station.uuid) return@launch
             if (isStopping || userPausedPlayback || isPermanentPlaybackFailure) return@launch
             if (streamFailoverJob?.isActive == true || reconnectJob?.isActive == true) return@launch
+            if (!playbackWanted(player)) {
+                releaseRecoveryWakeLock()
+                return@launch
+            }
 
             // FIX 2026-11-01: current state, not the captured object — after a failover the
             // station carries a different streamUrl.
@@ -1140,6 +1144,7 @@ class PlayerControllerImpl @Inject constructor(
         val station = _playerState.value.currentStation ?: return
         val player = exoPlayer ?: return
         if (player.isPlaying) return
+        if (!playbackWanted(player)) return
 
         val state = _playerState.value
         val shouldRecover = (state.error != null && state.error !is PlayerError.MobileDataBlocked) ||
@@ -1199,6 +1204,10 @@ class PlayerControllerImpl @Inject constructor(
             // Restart the CURRENT station from the state — after a failover it has a
             // different streamUrl.
             if (isStopping || userPausedPlayback || isPermanentPlaybackFailure) return@launch
+            if (!playbackWanted(player)) {
+                releaseRecoveryWakeLock()
+                return@launch
+            }
             val current = _playerState.value.currentStation ?: return@launch
             restartStream(player, current)
         }
@@ -1270,6 +1279,10 @@ class PlayerControllerImpl @Inject constructor(
                 if (current.uuid != station.uuid) return@launch
                 val player = exoPlayer ?: return@launch
                 if (player.isPlaying) return@launch
+                if (!playbackWanted(player)) {
+                    cancelNetworkRetry()
+                    return@launch
+                }
                 // Another recovery path is busy, or a connection is loading data: let it
                 // finish instead of tearing it down (Audit W3).
                 val bufferedMs = player.bufferedPosition
@@ -1294,13 +1307,33 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
+    // Audit 1.0.21: every recovery path calls acquire(), and a timeout on a non-counted
+    // wake lock starts over with each call. The deadline is fixed at the first acquire, so
+    // one dead spot never keeps the CPU awake longer than the retry window plus a minute.
+    private var recoveryWakeLockDeadlineMs = 0L
+
     private fun acquireRecoveryWakeLock() {
-        runCatching { recoveryWakeLock?.acquire(networkRetryWindowMs + 60_000L) }
+        val now = SystemClock.elapsedRealtime()
+        if (recoveryWakeLockDeadlineMs == 0L) {
+            recoveryWakeLockDeadlineMs = now + networkRetryWindowMs + 60_000L
+        }
+        val remainingMs = recoveryWakeLockDeadlineMs - now
+        if (remainingMs <= 0L) return
+        runCatching { recoveryWakeLock?.acquire(remainingMs) }
     }
 
     private fun releaseRecoveryWakeLock() {
+        recoveryWakeLockDeadlineMs = 0L
         runCatching { if (recoveryWakeLock?.isHeld == true) recoveryWakeLock.release() }
     }
+
+    /**
+     * Audit 1.0.21: a pause through the media session (notification, Bluetooth button,
+     * steering wheel, Android Auto) reaches ExoPlayer directly and clears playWhenReady
+     * without going through togglePlayPause(). No automatic recovery may start the stream
+     * again then — otherwise a returning network would start the radio in a pocket.
+     */
+    private fun playbackWanted(player: Player): Boolean = player.playWhenReady
 
     /** Drops every pooled stream connection; called when the network changes or is lost. */
     private fun evictStreamConnections() {
@@ -2292,6 +2325,18 @@ class PlayerControllerImpl @Inject constructor(
 
     @VisibleForTesting
     internal fun testNetworkRetryRounds(): Int = networkRetryRounds
+
+    /** The session wants playback (as before a dead spot), without counting as a user resume. */
+    @VisibleForTesting
+    internal fun testSetPlaybackWanted(wanted: Boolean = true) {
+        val player = exoPlayer ?: return
+        isProgrammaticPlayWhenReady = true
+        try {
+            player.playWhenReady = wanted
+        } finally {
+            isProgrammaticPlayWhenReady = false
+        }
+    }
 
     @VisibleForTesting
     internal fun testPlaybackLostRecoveryAttempts(): Int = playbackLostRecoveryAttempts

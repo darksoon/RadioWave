@@ -91,6 +91,28 @@ internal class WidgetPlaybackRequests(
         }
     }
 
+    /**
+     * Audit 1.0.21: a start through startForegroundService() must reach startForeground()
+     * even when the request is refused (stale token after clearing the app data, or a
+     * foreign app calling the exported service) — otherwise Android kills the app after
+     * a few seconds. Enter the foreground briefly and leave it again unless something plays.
+     */
+    fun reject(startId: Int) {
+        if (!enterForeground()) {
+            service.stopSelf(startId)
+            return
+        }
+        val state = playerController.playerState.value
+        if (state.isActive() || playerController.sessionPlayer()?.playWhenReady == true) return
+        val stopMode = if (state.currentStation != null && state.error == null) {
+            ServiceCompat.STOP_FOREGROUND_DETACH
+        } else {
+            ServiceCompat.STOP_FOREGROUND_REMOVE
+        }
+        ServiceCompat.stopForeground(service, stopMode)
+        service.stopSelf(startId)
+    }
+
     private suspend fun playFavorite(uuid: String?): Outcome {
         if (uuid.isNullOrBlank()) return Outcome.NO_STATION
         val station = favoriteRepository.getFavorites().first().firstOrNull { it.uuid == uuid }

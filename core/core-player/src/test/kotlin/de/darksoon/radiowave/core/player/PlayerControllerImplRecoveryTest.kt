@@ -257,6 +257,7 @@ class PlayerControllerImplRecoveryTest {
         controller.ensureSessionPlayer()
         val station = station(uuid = "retry")
         controller.testSetPlayerState(PlayerState(currentStation = station))
+        controller.testSetPlaybackWanted()
         controller.testSetPlaybackLostRecoveryAttempts(4)
         controller.testTriggerPlaybackLostRecovery(station = station, reason = "test")
 
@@ -285,6 +286,7 @@ class PlayerControllerImplRecoveryTest {
         controller.ensureSessionPlayer()
         val station = station(uuid = "busy")
         controller.testSetPlayerState(PlayerState(currentStation = station))
+        controller.testSetPlaybackWanted()
         controller.testSetPlaybackLostRecoveryAttempts(4)
         controller.testTriggerPlaybackLostRecovery(station = station, reason = "test")
         controller.testScheduleReconnect(station, delayOverrideMs = 60_000L, countAttempt = false)
@@ -308,6 +310,7 @@ class PlayerControllerImplRecoveryTest {
         controller.testSetPlayerState(
             PlayerState(currentStation = station, isLoading = true, isBuffering = true),
         )
+        controller.testSetPlaybackWanted()
 
         controller.testHandleDefaultNetworkAvailable(ShadowNetwork.newInstance(1))
         runCurrent()
@@ -346,6 +349,7 @@ class PlayerControllerImplRecoveryTest {
         controller.ensureSessionPlayer()
         val station = station(uuid = "back")
         controller.testSetPlayerState(PlayerState(currentStation = station))
+        controller.testSetPlaybackWanted()
         controller.testSetPlaybackLostRecoveryAttempts(4)
         controller.testTriggerPlaybackLostRecovery(station = station, reason = "test")
         assertTrue(controller.testIsNetworkRetryActive())
@@ -368,6 +372,26 @@ class PlayerControllerImplRecoveryTest {
     }
 
     @Test
+    fun `a returning network does not restart a session paused from outside the app`() = runTest {
+        val controller = createController()
+        controller.ensureSessionPlayer()
+        val station = station(uuid = "paused-in-car")
+        controller.testSetPlayerState(
+            PlayerState(currentStation = station, error = PlayerError.NetworkError),
+        )
+        // Pause from the steering wheel / notification: ExoPlayer only, playWhenReady false.
+        controller.testSetPlaybackWanted(false)
+
+        controller.testAttemptRecoveryAfterNetworkReturn(force = true)
+        advanceTimeBy(251L)
+        runCurrent()
+
+        assertFalse(controller.testIsReconnectPending())
+        assertFalse(controller.sessionPlayer()!!.playWhenReady)
+        controller.release()
+    }
+
+    @Test
     fun `a new default network triggers recovery even without onLost`() = runTest {
         val controller = createController()
         controller.ensureSessionPlayer()
@@ -375,6 +399,7 @@ class PlayerControllerImplRecoveryTest {
         controller.testSetPlayerState(
             PlayerState(currentStation = station, error = PlayerError.NetworkError),
         )
+        controller.testSetPlaybackWanted()
 
         controller.testAttemptRecoveryAfterNetworkReturn(force = true)
         advanceTimeBy(251L)

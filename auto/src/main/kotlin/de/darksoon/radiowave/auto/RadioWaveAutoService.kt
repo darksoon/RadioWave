@@ -236,7 +236,8 @@ class RadioWaveAutoService : MediaLibraryService() {
             if (!de.darksoon.radiowave.core.player.PlaybackServiceIntents.isTrusted(this, intent)) {
                 // Exported service: ignore widget actions that didn't come from our widget.
                 Log.w("RadioWaveAutoService", "Ignoring widget action without a valid token")
-                return super.onStartCommand(null, flags, startId)
+                widgetPlaybackRequests.reject(startId)
+                return START_NOT_STICKY
             }
             widgetPlaybackRequests.handle(intent, startId)
             // Same restart mode MediaSessionService uses for its own start commands.
