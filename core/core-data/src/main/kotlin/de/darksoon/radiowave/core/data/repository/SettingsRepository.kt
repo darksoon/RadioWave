@@ -66,6 +66,7 @@ data class AppSettingsState(
     val thermalMode: Boolean = false,
     val autoPlayOnAndroidAutoConnect: Boolean = true,
     val autoPlayOnAppStart: Boolean = false,
+    val resumeOnMediaButton: Boolean = true,
     val restoreLastView: Boolean = false,
     val lastViewRoute: String? = null,
     val lastViewPlayerOpen: Boolean = false,
@@ -135,6 +136,7 @@ open class SettingsRepository @Inject constructor(
         val THERMAL_MODE = booleanPreferencesKey(AppSettings.KEY_THERMAL_MODE)
         val AUTO_PLAY_ON_ANDROID_AUTO_CONNECT = booleanPreferencesKey(AppSettings.KEY_AUTO_PLAY_ON_ANDROID_AUTO_CONNECT)
         val AUTO_PLAY_ON_APP_START = booleanPreferencesKey(AppSettings.KEY_AUTO_PLAY_ON_APP_START)
+        val RESUME_ON_MEDIA_BUTTON = booleanPreferencesKey(AppSettings.KEY_RESUME_ON_MEDIA_BUTTON)
         val RESTORE_LAST_VIEW = booleanPreferencesKey(AppSettings.KEY_RESTORE_LAST_VIEW)
         val LAST_VIEW_ROUTE = stringPreferencesKey(AppSettings.KEY_LAST_VIEW_ROUTE)
         val LAST_VIEW_PLAYER_OPEN = booleanPreferencesKey(AppSettings.KEY_LAST_VIEW_PLAYER_OPEN)
@@ -269,6 +271,7 @@ open class SettingsRepository @Inject constructor(
     suspend fun setThermalMode(v: Boolean) = edit { it[Keys.THERMAL_MODE] = v }
     suspend fun setAutoPlayOnAndroidAutoConnect(v: Boolean) = edit { it[Keys.AUTO_PLAY_ON_ANDROID_AUTO_CONNECT] = v }
     suspend fun setAutoPlayOnAppStart(v: Boolean) = edit { it[Keys.AUTO_PLAY_ON_APP_START] = v }
+    suspend fun setResumeOnMediaButton(v: Boolean) = edit { it[Keys.RESUME_ON_MEDIA_BUTTON] = v }
     suspend fun setRestoreLastView(v: Boolean) = edit { it[Keys.RESTORE_LAST_VIEW] = v }
     suspend fun setLastView(route: String, playerOpen: Boolean) = edit {
         it[Keys.LAST_VIEW_ROUTE] = route
@@ -339,6 +342,7 @@ open class SettingsRepository @Inject constructor(
             thermalMode = this[Keys.THERMAL_MODE] ?: false,
             autoPlayOnAndroidAutoConnect = this[Keys.AUTO_PLAY_ON_ANDROID_AUTO_CONNECT] ?: true,
             autoPlayOnAppStart = this[Keys.AUTO_PLAY_ON_APP_START] ?: false,
+            resumeOnMediaButton = this[Keys.RESUME_ON_MEDIA_BUTTON] ?: true,
             restoreLastView = this[Keys.RESTORE_LAST_VIEW] ?: false,
             lastViewRoute = this[Keys.LAST_VIEW_ROUTE],
             lastViewPlayerOpen = this[Keys.LAST_VIEW_PLAYER_OPEN] ?: false,

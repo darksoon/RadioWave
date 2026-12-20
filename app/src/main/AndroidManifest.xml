@@ -72,6 +72,24 @@
             </intent-filter>
         </service>
 
+        <!--
+            Media3 playback resumption: when the process is gone (reboot, killed in the
+            background), a play button on a headset / Bluetooth device or the System UI
+            media card reaches this receiver, which starts RadioWaveAutoService. The service
+            then asks MediaLibrarySession.Callback.onPlaybackResumption for the station.
+            Its presence also lets Media3 advertise the resumption card to System UI.
+            The subclass refuses the start when the setting ("Mit Medientasten fortsetzen")
+            is off or a call is active, so no foreground service is started that could not
+            reach the foreground.
+        -->
+        <receiver
+            android:name="de.darksoon.radiowave.auto.RadioWaveMediaButtonReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
+
         <activity
             android:name=".cast.RadioWaveCastExpandedControllerActivity"
             android:exported="false"

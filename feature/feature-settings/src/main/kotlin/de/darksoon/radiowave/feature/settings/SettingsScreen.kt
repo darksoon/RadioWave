@@ -189,6 +189,7 @@ fun SettingsScreen(
     val timeshiftGuard = settings.timeshiftGuard
     val thermalMode = settings.thermalMode
     val autoPlayOnAndroidAutoConnect = settings.autoPlayOnAndroidAutoConnect
+    val resumeOnMediaButton = settings.resumeOnMediaButton
     val autoPlayOnAppStart = settings.autoPlayOnAppStart
     val restoreLastView = settings.restoreLastView
     val limitAndroidAutoQuality = settings.limitAndroidAutoQuality
@@ -647,6 +648,18 @@ fun SettingsScreen(
                 subtitle = stringResource(R.string.settings_auto_play_subtitle),
                 checked = autoPlayOnAndroidAutoConnect,
                 onCheckedChange = { checked -> viewModel.setAutoPlayOnAndroidAutoConnect(checked) },
+            )
+        },
+        SettingsEntry(
+            key = "resume_media_button",
+            category = SettingsCategory.CAR,
+            searchTerms = listOf(R.string.settings_resume_media_button_title, R.string.settings_resume_media_button_subtitle),
+        ) {
+            SettingToggleRow(
+                title = stringResource(R.string.settings_resume_media_button_title),
+                subtitle = stringResource(R.string.settings_resume_media_button_subtitle),
+                checked = resumeOnMediaButton,
+                onCheckedChange = { checked -> viewModel.setResumeOnMediaButton(checked) },
             )
         },
         SettingsEntry(
