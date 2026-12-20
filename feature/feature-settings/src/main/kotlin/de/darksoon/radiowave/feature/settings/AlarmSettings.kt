@@ -2,7 +2,14 @@
 
 package de.darksoon.radiowave.feature.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.text.format.DateFormat
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,8 +49,13 @@ internal fun AlarmSettings(viewModel: SettingsViewModel, settings: AppSettingsSt
     val context = LocalContext.current
     var canSchedule by remember { mutableStateOf(viewModel.canScheduleExactAlarms()) }
     // The access is granted in system settings: re-check when the user comes back.
+    var notificationsAllowed by remember { mutableStateOf(notificationsGranted(context)) }
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted -> notificationsAllowed = granted || notificationsGranted(context) }
     LifecycleResumeEffect(Unit) {
         canSchedule = viewModel.canScheduleExactAlarms()
+        notificationsAllowed = notificationsGranted(context)
         onPauseOrDispose { }
     }
 
@@ -55,8 +67,23 @@ internal fun AlarmSettings(viewModel: SettingsViewModel, settings: AppSettingsSt
             stringResource(R.string.settings_alarm_subtitle)
         },
         checked = settings.alarmEnabled,
-        onCheckedChange = { checked -> viewModel.setAlarmEnabled(checked) },
+        onCheckedChange = { checked ->
+            viewModel.setAlarmEnabled(checked)
+            // The stop button of the fallback tone lives in a notification.
+            if (checked && !notificationsAllowed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                runCatching { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            }
+        },
     )
+
+    if (settings.alarmEnabled && !notificationsAllowed) {
+        Text(
+            text = stringResource(R.string.settings_alarm_notifications_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+        )
+    }
 
     if (settings.alarmEnabled && !canSchedule) {
         SettingActionRow(
@@ -179,6 +206,12 @@ private fun nextAlarmText(settings: AppSettingsState): String {
     )
     return stringResource(R.string.settings_alarm_next, DateFormat.format(pattern, date).toString())
 }
+
+private fun notificationsGranted(context: android.content.Context): Boolean =
+    NotificationManagerCompat.from(context).areNotificationsEnabled() &&
+        (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED)
 
 private fun formatTime(context: android.content.Context, hour: Int, minute: Int): String {
     val pattern = DateFormat.getBestDateTimePattern(

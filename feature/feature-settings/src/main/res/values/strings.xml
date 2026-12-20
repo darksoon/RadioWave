@@ -216,4 +216,5 @@
     <string name="settings_alarm_station_hint">Choose from your favorites.</string>
     <string name="settings_alarm_ramp_title">Gentle wake-up</string>
     <string name="settings_alarm_ramp_subtitle">Starts quietly and gets louder over 30 seconds.</string>
+    <string name="settings_alarm_notifications_hint">Notifications are off: if the station can\'t be reached, the alarm tone has no stop button. Allow notifications for RadioWave.</string>
 </resources>

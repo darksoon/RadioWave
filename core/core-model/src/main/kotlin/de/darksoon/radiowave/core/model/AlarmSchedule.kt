@@ -23,8 +23,8 @@ object AlarmSchedule {
 
     /**
      * Next moment strictly after [now] at [hour]:[minute] local time on an enabled day.
-     * Built from the local date each time, so DST changes keep the wall-clock time (a time
-     * in a spring-forward gap moves to the first valid instant after it).
+     * Built from the local date each time, so DST changes keep the wall-clock time. A time in
+     * a spring-forward gap is shifted by the gap length (02:30 rings at 03:30 that day).
      */
     fun nextTrigger(now: ZonedDateTime, hour: Int, minute: Int, daysMask: Int): ZonedDateTime {
         val time = LocalTime.of(hour.coerceIn(0, 23), minute.coerceIn(0, 59))

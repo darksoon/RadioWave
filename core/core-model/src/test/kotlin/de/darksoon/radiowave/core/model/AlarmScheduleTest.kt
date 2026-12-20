@@ -42,10 +42,11 @@ class AlarmScheduleTest {
     }
 
     @Test
-    fun `daylight saving gap moves to first valid time`() {
+    fun `daylight saving gap shifts by the gap length`() {
         // 29.03.2026: 02:00-03:00 does not exist in Berlin.
         val next = AlarmSchedule.nextTrigger(at(2026, 3, 29, 1, 0), 2, 30, AlarmSchedule.DAYS_ALL)
         assertEquals(3, next.hour)
+        assertEquals(30, next.minute)
         assertEquals(29, next.dayOfMonth)
     }
 }

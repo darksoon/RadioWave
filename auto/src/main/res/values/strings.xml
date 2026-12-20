@@ -23,4 +23,5 @@
     <string name="alarm_notification_title">RadioWave alarm</string>
     <string name="alarm_notification_fallback">The station could not be reached, playing the alarm tone instead.</string>
     <string name="alarm_notification_stop">Stop</string>
+    <string name="alarm_notification_starting">Starting the station…</string>
 </resources>

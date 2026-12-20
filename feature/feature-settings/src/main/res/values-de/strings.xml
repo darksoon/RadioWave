@@ -216,4 +216,5 @@
     <string name="settings_alarm_station_hint">Auswahl aus deinen Favoriten.</string>
     <string name="settings_alarm_ramp_title">Sanft wecken</string>
     <string name="settings_alarm_ramp_subtitle">Beginnt leise und wird über 30 Sekunden lauter.</string>
+    <string name="settings_alarm_notifications_hint">Benachrichtigungen sind aus: Ist der Sender nicht erreichbar, hat der Weckton keinen Stopp-Knopf. Erlaube Benachrichtigungen für RadioWave.</string>
 </resources>

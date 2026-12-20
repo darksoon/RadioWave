@@ -108,7 +108,9 @@ class RadioWaveAutoService : MediaLibraryService() {
             favoriteRepository = favoriteRepository,
             settingsRepository = settingsRepository,
             lastStation = ::resumeStationFromSettings,
-            notificationId = NOTIFICATION_ID,
+            isCallActive = ::isCallActive,
+            isAutomotiveSession = { automotiveSessionActive },
+            alarmNotificationId = ALARM_NOTIFICATION_ID,
         )
     }
 
@@ -1440,6 +1442,8 @@ class RadioWaveAutoService : MediaLibraryService() {
         /** Channel/notification IDs for the Media3 DefaultMediaNotificationProvider. */
         const val NOTIFICATION_CHANNEL_ID = "radiowave_playback_foreground"
         const val NOTIFICATION_ID = 42
+        /** Radio alarm, separate from Media3's media notification (see RadioAlarmRequests). */
+        const val ALARM_NOTIFICATION_ID = 43
 
         /** Controllers that should switch the player into automotive (low-load) mode. */
         val AUTOMOTIVE_CONTROLLER_PACKAGES = setOf(
