@@ -2,6 +2,8 @@
 
 package de.darksoon.radiowave.feature.podcasts
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,13 +18,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
@@ -30,9 +36,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,9 +49,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +64,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import de.darksoon.radiowave.core.podcast.chapters.ChapterParser
+import de.darksoon.radiowave.core.podcast.model.Chapter
+import de.darksoon.radiowave.core.podcast.model.DownloadStatus
+import de.darksoon.radiowave.core.podcast.model.EpisodeDownload
 import de.darksoon.radiowave.core.podcast.playback.PodcastPlaybackError
 import de.darksoon.radiowave.core.podcast.playback.PodcastPlaybackState
 import de.darksoon.radiowave.core.podcast.playback.PodcastPlayer
@@ -59,35 +77,55 @@ import de.darksoon.radiowave.core.podcast.playback.PodcastPlayer
 fun EpisodePlayerScreen(
     onBack: () -> Unit,
     viewModel: PodcastPlaybackViewModel = hiltViewModel(),
+    extras: EpisodeExtrasViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val episode = state.episode
+    val snackbarHostState = remember { SnackbarHostState() }
+    val resources = LocalResources.current
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        PodcastTopBar(title = state.podcastTitle.orEmpty(), onBack = onBack)
-        if (episode == null) {
-            Text(
-                text = stringResource(R.string.podcasts_nothing_playing),
-                modifier = Modifier.padding(32.dp),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-        } else {
-            EpisodePlayerContent(state = state, viewModel = viewModel)
+    LaunchedEffect(extras) {
+        extras.messages.collect { snackbarHostState.showSnackbar(messageText(resources, it)) }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            PodcastTopBar(title = state.podcastTitle.orEmpty(), onBack = onBack)
+            if (episode == null) {
+                Text(
+                    text = stringResource(R.string.podcasts_nothing_playing),
+                    modifier = Modifier.padding(32.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            } else {
+                EpisodePlayerContent(state = state, viewModel = viewModel, extras = extras)
+            }
         }
+        SnackbarHost(hostState = snackbarHostState, modifier = Modifier.align(Alignment.BottomCenter))
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EpisodePlayerContent(
     state: PodcastPlaybackState,
     viewModel: PodcastPlaybackViewModel,
+    extras: EpisodeExtrasViewModel,
 ) {
     val episode = state.episode ?: return
+    val liveEpisode by extras.episode.collectAsStateWithLifecycle()
+    val chaptersState by extras.chapters.collectAsStateWithLifecycle()
+    // The player knows the real length: marks after the end (wrong feed data) are dropped.
+    val chapters = remember(chaptersState.chapters, state.durationMs) {
+        ChapterParser.withinDuration(chaptersState.chapters, state.durationMs)
+    }
+    val currentChapter = ChapterParser.indexAt(chapters, state.positionMs)
+    var confirmDelete by remember { mutableStateOf(false) }
         Column(
             modifier = Modifier
                 .widthIn(max = 560.dp)
@@ -112,6 +150,16 @@ private fun EpisodePlayerContent(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() },
             )
+            chapters.getOrNull(currentChapter)?.let { chapter ->
+                Text(
+                    text = chapterLabel(chapter, currentChapter),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             state.error?.let { error ->
                 Text(
                     text = stringResource(
@@ -174,9 +222,34 @@ private fun EpisodePlayerContent(
                 }
             }
             SpeedSelector(speed = state.speed, onSpeed = viewModel::setSpeed)
-            TextButton(onClick = viewModel::markPlayed) {
-                Icon(Icons.Filled.DoneAll, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text(stringResource(R.string.podcasts_mark_played), modifier = Modifier.padding(start = 8.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                val download = liveEpisode?.takeIf { it.id == episode.id }?.download ?: episode.download
+                EpisodeDownloadButton(
+                    download = download,
+                    onDownload = extras::download,
+                    onCancel = extras::deleteDownload,
+                    onRequestDelete = { confirmDelete = true },
+                )
+                TextButton(onClick = viewModel::markPlayed) {
+                    Icon(Icons.Filled.DoneAll, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(stringResource(R.string.podcasts_mark_played), modifier = Modifier.padding(start = 8.dp))
+                }
+            }
+            if (chaptersState.loading) {
+                Text(
+                    text = stringResource(R.string.podcasts_chapters_loading),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else if (chapters.isNotEmpty()) {
+                ChapterList(
+                    chapters = chapters,
+                    currentIndex = currentChapter,
+                    onSeek = { viewModel.seekTo(it.startMs) },
+                )
             }
             episode.description?.let {
                 Text(
@@ -188,6 +261,98 @@ private fun EpisodePlayerContent(
             }
             Spacer(Modifier.height(24.dp))
         }
+    if (confirmDelete) {
+        DeleteDownloadDialog(
+            onConfirm = {
+                confirmDelete = false
+                extras.deleteDownload()
+            },
+            onDismiss = { confirmDelete = false },
+        )
+    }
+}
+
+/** Download state as a labelled button under the player controls. */
+@Composable
+private fun EpisodeDownloadButton(
+    download: EpisodeDownload,
+    onDownload: () -> Unit,
+    onCancel: () -> Unit,
+    onRequestDelete: () -> Unit,
+) {
+    val label = downloadStatusText(download) ?: stringResource(R.string.podcasts_download)
+    val (icon, onClick) = when (download.status) {
+        DownloadStatus.NONE, DownloadStatus.FAILED -> Icons.Outlined.Download to onDownload
+        DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> Icons.Filled.Close to onCancel
+        DownloadStatus.COMPLETED -> Icons.Filled.DownloadDone to onRequestDelete
+    }
+    val actionLabel = stringResource(
+        when (download.status) {
+            DownloadStatus.NONE -> R.string.podcasts_download
+            DownloadStatus.FAILED -> R.string.podcasts_download_retry
+            DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> R.string.podcasts_download_cancel
+            DownloadStatus.COMPLETED -> R.string.podcasts_download_delete
+        },
+    )
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.semantics { onClick(label = actionLabel, action = null) },
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+        Text(label, modifier = Modifier.padding(start = 8.dp))
+    }
+}
+
+@Composable
+private fun chapterLabel(chapter: Chapter, index: Int): String =
+    chapter.title.ifBlank { stringResource(R.string.podcasts_chapter_number, index + 1) }
+
+/** Chapter marks; the playing one is highlighted, a tap jumps to its start. */
+@Composable
+private fun ChapterList(chapters: List<Chapter>, currentIndex: Int, onSeek: (Chapter) -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(R.string.podcasts_chapters),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .padding(bottom = 4.dp)
+                .semantics { heading() },
+        )
+        chapters.forEachIndexed { index, chapter ->
+            val title = chapterLabel(chapter, index)
+            val time = formatClock(chapter.startMs)
+            val playing = index == currentIndex
+            val jumpLabel = stringResource(R.string.podcasts_chapter_jump, title, time)
+            val playingLabel = stringResource(R.string.podcasts_chapter_playing)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (playing) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                    .clickable(onClickLabel = jumpLabel) { onSeek(chapter) }
+                    .semantics { if (playing) stateDescription = playingLabel }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = time,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.widthIn(min = 56.dp),
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (playing) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (playing) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
 }
 
 @Composable

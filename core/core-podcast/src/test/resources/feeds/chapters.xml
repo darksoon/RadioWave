@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"
+     xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"
+     xmlns:psc="http://podlove.org/simple-chapters"
+     xmlns:podcast="https://podcastindex.org/namespace/1.0">
+  <channel>
+    <title>Chapter Show</title>
+    <item>
+      <title>With Podlove chapters</title>
+      <guid>psc-1</guid>
+      <enclosure url="https://cdn.example.com/psc1.mp3" type="audio/mpeg"/>
+      <psc:chapters version="1.2">
+        <psc:chapter start="00:00:00.000" title="Intro"/>
+        <psc:chapter start="12:30" title="&lt;b&gt;News&lt;/b&gt;" href="https://example.com/news"/>
+        <psc:chapter start="1:02:03.5" title="Late topic" href="javascript:alert(1)"/>
+        <psc:chapter start="00:05:00" title="Out of order"/>
+        <psc:chapter start="garbage" title="Broken start"/>
+        <psc:chapter start="00:05:00" title="Duplicate start"/>
+      </psc:chapters>
+    </item>
+    <item>
+      <title>With a chapters file</title>
+      <guid>p20-1</guid>
+      <enclosure url="https://cdn.example.com/p20.mp3" type="audio/mpeg"/>
+      <podcast:chapters url="https://example.com/chapters/p20.json" type="application/json+chapters"/>
+    </item>
+    <item>
+      <title>Without chapters</title>
+      <guid>none-1</guid>
+      <enclosure url="https://cdn.example.com/none.mp3" type="audio/mpeg"/>
+      <psc:chapters/>
+    </item>
+  </channel>
+</rss>

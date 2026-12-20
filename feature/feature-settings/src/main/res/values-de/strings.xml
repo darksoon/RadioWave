@@ -127,6 +127,18 @@
     <string name="settings_podcast_opml_subtitle">Podcasts zwischen Apps mitnehmen: die gefolgten Podcasts als OPML-Datei exportieren oder eine Liste aus einer anderen Podcast-App importieren. Beim Import wird jeder Feed von seinem Server geladen.</string>
     <string name="settings_podcast_opml_export">OPML exportieren</string>
     <string name="settings_podcast_opml_import">OPML importieren</string>
+    <string name="settings_podcast_downloads_mobile_title">Podcast-Downloads auch über Mobilfunk</string>
+    <string name="settings_podcast_downloads_mobile_subtitle">Aus: Folgen werden nur über WLAN geladen, nicht über mobile Daten oder einen Hotspot. Gilt auch für automatische Downloads. Unabhängig von „Mobile Daten erlauben“ für die Wiedergabe.</string>
+    <string name="settings_podcast_downloads_storage_title">Heruntergeladene Podcast-Folgen</string>
+    <string name="settings_podcast_downloads_storage_empty">Keine Folgen heruntergeladen.</string>
+    <plurals name="settings_podcast_downloads_storage_summary">
+        <item quantity="one">%1$s belegt · %2$d Folge</item>
+        <item quantity="other">%1$s belegt · %2$d Folgen</item>
+    </plurals>
+    <string name="settings_podcast_downloads_delete_all">Alle Downloads löschen</string>
+    <string name="settings_podcast_downloads_delete_all_title">Alle Podcast-Downloads löschen?</string>
+    <string name="settings_podcast_downloads_delete_all_body">Alle heruntergeladenen Folgen werden vom Gerät entfernt und laufende Downloads abgebrochen. Abos und Hörfortschritt bleiben erhalten.</string>
+    <string name="settings_podcast_downloads_deleted">Podcast-Downloads gelöscht.</string>
     <string name="settings_version_label">Version</string>
     <string name="settings_github_repository_title">GitHub-Repository</string>
     <string name="settings_github_repository_value">darksoon/RadioWave</string>

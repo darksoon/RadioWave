@@ -27,6 +27,8 @@ data class PodcastEntity(
     val lastModified: String? = null,
     val lastRefreshedAtMs: Long? = null,
     val subscribedAtMs: Long,
+    /** Download the newest episode automatically when a refresh finds it (off by default). */
+    @ColumnInfo(defaultValue = "0") val autoDownload: Boolean = false,
 )
 
 @Entity(
@@ -56,6 +58,10 @@ data class EpisodeEntity(
     val publishedAtMs: Long? = null,
     val durationMs: Long? = null,
     val artworkUrl: String? = null,
+    /** Podlove Simple Chapters from the feed, encoded by ChapterCodec (null: none). */
+    val chapters: String? = null,
+    /** Podcasting 2.0 `podcast:chapters` JSON link, loaded only when the episode is opened. */
+    val chaptersUrl: String? = null,
 )
 
 /**
@@ -80,6 +86,46 @@ data class EpisodeStateEntity(
     val updatedAtMs: Long,
 )
 
+/**
+ * A downloaded (or downloading) episode file. Kept in its own table like [EpisodeStateEntity],
+ * so a feed refresh never touches it; deleted together with the episode.
+ */
+@Entity(
+    tableName = "episode_downloads",
+    foreignKeys = [
+        ForeignKey(
+            entity = EpisodeEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["episodeId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class EpisodeDownloadEntity(
+    @PrimaryKey val episodeId: Long,
+    /** Name of a DownloadStatus constant. */
+    val status: String,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long? = null,
+    /** File name inside the download folder once complete, otherwise null. */
+    val fileName: String? = null,
+    /** Address the file is (being) loaded from; a changed enclosure restarts the download. */
+    val sourceUrl: String,
+    /** ETag or Last-Modified of the partial file, for a safe resume (If-Range). */
+    val validator: String? = null,
+    /** Short reason of the last failure (see DownloadError). */
+    val error: String? = null,
+    /** Started by "download the newest episode automatically". */
+    val automatic: Boolean = false,
+    val updatedAtMs: Long,
+    /**
+     * Which job owns the row and its `.part` file. A new download (or one restarted after a
+     * delete) gets a new value; a job of an older generation still running then writes
+     * nothing — neither the row nor the other job's file.
+     */
+    val generation: Long = 0L,
+)
+
 data class PodcastWithUnplayed(
     @Embedded val podcast: PodcastEntity,
     @ColumnInfo(name = "unplayedCount") val unplayedCount: Int,
@@ -89,4 +135,10 @@ data class EpisodeWithState(
     @Embedded val episode: EpisodeEntity,
     @ColumnInfo(name = "positionMs") val positionMs: Long,
     @ColumnInfo(name = "played") val played: Boolean,
+    // From episode_downloads (LEFT JOIN): all null without a download.
+    @ColumnInfo(name = "downloadStatus") val downloadStatus: String? = null,
+    @ColumnInfo(name = "downloadedBytes") val downloadedBytes: Long? = null,
+    @ColumnInfo(name = "downloadTotalBytes") val downloadTotalBytes: Long? = null,
+    @ColumnInfo(name = "downloadFileName") val downloadFileName: String? = null,
+    @ColumnInfo(name = "downloadError") val downloadError: String? = null,
 )

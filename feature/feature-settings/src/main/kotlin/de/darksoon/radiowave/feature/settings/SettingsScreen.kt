@@ -8,6 +8,7 @@ package de.darksoon.radiowave.feature.settings
 // enthalten (kategorieübergreifend, mit Kategorie-Label über jeder Karte).
 // Farben überall aus MaterialTheme.colorScheme, damit das helle Theme funktioniert.
 
+import de.darksoon.radiowave.feature.podcasts.rememberPodcastDownloadSettings
 import de.darksoon.radiowave.feature.podcasts.rememberPodcastOpmlActions
 import android.content.Context
 import android.content.Intent
@@ -15,6 +16,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.text.format.Formatter
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -87,6 +89,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -283,6 +286,7 @@ fun SettingsScreen(
     }
     // Podcast list backup; launchers and result toasts live in feature-podcasts.
     val podcastOpmlActions = rememberPodcastOpmlActions()
+    val podcastDownloads = rememberPodcastDownloadSettings()
     val importPlaylistLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -845,6 +849,72 @@ fun SettingsScreen(
                 secondaryActionLabel = stringResource(R.string.settings_podcast_opml_import),
                 onSecondaryActionClick = podcastOpmlActions.importOpml,
             )
+        },
+        SettingsEntry(
+            key = "podcast_downloads_mobile",
+            category = SettingsCategory.PRIVACY,
+            searchTerms = listOf(
+                R.string.settings_podcast_downloads_mobile_title,
+                R.string.settings_podcast_downloads_mobile_subtitle,
+            ),
+        ) {
+            SettingToggleRow(
+                title = stringResource(R.string.settings_podcast_downloads_mobile_title),
+                subtitle = stringResource(R.string.settings_podcast_downloads_mobile_subtitle),
+                checked = podcastDownloads.allowMobileData,
+                onCheckedChange = podcastDownloads.setAllowMobileData,
+            )
+        },
+        SettingsEntry(
+            key = "podcast_downloads_storage",
+            category = SettingsCategory.PRIVACY,
+            searchTerms = listOf(
+                R.string.settings_podcast_downloads_storage_title,
+                R.string.settings_podcast_downloads_delete_all,
+            ),
+        ) {
+            var confirmDeleteAll by rememberSaveable { mutableStateOf(false) }
+            val used = podcastDownloads.usedBytes
+            val subtitle = when {
+                used == null -> ""
+                used <= 0L -> stringResource(R.string.settings_podcast_downloads_storage_empty)
+                else -> pluralStringResource(
+                    R.plurals.settings_podcast_downloads_storage_summary,
+                    podcastDownloads.downloadedEpisodes,
+                    Formatter.formatShortFileSize(context, used),
+                    podcastDownloads.downloadedEpisodes,
+                )
+            }
+            SettingActionRow(
+                title = stringResource(R.string.settings_podcast_downloads_storage_title),
+                subtitle = subtitle,
+                actionLabel = stringResource(R.string.settings_podcast_downloads_delete_all),
+                onActionClick = { if ((used ?: 0L) > 0L) confirmDeleteAll = true },
+            )
+            if (confirmDeleteAll) {
+                AlertDialog(
+                    onDismissRequest = { confirmDeleteAll = false },
+                    title = { Text(stringResource(R.string.settings_podcast_downloads_delete_all_title)) },
+                    text = { Text(stringResource(R.string.settings_podcast_downloads_delete_all_body)) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            confirmDeleteAll = false
+                            podcastDownloads.deleteAll {
+                                Toast.makeText(
+                                    context,
+                                    resources.getString(R.string.settings_podcast_downloads_deleted),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }) { Text(stringResource(R.string.settings_podcast_downloads_delete_all)) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmDeleteAll = false }) {
+                            Text(stringResource(R.string.settings_cancel))
+                        }
+                    },
+                )
+            }
         },
         SettingsEntry(
             key = "DATA_1",

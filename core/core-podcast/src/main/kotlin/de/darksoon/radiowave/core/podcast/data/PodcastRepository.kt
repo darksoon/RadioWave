@@ -3,6 +3,7 @@
 package de.darksoon.radiowave.core.podcast.data
 
 import android.database.sqlite.SQLiteConstraintException
+import de.darksoon.radiowave.core.podcast.chapters.ChapterCodec
 import de.darksoon.radiowave.core.podcast.db.EpisodeStateEntity
 import de.darksoon.radiowave.core.podcast.db.EpisodeWithState
 import de.darksoon.radiowave.core.podcast.db.PodcastDao
@@ -13,7 +14,9 @@ import de.darksoon.radiowave.core.podcast.feed.FeedFetcher
 import de.darksoon.radiowave.core.podcast.feed.FeedParseException
 import de.darksoon.radiowave.core.podcast.feed.ParsedFeed
 import de.darksoon.radiowave.core.podcast.feed.RssParser
+import de.darksoon.radiowave.core.podcast.model.DownloadStatus
 import de.darksoon.radiowave.core.podcast.model.Episode
+import de.darksoon.radiowave.core.podcast.model.EpisodeDownload
 import de.darksoon.radiowave.core.podcast.model.Podcast
 import de.darksoon.radiowave.core.podcast.opml.Opml
 import de.darksoon.radiowave.core.podcast.opml.OpmlEntry
@@ -42,6 +45,11 @@ data class RefreshSummary(val refreshed: Int, val failed: Int)
 
 data class OpmlImportResult(val added: Int, val alreadySubscribed: Int, val failed: Int)
 
+/** Told about episodes a refresh found for the first time (auto-download). */
+fun interface NewEpisodesListener {
+    suspend fun onNewEpisodes(podcastId: Long, episodeIds: List<Long>)
+}
+
 /**
  * Subscriptions, episodes and listening progress. Everything is stored only on the device
  * (PodcastDatabase); feeds are fetched directly from their publishers.
@@ -51,6 +59,7 @@ class PodcastRepository(
     private val fetcher: FeedFetcher,
     private val parser: RssParser = RssParser(),
     private val clock: () -> Long = System::currentTimeMillis,
+    private val newEpisodesListener: NewEpisodesListener? = null,
 ) {
     // One refresh at a time per process: a pull-to-refresh during an OPML import must not
     // merge the same feed twice in parallel.
@@ -68,6 +77,17 @@ class PodcastRepository(
     suspend fun getEpisode(episodeId: Long): Episode? = dao.getEpisode(episodeId)?.toModel()
 
     suspend fun getPodcast(id: Long): Podcast? = dao.getPodcast(id)?.toModel(unplayed = 0)
+
+    /** All subscriptions, alphabetically (Android Auto). */
+    suspend fun getPodcasts(): List<Podcast> = dao.getPodcasts().map { it.toModel(unplayed = 0) }
+
+    /** Newest [limit] episodes of a podcast (Android Auto). */
+    suspend fun getLatestEpisodes(podcastId: Long, limit: Int): List<Episode> =
+        dao.getLatestEpisodes(podcastId, limit).map { it.toModel() }
+
+    /** Started, unfinished episodes of every podcast, most recent first ("Continue listening"). */
+    suspend fun getInProgressEpisodes(limit: Int): List<Episode> =
+        dao.getInProgressEpisodes(limit).map { it.toModel() }
 
     /** Fetches and parses [input] (a feed link as typed/pasted) and subscribes to it. */
     suspend fun subscribe(input: String): SubscribeResult {
@@ -161,7 +181,8 @@ class PodcastRepository(
                         lastRefreshedAtMs = now,
                     ),
                 )
-                storeEpisodes(podcastId, feed)
+                val newIds = storeEpisodes(podcastId, feed)
+                notifyNewEpisodes(podcastId, newIds)
                 null
             }
             is FeedFetchResult.HttpError -> FeedError.HTTP
@@ -187,10 +208,24 @@ class PodcastRepository(
         }
     }
 
-    private suspend fun storeEpisodes(podcastId: Long, feed: ParsedFeed) {
+    /** Returns the ids of episodes that were not stored before. */
+    private suspend fun storeEpisodes(podcastId: Long, feed: ParsedFeed): List<Long> {
         val existing = dao.getEpisodeEntities(podcastId)
         val merge = EpisodeMerger.merge(podcastId, existing, feed.episodes)
-        dao.applyEpisodeMerge(inserts = merge.inserts, updates = merge.updates)
+        return dao.applyEpisodeMerge(inserts = merge.inserts, updates = merge.updates)
+    }
+
+    private suspend fun notifyNewEpisodes(podcastId: Long, episodeIds: List<Long>) {
+        val listener = newEpisodesListener ?: return
+        if (episodeIds.isEmpty()) return
+        try {
+            listener.onNewEpisodes(podcastId, episodeIds)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Auto-download is a convenience; it must never fail a refresh.
+            android.util.Log.w("PodcastRepository", "New-episode handling failed", e)
+        }
     }
 
     // --- Listening progress ---
@@ -259,6 +294,7 @@ private fun PodcastEntity.toModel(unplayed: Int) = Podcast(
     websiteUrl = websiteUrl,
     lastRefreshedAtMs = lastRefreshedAtMs,
     unplayedCount = unplayed,
+    autoDownload = autoDownload,
 )
 
 private fun EpisodeWithState.toModel() = Episode(
@@ -274,4 +310,15 @@ private fun EpisodeWithState.toModel() = Episode(
     artworkUrl = episode.artworkUrl,
     positionMs = positionMs,
     played = played,
+    chapters = ChapterCodec.decode(episode.chapters),
+    chaptersUrl = episode.chaptersUrl,
+    download = downloadStatus?.let { status ->
+        EpisodeDownload(
+            status = DownloadStatus.parse(status),
+            downloadedBytes = downloadedBytes ?: 0L,
+            totalBytes = downloadTotalBytes,
+            fileName = downloadFileName,
+            error = downloadError,
+        )
+    } ?: EpisodeDownload.NONE,
 )

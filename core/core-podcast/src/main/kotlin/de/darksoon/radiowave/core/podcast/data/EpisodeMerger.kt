@@ -2,6 +2,7 @@
 
 package de.darksoon.radiowave.core.podcast.data
 
+import de.darksoon.radiowave.core.podcast.chapters.ChapterCodec
 import de.darksoon.radiowave.core.podcast.db.EpisodeEntity
 import de.darksoon.radiowave.core.podcast.feed.ParsedEpisode
 
@@ -48,6 +49,8 @@ object EpisodeMerger {
                     publishedAtMs = episode.publishedAtMs ?: match.publishedAtMs,
                     durationMs = episode.durationMs ?: match.durationMs,
                     artworkUrl = episode.artworkUrl,
+                    chapters = ChapterCodec.encode(episode.chapters),
+                    chaptersUrl = episode.chaptersUrl,
                 )
                 if (updated != match) updates += updated
             } else {
@@ -61,6 +64,8 @@ object EpisodeMerger {
                     publishedAtMs = episode.publishedAtMs,
                     durationMs = episode.durationMs,
                     artworkUrl = episode.artworkUrl,
+                    chapters = ChapterCodec.encode(episode.chapters),
+                    chaptersUrl = episode.chaptersUrl,
                 )
             }
         }

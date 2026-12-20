@@ -29,6 +29,8 @@ import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
 import de.darksoon.radiowave.core.player.coordination.PlaybackSource
 import de.darksoon.radiowave.core.podcast.data.PodcastRepository
 import de.darksoon.radiowave.core.podcast.di.PodcastModule
+import de.darksoon.radiowave.core.podcast.download.DownloadFiles
+import de.darksoon.radiowave.core.podcast.download.EpisodeSource
 import de.darksoon.radiowave.core.podcast.model.Episode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -89,6 +91,7 @@ class PodcastPlayer @Inject constructor(
     private val coordinator: PlaybackCoordinator,
     private val playerController: PlayerController,
     private val settingsRepository: SettingsRepository,
+    private val downloadFiles: DownloadFiles,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefs by lazy { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
@@ -136,7 +139,18 @@ class PodcastPlayer @Inject constructor(
     fun play(episodeId: Long) {
         scope.launch {
             val current = _state.value.episode
-            if (isBlockedByMobileDataPolicy()) {
+            val player = ensurePlayer()
+            val loadedUri = player.currentMediaItem?.localConfiguration?.uri?.toString()
+            // The downloaded file of the loaded episode was deleted meanwhile: reload (stream).
+            val loadedFileGone = EpisodeSource.isLocalUri(loadedUri) && !EpisodeSource.localFileExists(loadedUri)
+            val alreadyLoaded = player.currentMediaItem?.mediaId == episodeId.toString() && !loadedFileGone
+            // A downloaded episode needs no network, so the Wi-Fi-only rule doesn't apply.
+            val playsLocally = if (alreadyLoaded) {
+                EpisodeSource.isLocalUri(loadedUri)
+            } else {
+                repository.getEpisode(episodeId)?.let { EpisodeSource.select(it, downloadFiles).isLocal } == true
+            }
+            if (!playsLocally && isBlockedByMobileDataPolicy()) {
                 // Show the episode with the reason instead of silently doing nothing.
                 val episode = if (current?.id == episodeId) current else repository.getEpisode(episodeId)
                 val podcast = episode?.let { repository.getPodcast(it.podcastId) }
@@ -159,50 +173,75 @@ class PodcastPlayer @Inject constructor(
                 }
                 return@launch
             }
-            val player = ensurePlayer()
             // Resume only when exactly this episode is loaded in the player.
-            if (player.currentMediaItem?.mediaId == episodeId.toString()) {
+            if (alreadyLoaded) {
                 if (player.playbackState == Player.STATE_ENDED) player.seekTo(0L)
                 if (player.playbackState == Player.STATE_IDLE) player.prepare()
                 startPlayback(player)
                 return@launch
             }
-            saveProgress()
-            val episode = repository.getEpisode(episodeId) ?: return@launch
-            val podcast = repository.getPodcast(episode.podcastId)
-            val artwork = episode.artworkUrl ?: podcast?.artworkUrl
-            val startMs = if (episode.played) 0L else (episode.positionMs - RESUME_REWIND_MS).coerceAtLeast(0L)
-            _state.update {
-                it.copy(
-                    episode = episode,
-                    podcastTitle = podcast?.title,
-                    artworkUrl = artwork,
-                    positionMs = startMs,
-                    durationMs = episode.durationMs,
-                    isBuffering = true,
-                    error = null,
-                )
-            }
-            val item = MediaItem.Builder()
-                .setMediaId(episode.id.toString())
-                .setUri(episode.audioUrl)
-                .apply {
-                    if (episode.mimeType == HLS_MIME) setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
-                }
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(episode.title)
-                        .setArtist(podcast?.title)
-                        .setAlbumTitle(podcast?.title)
-                        .setArtworkUri(artwork?.let(Uri::parse))
-                        .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
-                        .build(),
-                )
-                .build()
-            player.setMediaItem(item, startMs)
+            val prepared = loadEpisode(episodeId) ?: return@launch
+            player.setMediaItem(prepared.item, prepared.startPositionMs)
             player.prepare()
             startPlayback(player)
         }
+    }
+
+    /** An episode as it goes onto the player: local file or stream, and where to start. */
+    data class PreparedEpisode(val item: MediaItem, val startPositionMs: Long)
+
+    /**
+     * Reads [episodeId], publishes it as the current episode and builds its media item
+     * (local file if downloaded, else the stream) with the resume position. Does not touch
+     * the player — the caller (this class or the Android Auto session) sets the item.
+     */
+    suspend fun loadEpisode(episodeId: Long): PreparedEpisode? {
+        saveProgress()
+        val episode = repository.getEpisode(episodeId) ?: return null
+        val podcast = repository.getPodcast(episode.podcastId)
+        val artwork = episode.artworkUrl ?: podcast?.artworkUrl
+        val startMs = if (episode.played) 0L else (episode.positionMs - RESUME_REWIND_MS).coerceAtLeast(0L)
+        val source = EpisodeSource.select(episode, downloadFiles)
+        _state.update {
+            it.copy(
+                episode = episode,
+                podcastTitle = podcast?.title,
+                artworkUrl = artwork,
+                positionMs = startMs,
+                durationMs = episode.durationMs,
+                isBuffering = true,
+                error = null,
+            )
+        }
+        rememberLastEpisode(episode.id)
+        val item = MediaItem.Builder()
+            .setMediaId(episode.id.toString())
+            .setUri(source.uri)
+            .apply {
+                if (!source.isLocal && episode.mimeType == HLS_MIME) {
+                    setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
+                }
+            }
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(episode.title)
+                    .setArtist(podcast?.title)
+                    .setAlbumTitle(podcast?.title)
+                    .setArtworkUri(artwork?.let(Uri::parse))
+                    .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
+                    .setIsPlayable(true)
+                    .setIsBrowsable(false)
+                    .build(),
+            )
+            .build()
+        return PreparedEpisode(item, startMs)
+    }
+
+    /** Episode last loaded into the player (for "resume with media buttons"), or null. */
+    fun lastEpisodeId(): Long? = prefs.getLong(KEY_LAST_EPISODE, 0L).takeIf { it > 0L }
+
+    private fun rememberLastEpisode(episodeId: Long) {
+        prefs.edit { putLong(KEY_LAST_EPISODE, episodeId) }
     }
 
     private fun startPlayback(player: ExoPlayer) {
@@ -435,12 +474,17 @@ class PodcastPlayer @Inject constructor(
      */
     private fun enforceMobileDataPolicy(): Boolean {
         val player = exoPlayer ?: return false
+        // The loaded episode is a downloaded file: no network involved.
+        if (isLocalItemLoaded(player)) return false
         if (!player.playWhenReady || !isBlockedByMobileDataPolicy()) return false
         player.pause()
         saveProgress()
         _state.update { it.copy(isPlaying = false, isBuffering = false, error = PodcastPlaybackError.MOBILE_DATA_BLOCKED) }
         return true
     }
+
+    private fun isLocalItemLoaded(player: Player): Boolean =
+        EpisodeSource.isLocalUri(player.currentMediaItem?.localConfiguration?.uri?.toString())
 
     private fun registerNetworkCallback() {
         if (networkCallbackRegistered) return
@@ -460,6 +504,7 @@ class PodcastPlayer @Inject constructor(
         private const val LOG_TAG = "PodcastPlayer"
         private const val PREFS_NAME = "podcast_player"
         private const val KEY_SPEED = "speed"
+        private const val KEY_LAST_EPISODE = "last_episode_id"
         private const val HLS_MIME = "application/x-mpegURL"
         const val MIN_SPEED = 0.8f
         const val MAX_SPEED = 2.0f

@@ -15,6 +15,9 @@ internal fun messageText(resources: Resources, message: PodcastMessage): String 
         message.summary.failed,
     )
     PodcastMessage.SearchFailed -> resources.getString(R.string.podcasts_search_error)
+    PodcastMessage.DownloadWaitingForWifi -> resources.getString(R.string.podcasts_download_waiting_wifi)
+    PodcastMessage.DownloadNotPossible -> resources.getString(R.string.podcasts_download_not_possible)
+    PodcastMessage.AutoDownloadOn -> resources.getString(R.string.podcasts_auto_download_on)
 }
 
 internal fun feedErrorText(resources: Resources, error: FeedError, httpCode: Int?): String = when (error) {

@@ -6,7 +6,13 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import de.darksoon.radiowave.core.podcast.chapters.ChapterParser
+import de.darksoon.radiowave.core.podcast.chapters.ChaptersLoader
 import de.darksoon.radiowave.core.podcast.data.FeedError
+import de.darksoon.radiowave.core.podcast.download.DownloadStorage
+import de.darksoon.radiowave.core.podcast.download.EnqueueResult
+import de.darksoon.radiowave.core.podcast.download.PodcastDownloadManager
+import de.darksoon.radiowave.core.podcast.model.Chapter
 import de.darksoon.radiowave.core.podcast.data.PodcastRepository
 import de.darksoon.radiowave.core.podcast.data.RefreshSummary
 import de.darksoon.radiowave.core.podcast.data.SubscribeResult
@@ -17,6 +23,7 @@ import de.darksoon.radiowave.core.podcast.playback.PodcastPlaybackState
 import de.darksoon.radiowave.core.podcast.playback.PodcastPlayer
 import de.darksoon.radiowave.core.podcast.search.PodcastSearch
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -24,6 +31,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -37,6 +48,9 @@ sealed interface PodcastMessage {
     data object AlreadySubscribed : PodcastMessage
     data class Refreshed(val summary: RefreshSummary) : PodcastMessage
     data object SearchFailed : PodcastMessage
+    data object DownloadWaitingForWifi : PodcastMessage
+    data object DownloadNotPossible : PodcastMessage
+    data object AutoDownloadOn : PodcastMessage
 }
 
 /** Playback controls shared by the mini player and the episode player. */
@@ -181,11 +195,19 @@ class PodcastSearchViewModel @Inject constructor(
     }
 }
 
+/** Turns a download request into the snackbar it needs (if any). */
+internal fun EnqueueResult.message(): PodcastMessage? = when (this) {
+    is EnqueueResult.Queued -> if (waitingForWifi) PodcastMessage.DownloadWaitingForWifi else null
+    EnqueueResult.NotDownloadable -> PodcastMessage.DownloadNotPossible
+    EnqueueResult.AlreadyDownloaded, EnqueueResult.UnknownEpisode -> null
+}
+
 @HiltViewModel
 class PodcastDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: PodcastRepository,
     private val player: PodcastPlayer,
+    private val downloads: PodcastDownloadManager,
 ) : ViewModel() {
 
     val podcastId: Long = checkNotNull(savedStateHandle.get<Long>(PODCAST_ID_ARG))
@@ -218,10 +240,108 @@ class PodcastDetailViewModel @Inject constructor(
         viewModelScope.launch { repository.setPlayed(episodeId, played) }
     }
 
+    fun download(episodeId: Long) {
+        viewModelScope.launch { downloads.enqueue(episodeId).message()?.let { messageChannel.send(it) } }
+    }
+
+    /** Cancels a running download or deletes the file of a finished one. */
+    fun deleteDownload(episodeId: Long) {
+        viewModelScope.launch { downloads.delete(episodeId) }
+    }
+
+    fun setAutoDownload(enabled: Boolean) {
+        viewModelScope.launch {
+            downloads.setAutoDownload(podcastId, enabled)
+            if (enabled) messageChannel.send(PodcastMessage.AutoDownloadOn)
+        }
+    }
+
     fun unsubscribe(onDone: () -> Unit) {
         viewModelScope.launch {
             player.onPodcastRemoved(podcastId)
+            // Files first: the rows disappear with the podcast (cascade).
+            downloads.deleteForPodcast(podcastId)
             repository.unsubscribe(podcastId)
+            onDone()
+        }
+    }
+}
+
+data class ChaptersUiState(val loading: Boolean = false, val chapters: List<Chapter> = emptyList())
+
+/**
+ * The open episode in the full-screen player: its live download state and its chapters. The
+ * Podcasting 2.0 chapters file is fetched here, i.e. only when the episode player is open.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class EpisodeExtrasViewModel @Inject constructor(
+    player: PodcastPlayer,
+    private val repository: PodcastRepository,
+    private val chaptersLoader: ChaptersLoader,
+    private val downloads: PodcastDownloadManager,
+) : ViewModel() {
+
+    private val episodeId = player.state.map { it.episode?.id }.distinctUntilChanged()
+
+    val episode: StateFlow<Episode?> = episodeId
+        .flatMapLatest { id -> if (id == null) flowOf(null) else repository.observeEpisode(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val chapters: StateFlow<ChaptersUiState> = episodeId
+        .flatMapLatest { id ->
+            flow {
+                if (id == null) {
+                    emit(ChaptersUiState())
+                    return@flow
+                }
+                val current = repository.getEpisode(id)
+                if (current == null) {
+                    emit(ChaptersUiState())
+                    return@flow
+                }
+                if (current.chapters.isNotEmpty() || current.chaptersUrl == null) {
+                    emit(ChaptersUiState(chapters = ChapterParser.withinDuration(current.chapters, current.durationMs)))
+                } else {
+                    emit(ChaptersUiState(loading = true))
+                    emit(ChaptersUiState(chapters = chaptersLoader.chaptersFor(current)))
+                }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ChaptersUiState())
+
+    private val messageChannel = Channel<PodcastMessage>(Channel.BUFFERED)
+    val messages: Flow<PodcastMessage> = messageChannel.receiveAsFlow()
+
+    fun download() {
+        val id = episode.value?.id ?: return
+        viewModelScope.launch { downloads.enqueue(id).message()?.let { messageChannel.send(it) } }
+    }
+
+    fun deleteDownload() {
+        val id = episode.value?.id ?: return
+        viewModelScope.launch { downloads.delete(id) }
+    }
+}
+
+/** State and actions of the podcast download rows in Settings → Storage & Data. */
+@HiltViewModel
+class PodcastDownloadSettingsViewModel @Inject constructor(
+    private val downloads: PodcastDownloadManager,
+) : ViewModel() {
+
+    val allowMobileData: StateFlow<Boolean> = downloads.allowMobileData
+
+    val storage: StateFlow<DownloadStorage?> = downloads.observeStorage()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setAllowMobileData(allowed: Boolean) {
+        viewModelScope.launch { downloads.setAllowMobileData(allowed) }
+    }
+
+    fun deleteAll(onDone: () -> Unit) {
+        viewModelScope.launch {
+            downloads.deleteAll()
             onDone()
         }
     }

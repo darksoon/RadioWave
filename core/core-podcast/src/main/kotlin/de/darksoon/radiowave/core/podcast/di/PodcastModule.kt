@@ -12,12 +12,20 @@ import dagger.hilt.components.SingletonComponent
 import de.darksoon.radiowave.core.podcast.data.PodcastRepository
 import de.darksoon.radiowave.core.podcast.db.PodcastDao
 import de.darksoon.radiowave.core.podcast.db.PodcastDatabase
+import de.darksoon.radiowave.core.podcast.db.PodcastMigrations
+import de.darksoon.radiowave.core.podcast.chapters.ChaptersLoader
+import de.darksoon.radiowave.core.podcast.download.DownloadFiles
+import de.darksoon.radiowave.core.podcast.download.DownloadRunner
+import de.darksoon.radiowave.core.podcast.download.DownloadSettings
+import de.darksoon.radiowave.core.podcast.download.EpisodeDownloader
+import de.darksoon.radiowave.core.podcast.download.PodcastDownloadManager
 import de.darksoon.radiowave.core.podcast.feed.FeedFetcher
 import de.darksoon.radiowave.core.podcast.feed.OkHttpFeedFetcher
 import de.darksoon.radiowave.core.podcast.search.ITunesPodcastSearch
 import de.darksoon.radiowave.core.podcast.search.PodcastSearch
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
+import java.io.File
 import java.util.concurrent.TimeUnit
 import javax.inject.Named
 import javax.inject.Singleton
@@ -32,7 +40,9 @@ object PodcastModule {
     @Provides
     @Singleton
     fun providePodcastDatabase(@ApplicationContext context: Context): PodcastDatabase =
-        Room.databaseBuilder(context, PodcastDatabase::class.java, PodcastDatabase.NAME).build()
+        Room.databaseBuilder(context, PodcastDatabase::class.java, PodcastDatabase.NAME)
+            .addMigrations(*PodcastMigrations.ALL)
+            .build()
 
     @Provides
     fun providePodcastDao(database: PodcastDatabase): PodcastDao = database.podcastDao()
@@ -65,6 +75,39 @@ object PodcastModule {
 
     @Provides
     @Singleton
-    fun providePodcastRepository(dao: PodcastDao, fetcher: FeedFetcher): PodcastRepository =
-        PodcastRepository(dao, fetcher)
+    fun providePodcastRepository(
+        dao: PodcastDao,
+        fetcher: FeedFetcher,
+        downloadManager: PodcastDownloadManager,
+    ): PodcastRepository = PodcastRepository(dao, fetcher, newEpisodesListener = downloadManager)
+
+    @Provides
+    @Singleton
+    fun provideDownloadFiles(@ApplicationContext context: Context): DownloadFiles =
+        DownloadFiles(File(context.filesDir, DownloadFiles.DIRECTORY_NAME))
+
+    @Provides
+    @Singleton
+    fun provideDownloadSettings(@ApplicationContext context: Context): DownloadSettings = DownloadSettings(context)
+
+    @Provides
+    @Singleton
+    fun providePodcastDownloadManager(
+        @ApplicationContext context: Context,
+        dao: PodcastDao,
+        files: DownloadFiles,
+        settings: DownloadSettings,
+    ): PodcastDownloadManager = PodcastDownloadManager(context, dao, files, settings)
+
+    /** Episode files are large: the plain podcast client without a whole-call limit. */
+    @Provides
+    fun provideDownloadRunner(
+        dao: PodcastDao,
+        files: DownloadFiles,
+        @Named("podcast") client: OkHttpClient,
+    ): DownloadRunner = DownloadRunner(dao, files, EpisodeDownloader(client))
+
+    @Provides
+    @Singleton
+    fun provideChaptersLoader(@Named("podcast") client: OkHttpClient): ChaptersLoader = ChaptersLoader(client)
 }
