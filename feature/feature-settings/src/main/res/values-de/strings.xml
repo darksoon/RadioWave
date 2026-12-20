@@ -63,7 +63,7 @@
     <string name="settings_auto_play_title">Autoplay bei Android Auto Verbindung</string>
     <string name="settings_auto_play_subtitle">Startet den zuletzt gehörten Sender automatisch, sobald Android Auto verbunden ist.</string>
     <string name="settings_resume_media_button_title">Mit Medientasten fortsetzen</string>
-    <string name="settings_resume_media_button_subtitle">Play an Kopfhörer, Bluetooth-Gerät oder der Medienkarte des Systems startet den zuletzt gehörten Sender, auch nach einem Neustart.</string>
+    <string name="settings_resume_media_button_subtitle">Play an Kopfhörer, Bluetooth-Gerät oder der Medienkarte des Systems startet den zuletzt gehörten Sender, auch nach einem Neustart. Manche Autoradios senden beim Verbinden selbst Play; schalte das aus, wenn das Radio dann von allein startet.</string>
     <string name="settings_auto_play_app_start_title">Autoplay beim App-Start</string>
     <string name="settings_auto_play_app_start_subtitle">Startet den zuletzt gehörten Sender, sobald RadioWave geöffnet wird – praktisch auf Autoradios, die die App mit dem Motor starten.</string>
     <string name="settings_restore_last_view_title">Letzte Ansicht wiederherstellen</string>
