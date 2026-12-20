@@ -46,6 +46,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Security
@@ -124,6 +125,7 @@ import kotlinx.coroutines.withContext
 private enum class SettingsCategory(val titleRes: Int, val icon: ImageVector) {
     DISPLAY(R.string.settings_display_category, Icons.Filled.Tune),
     PLAYBACK(R.string.settings_playback_category, Icons.AutoMirrored.Filled.VolumeUp),
+    ALARM(R.string.settings_alarm_category, Icons.Filled.Alarm),
     CAR(R.string.settings_car_category, Icons.Filled.DirectionsCar),
     NETWORK(R.string.settings_network_category, Icons.Filled.Storage),
     PRIVACY(R.string.settings_privacy_category, Icons.Filled.Security),
@@ -649,6 +651,20 @@ fun SettingsScreen(
                 checked = autoPlayOnAndroidAutoConnect,
                 onCheckedChange = { checked -> viewModel.setAutoPlayOnAndroidAutoConnect(checked) },
             )
+        },
+        SettingsEntry(
+            key = "alarm",
+            category = SettingsCategory.ALARM,
+            searchTerms = listOf(
+                R.string.settings_alarm_title,
+                R.string.settings_alarm_subtitle,
+                R.string.settings_alarm_time_title,
+                R.string.settings_alarm_days_title,
+                R.string.settings_alarm_station_title,
+                R.string.settings_alarm_ramp_title,
+            ),
+        ) {
+            AlarmSettings(viewModel = viewModel, settings = settingsFlow.value)
         },
         SettingsEntry(
             key = "resume_media_button",
@@ -1300,6 +1316,14 @@ private fun categorySummary(category: SettingsCategory, settings: AppSettingsSta
                 else -> R.string.settings_quality_auto
             },
         )
+        SettingsCategory.ALARM -> if (settings.alarmEnabled) {
+            stringResource(
+                R.string.settings_alarm_summary_on,
+                "%02d:%02d".format(settings.alarmHour, settings.alarmMinute),
+            )
+        } else {
+            stringResource(R.string.settings_alarm_summary_off)
+        }
         SettingsCategory.CAR -> stringResource(
             if (settings.autoPlayOnAndroidAutoConnect) R.string.settings_auto_on else R.string.settings_auto_off,
         )
@@ -1591,7 +1615,7 @@ private fun SettingsCard(content: @Composable () -> Unit) {
  * semantics(mergeDescendants) instead of a Switch callback.
  */
 @Composable
-private fun SettingToggleRow(
+internal fun SettingToggleRow(
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -1639,7 +1663,7 @@ private fun SettingToggleRow(
  * Shows the current choice; tapping opens a selection dialog.
  */
 @Composable
-private fun SettingChoiceRow(
+internal fun SettingChoiceRow(
     title: String,
     options: List<ChoiceOption>,
     selectedValue: String,
@@ -1751,7 +1775,7 @@ private fun LinkRow(
 }
 
 @Composable
-private fun SettingActionRow(
+internal fun SettingActionRow(
     title: String,
     subtitle: String,
     actionLabel: String,
@@ -1820,7 +1844,7 @@ private fun InfoTextRow(
 }
 
 /** (value, label) pair of a choice row. */
-private data class ChoiceOption(
+internal data class ChoiceOption(
     val value: String,
     val label: String,
 )

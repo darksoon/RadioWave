@@ -27,6 +27,9 @@ object PlaybackServiceIntents {
     /** Resume the current station, or the last played one when nothing is loaded. */
     const val ACTION_RESUME = "de.darksoon.radiowave.action.WIDGET_RESUME"
 
+    /** Radio alarm fired (AlarmManager.setAlarmClock, see [AlarmScheduler]). */
+    const val ACTION_ALARM = "de.darksoon.radiowave.action.ALARM"
+
     const val EXTRA_STATION_UUID = "de.darksoon.radiowave.extra.STATION_UUID"
 
     /**
@@ -73,6 +76,11 @@ object PlaybackServiceIntents {
 
     fun resume(context: Context): Intent =
         Intent(ACTION_RESUME)
+            .setComponent(serviceComponent(context))
+            .putExtra(EXTRA_TOKEN, token(context))
+
+    fun alarm(context: Context): Intent =
+        Intent(ACTION_ALARM)
             .setComponent(serviceComponent(context))
             .putExtra(EXTRA_TOKEN, token(context))
 }

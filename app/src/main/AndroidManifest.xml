@@ -12,6 +12,12 @@
     <uses-permission
         android:name="android.permission.POST_NOTIFICATIONS"
         tools:targetApi="33" />
+    <!-- Radio alarm ("Wecker"): AlarmManager.setAlarmClock needs the user-granted
+         "Alarms & reminders" access on Android 12+. Not USE_EXACT_ALARM: that one is
+         reserved for apps whose core function is an alarm clock (Play policy). -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Re-register the alarm after a reboot (AlarmManager forgets alarms). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Package visibility (Android 11+) for androidx.car.app CarConnection: it reads
          the connection state from a ContentProvider hosted by the Android Auto app. -->
@@ -82,6 +88,26 @@
             is off or a call is active, so no foreground service is started that could not
             reach the foreground.
         -->
+        <!-- Radio alarm: its notification and the fallback alarm tone, separate from the
+             Media3 playback service (see AlarmToneService). -->
+        <service
+            android:name="de.darksoon.radiowave.auto.AlarmToneService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <!-- Radio alarm: re-register after reboot / update / clock changes / access granted. -->
+        <receiver
+            android:name=".AlarmRescheduleReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name="de.darksoon.radiowave.auto.RadioWaveMediaButtonReceiver"
             android:exported="true">

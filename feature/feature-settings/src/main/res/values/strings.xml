@@ -196,4 +196,25 @@
     <string name="settings_visualizer_title">Audio spectrum</string>
     <string name="settings_wifi_only">Wi-Fi playback only</string>
     <string name="settings_wifi_quality_title">Automatic quality: Wi-Fi / unmetered</string>
+    <string name="settings_alarm_category">Alarm</string>
+    <string name="settings_alarm_summary_on">On · %1$s</string>
+    <string name="settings_alarm_summary_off">Off</string>
+    <string name="settings_alarm_title">Wake up with radio</string>
+    <string name="settings_alarm_subtitle">Plays a station at the set time. If it can\'t be reached, the alarm tone rings instead.</string>
+    <string name="settings_alarm_next">Next alarm: %1$s</string>
+    <string name="settings_alarm_permission_title">Allow alarms</string>
+    <string name="settings_alarm_permission_subtitle">Android only lets RadioWave wake you at the exact time with the \"Alarms &amp; reminders\" access.</string>
+    <string name="settings_alarm_permission_action">Allow</string>
+    <string name="settings_alarm_time_title">Time</string>
+    <string name="settings_alarm_time_change">Change</string>
+    <string name="settings_alarm_time_ok">OK</string>
+    <string name="settings_alarm_days_title">Days</string>
+    <string name="settings_alarm_days_repeat">Repeats every week on the selected days.</string>
+    <string name="settings_alarm_days_once">No day selected: rings once at the next occurrence.</string>
+    <string name="settings_alarm_station_title">Station</string>
+    <string name="settings_alarm_station_last">Last played station</string>
+    <string name="settings_alarm_station_hint">Choose from your favorites.</string>
+    <string name="settings_alarm_ramp_title">Gentle wake-up</string>
+    <string name="settings_alarm_ramp_subtitle">Starts quietly and gets louder over 30 seconds.</string>
+    <string name="settings_alarm_notifications_hint">Notifications are off: if the station can\'t be reached, the alarm tone has no stop button. Allow notifications for RadioWave.</string>
 </resources>

@@ -98,6 +98,21 @@ class RadioWaveAutoService : MediaLibraryService() {
         )
     }
 
+    private val radioAlarmRequests by lazy {
+        RadioAlarmRequests(
+            service = this,
+            scope = serviceScope,
+            widgetRequests = widgetPlaybackRequests,
+            radioPlayerManager = radioPlayerManager,
+            playerController = playerController,
+            favoriteRepository = favoriteRepository,
+            settingsRepository = settingsRepository,
+            lastStation = ::resumeStationFromSettings,
+            isCallActive = ::isCallActive,
+            isAutomotiveSession = { automotiveSessionActive },
+        )
+    }
+
     private val settingsState by lazy {
         settingsRepository.data.stateIn(
             scope = serviceScope,
@@ -242,6 +257,15 @@ class RadioWaveAutoService : MediaLibraryService() {
     override fun onStartCommand(intent: android.content.Intent?, flags: Int, startId: Int): Int {
         val isColdStart = awaitingFirstStartCommand
         awaitingFirstStartCommand = false
+        if (intent != null && radioAlarmRequests.isAlarmRequest(intent)) {
+            if (!de.darksoon.radiowave.core.player.PlaybackServiceIntents.isTrusted(this, intent)) {
+                Log.w("RadioWaveAutoService", "Ignoring alarm action without a valid token")
+                widgetPlaybackRequests.reject(startId)
+                return START_NOT_STICKY
+            }
+            radioAlarmRequests.handle(intent, startId)
+            return START_STICKY
+        }
         if (intent != null && widgetPlaybackRequests.isWidgetRequest(intent)) {
             if (!de.darksoon.radiowave.core.player.PlaybackServiceIntents.isTrusted(this, intent)) {
                 // Exported service: ignore widget actions that didn't come from our widget.
@@ -361,6 +385,7 @@ class RadioWaveAutoService : MediaLibraryService() {
 
     override fun onDestroy() {
         mediaButtonStartWatchdog?.cancel()
+        radioAlarmRequests.release()
         // Clear first so a late player-recreation can't touch the released session.
         playerController.setOnSessionPlayerChangedListener(null)
         carConnectionTypeLiveData?.removeObserver(carConnectionObserver)
