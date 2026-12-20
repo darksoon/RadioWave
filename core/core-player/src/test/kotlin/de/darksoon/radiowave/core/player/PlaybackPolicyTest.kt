@@ -51,7 +51,7 @@ class PlaybackPolicyTest {
         val controller = controller()
         val player = controller.ensureSessionPlayer()
         controller.testSetPlayerState(PlayerState(currentStation = station))
-        val manager = RadioPlayerManager(controller, StreamQualityResolver(stations, settings))
+        val manager = RadioPlayerManager(controller, StreamQualityResolver(stations, settings), PlaybackCoordinator())
         var remoteStops = 0
         manager.setExternalPlaybackStopper {
             assertEquals(player.applicationLooper, Looper.myLooper())
@@ -74,7 +74,7 @@ class PlaybackPolicyTest {
 
     @Test fun `manual stop cancels timer instead of stopping a later listening session`() = runTest {
         val controller = controller()
-        val manager = RadioPlayerManager(controller, StreamQualityResolver(stations, settings))
+        val manager = RadioPlayerManager(controller, StreamQualityResolver(stations, settings), PlaybackCoordinator())
         try {
             manager.setSleepTimer(1)
             runCurrent()

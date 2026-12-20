@@ -29,10 +29,12 @@ class PodcastRepositoryTest {
 
     private class FakeFetcher : FeedFetcher {
         val responses = ArrayDeque<FeedFetchResult>()
+        // Per-URL answers for parallel fetches (OPML import), where the order is not fixed.
+        val byUrl = mutableMapOf<String, FeedFetchResult>()
         val requests = mutableListOf<Triple<String, String?, String?>>()
         override suspend fun fetch(url: String, etag: String?, lastModified: String?): FeedFetchResult {
             requests += Triple(url, etag, lastModified)
-            return responses.removeFirstOrNull() ?: FeedFetchResult.NetworkError(IOException("no response queued"))
+            return byUrl.remove(url) ?: responses.removeFirstOrNull() ?: FeedFetchResult.NetworkError(IOException("no response queued"))
         }
     }
 
@@ -147,10 +149,22 @@ class PodcastRepositoryTest {
     }
 
     @Test fun `opml import subscribes to every feed`() = runTest {
-        fetcher.responses += success("feeds/standard.xml", "https://example.com/daily.xml")
-        fetcher.responses += FeedFetchResult.NetworkError(IOException("offline"))
+        fetcher.byUrl["https://example.com/daily.xml"] = success("feeds/standard.xml", "https://example.com/daily.xml")
+        fetcher.byUrl["http://tech.example.org/rss"] = FeedFetchResult.NetworkError(IOException("offline"))
         val result = repository.importOpml(TestResources.bytes("opml/subscriptions.opml"))
         assertEquals(OpmlImportResult(added = 1, alreadySubscribed = 0, failed = 1), result)
         assertTrue(repository.exportOpml().contains("xmlUrl=\"https://example.com/daily.xml\""))
+    }
+
+    @Test fun `https feeds are never moved to plain http`() = runTest {
+        fetcher.responses += success("feeds/standard.xml", "http://example.com/feed.xml", moved = true)
+        val id = (repository.subscribe("https://example.com/feed.xml") as SubscribeResult.Subscribed).podcastId
+        assertEquals("https://example.com/feed.xml", repository.getPodcast(id)?.feedUrl)
+
+        fetcher.responses += success("feeds/standard.xml", "http://cdn.example.com/feed.xml", moved = true)
+        assertNull(repository.refresh(id))
+        assertEquals("https://example.com/feed.xml", repository.getPodcast(id)?.feedUrl)
+        assertTrue(PodcastRepository.isSchemeDowngrade("https://a/feed", "http://a/feed"))
+        assertFalse(PodcastRepository.isSchemeDowngrade("http://a/feed", "https://a/feed"))
     }
 }

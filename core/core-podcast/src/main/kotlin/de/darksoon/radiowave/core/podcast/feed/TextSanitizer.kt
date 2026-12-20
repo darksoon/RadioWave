@@ -8,6 +8,8 @@ package de.darksoon.radiowave.core.podcast.feed
  */
 internal object TextSanitizer {
 
+    private const val MAX_INPUT_CHARS = 64_000
+
     private val blockTags = Regex("""(?i)<\s*(br|/p|/div|/li|/h\d)\b[^>]*>""")
     private val tags = Regex("""<[^>]*>""")
     private val scriptOrStyle = Regex("""(?is)<\s*(script|style)\b.*?</\s*\1\s*>""")
@@ -24,7 +26,8 @@ internal object TextSanitizer {
 
     fun plainText(raw: String?, maxLength: Int = 4_000): String? {
         if (raw.isNullOrBlank()) return null
-        var text = scriptOrStyle.replace(raw, " ")
+        // Bound the regex work on hostile input before anything else runs.
+        var text = scriptOrStyle.replace(raw.take(MAX_INPUT_CHARS), " ")
         text = blockTags.replace(text, "\n")
         text = tags.replace(text, "")
         text = decodeEntities(text)

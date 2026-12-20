@@ -5,6 +5,7 @@ package de.darksoon.radiowave.core.podcast.opml
 import android.util.Xml
 import de.darksoon.radiowave.core.podcast.feed.FeedParseException
 import de.darksoon.radiowave.core.podcast.feed.RssParser
+import de.darksoon.radiowave.core.podcast.feed.XmlSafety
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 import java.io.ByteArrayInputStream
@@ -26,7 +27,11 @@ object Opml {
 
     private const val FEATURE_RELAXED = "http://xmlpull.org/v1/doc/features.html#relaxed"
 
+    /** Most entries an import accepts; real subscription lists are far smaller. */
+    const val MAX_ENTRIES = 500
+
     fun parse(bytes: ByteArray): List<OpmlEntry> {
+        XmlSafety.requireNoEntityDeclarations(bytes)
         val parser = Xml.newPullParser()
         val entries = LinkedHashMap<String, OpmlEntry>()
         try {
@@ -39,7 +44,9 @@ object Opml {
                 if (event == XmlPullParser.START_TAG) {
                     when (parser.name.lowercase()) {
                         "opml" -> sawOpml = true
-                        "outline" -> readOutline(parser)?.let { entries.putIfAbsent(it.feedUrl, it) }
+                        "outline" -> if (entries.size < MAX_ENTRIES) {
+                            readOutline(parser)?.let { entries.putIfAbsent(it.feedUrl, it) }
+                        }
                     }
                 }
                 event = parser.next()

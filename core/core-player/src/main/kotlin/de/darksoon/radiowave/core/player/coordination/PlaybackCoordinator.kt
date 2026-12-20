@@ -34,10 +34,10 @@ class PlaybackCoordinator @Inject constructor() {
         pausers.remove(source)
     }
 
-    /** [source] is about to play: pause every other registered player. */
-    fun onPlaybackStarting(source: PlaybackSource) {
-        pausers.forEach { (other, pause) ->
-            if (other == source) return@forEach
+    /** Pauses every registered player except [except] (sleep timer: everything stops). */
+    fun pauseAll(except: PlaybackSource? = null) {
+        pausers.forEach { (source, pause) ->
+            if (source == except) return@forEach
             if (Looper.myLooper() == Looper.getMainLooper()) {
                 runCatching(pause)
             } else {
@@ -45,6 +45,9 @@ class PlaybackCoordinator @Inject constructor() {
             }
         }
     }
+
+    /** [source] is about to play: pause every other registered player. */
+    fun onPlaybackStarting(source: PlaybackSource) = pauseAll(except = source)
 }
 
 enum class PlaybackSource {

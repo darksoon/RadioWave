@@ -9,6 +9,7 @@ import okhttp3.Request
 import okhttp3.Response
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 /** Downloads a feed. An interface so the repository can be tested without a network. */
 interface FeedFetcher {
@@ -45,9 +46,13 @@ sealed interface FeedFetchResult {
  * podcast app. Conditional requests (ETag / Last-Modified) keep refreshes cheap.
  */
 class OkHttpFeedFetcher(
-    private val client: OkHttpClient,
+    client: OkHttpClient,
     private val maxBytes: Long = MAX_FEED_BYTES,
 ) : FeedFetcher {
+
+    // Whole-call limit for feeds only (a slow-drip server must not hang a refresh forever);
+    // episode audio uses the shared client without it.
+    private val client = client.newBuilder().callTimeout(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
 
     override suspend fun fetch(url: String, etag: String?, lastModified: String?): FeedFetchResult =
         withContext(Dispatchers.IO) {
@@ -102,6 +107,7 @@ class OkHttpFeedFetcher(
     companion object {
         /** Large feeds with thousands of items reach a few MB; above this it is not a feed. */
         const val MAX_FEED_BYTES = 25L * 1024 * 1024
+        const val CALL_TIMEOUT_SECONDS = 90L
 
         /** True when the response was reached only through 301/308 redirects. */
         fun isPermanentRedirectChain(response: Response): Boolean {

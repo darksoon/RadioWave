@@ -121,4 +121,23 @@ class RssParserTest {
         assertNull(RssParser.resolveUrl("/relative/without/base", null))
         assertNull(RssParser.resolveUrl("", null))
     }
+
+    @Test fun `entity declarations are rejected`() {
+        val bomb = """<?xml version="1.0"?>
+            <!DOCTYPE rss [<!ENTITY x SYSTEM "file:///etc/passwd">]>
+            <rss><channel><title>&x;</title></channel></rss>""".toByteArray()
+        try {
+            parser.parse(bomb)
+            fail("expected FeedParseException")
+        } catch (expected: FeedParseException) {
+            // ok
+        }
+    }
+
+    @Test fun `entity text inside the document body is not a declaration`() {
+        val feed = parser.parse(
+            "<rss><channel><title>Show</title><description><![CDATA[About <!ENTITY in XML]]></description></channel></rss>".toByteArray(),
+        )
+        assertEquals("Show", feed.title)
+    }
 }

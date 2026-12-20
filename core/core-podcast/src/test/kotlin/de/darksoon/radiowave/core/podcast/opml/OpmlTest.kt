@@ -59,4 +59,22 @@ class OpmlTest {
             // ok
         }
     }
+
+    @Test fun `entity declarations are rejected`() {
+        val bomb = """<?xml version="1.0"?>
+            <!DOCTYPE opml [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;">]>
+            <opml version="2.0"><body><outline xmlUrl="https://x/&b;"/></body></opml>""".toByteArray()
+        try {
+            Opml.parse(bomb)
+            fail("expected FeedParseException")
+        } catch (expected: FeedParseException) {
+            // ok
+        }
+    }
+
+    @Test fun `import is capped`() {
+        val outlines = (1..(Opml.MAX_ENTRIES + 20)).joinToString("") { "<outline xmlUrl=\"https://x.example/$it.xml\"/>" }
+        val entries = Opml.parse("<opml version=\"2.0\"><body>$outlines</body></opml>".toByteArray())
+        assertEquals(Opml.MAX_ENTRIES, entries.size)
+    }
 }

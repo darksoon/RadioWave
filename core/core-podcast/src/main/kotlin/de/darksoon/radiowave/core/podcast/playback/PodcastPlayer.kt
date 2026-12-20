@@ -5,6 +5,7 @@ package de.darksoon.radiowave.core.podcast.playback
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.util.Log
@@ -38,14 +39,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import javax.inject.Inject
 import javax.inject.Named
@@ -98,9 +99,34 @@ class PodcastPlayer @Inject constructor(
     private var progressJob: Job? = null
     private val writeMutex = Mutex()
 
+    // "Allow mobile data" (Wi-Fi only when false), kept current like in the radio player.
+    @Volatile private var allowMobileData =
+        runCatching { settingsRepository.initialSnapshotBlocking().allowMobileData }.getOrDefault(true)
+    private val connectivityManager by lazy { context.getSystemService(ConnectivityManager::class.java) }
+    private var networkCallbackRegistered = false
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            scope.launch { enforceMobileDataPolicy() }
+        }
+
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            scope.launch { enforceMobileDataPolicy() }
+        }
+    }
+
     init {
         coordinator.registerPauser(PlaybackSource.PODCAST) { pause() }
         _state.update { it.copy(speed = savedSpeed()) }
+        scope.launch {
+            settingsRepository.data
+                .map { it.allowMobileData }
+                .distinctUntilChanged()
+                .collect { allowed ->
+                    allowMobileData = allowed
+                    // Turning the setting off while an episode plays on mobile data stops it.
+                    enforceMobileDataPolicy()
+                }
+        }
     }
 
     /** The player for the media session; created on first use. Main thread only. */
@@ -266,6 +292,7 @@ class PodcastPlayer @Inject constructor(
     internal fun onServiceDestroyed() {
         saveProgress()
         stopProgressUpdates()
+        unregisterNetworkCallback()
         exoPlayer?.let { player ->
             player.release()
         }
@@ -318,9 +345,14 @@ class PodcastPlayer @Inject constructor(
     private val playerListener = object : Player.Listener {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (playWhenReady) {
-                // Also covers play from the notification, lock screen or a headset button.
+                // Also covers play from the notification, lock screen or a headset button,
+                // which never pass through play(): the Wi-Fi-only rule is enforced here.
+                if (enforceMobileDataPolicy()) return
                 coordinator.onPlaybackStarting(PlaybackSource.PODCAST)
                 pauseRadioIfActive()
+                registerNetworkCallback()
+            } else {
+                unregisterNetworkCallback()
             }
         }
 
@@ -388,14 +420,38 @@ class PodcastPlayer @Inject constructor(
         _state.update { it.copy(positionMs = player.currentPosition) }
     }
 
-    private suspend fun isBlockedByMobileDataPolicy(): Boolean {
-        val allowMobileData = withTimeoutOrNull(1_000L) { settingsRepository.data.first().allowMobileData } ?: true
+    private fun isBlockedByMobileDataPolicy(): Boolean {
         if (allowMobileData) return false
-        val manager = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        val manager = connectivityManager ?: return false
         val capabilities = manager.getNetworkCapabilities(manager.activeNetwork ?: return false) ?: return false
         if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return false
         if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) return false
         return true
+    }
+
+    /**
+     * Pauses a playing/starting episode when only mobile data is available and it isn't
+     * allowed. Returns true when it blocked playback.
+     */
+    private fun enforceMobileDataPolicy(): Boolean {
+        val player = exoPlayer ?: return false
+        if (!player.playWhenReady || !isBlockedByMobileDataPolicy()) return false
+        player.pause()
+        saveProgress()
+        _state.update { it.copy(isPlaying = false, isBuffering = false, error = PodcastPlaybackError.MOBILE_DATA_BLOCKED) }
+        return true
+    }
+
+    private fun registerNetworkCallback() {
+        if (networkCallbackRegistered) return
+        val manager = connectivityManager ?: return
+        networkCallbackRegistered = runCatching { manager.registerDefaultNetworkCallback(networkCallback) }.isSuccess
+    }
+
+    private fun unregisterNetworkCallback() {
+        if (!networkCallbackRegistered) return
+        runCatching { connectivityManager?.unregisterNetworkCallback(networkCallback) }
+        networkCallbackRegistered = false
     }
 
     private fun savedSpeed(): Float = prefs.getFloat(KEY_SPEED, 1f).coerceIn(MIN_SPEED, MAX_SPEED)

@@ -16,9 +16,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import de.darksoon.radiowave.core.podcast.data.OpmlImportResult
+import de.darksoon.radiowave.core.podcast.data.OpmlImportEvent
+import de.darksoon.radiowave.core.podcast.data.PodcastOpmlImporter
 import de.darksoon.radiowave.core.podcast.data.PodcastRepository
-import de.darksoon.radiowave.core.podcast.feed.FeedParseException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -35,23 +35,23 @@ class PodcastOpmlActions(
     val importOpml: () -> Unit,
 )
 
-internal sealed interface OpmlEvent {
-    data object Exported : OpmlEvent
-    data object ExportFailed : OpmlEvent
-    data object ImportStarted : OpmlEvent
-    data class Imported(val result: OpmlImportResult) : OpmlEvent
-    data object ImportInvalid : OpmlEvent
-    data object ReadFailed : OpmlEvent
+internal sealed interface OpmlExportEvent {
+    data object Exported : OpmlExportEvent
+    data object ExportFailed : OpmlExportEvent
 }
 
 @HiltViewModel
 class PodcastOpmlViewModel @Inject constructor(
     private val repository: PodcastRepository,
+    private val importer: PodcastOpmlImporter,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
-    private val eventChannel = Channel<OpmlEvent>(Channel.BUFFERED)
-    internal val events: Flow<OpmlEvent> = eventChannel.receiveAsFlow()
+    private val exportChannel = Channel<OpmlExportEvent>(Channel.BUFFERED)
+    internal val exportEvents: Flow<OpmlExportEvent> = exportChannel.receiveAsFlow()
+
+    /** Import results come from the app-wide importer (the import outlives this screen). */
+    val importEvents: Flow<OpmlImportEvent> = importer.events
 
     fun exportTo(uri: Uri) {
         viewModelScope.launch {
@@ -67,42 +67,11 @@ class PodcastOpmlViewModel @Inject constructor(
             } catch (e: SecurityException) {
                 false
             }
-            eventChannel.send(if (ok) OpmlEvent.Exported else OpmlEvent.ExportFailed)
+            exportChannel.send(if (ok) OpmlExportEvent.Exported else OpmlExportEvent.ExportFailed)
         }
     }
 
-    fun importFrom(uri: Uri) {
-        viewModelScope.launch {
-            val bytes = try {
-                withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        // An OPML list is a few KB; refuse anything absurd.
-                        val data = input.readBytes()
-                        if (data.size > MAX_OPML_BYTES) throw IOException("OPML too large")
-                        data
-                    }
-                }
-            } catch (e: IOException) {
-                null
-            } catch (e: SecurityException) {
-                null
-            }
-            if (bytes == null) {
-                eventChannel.send(OpmlEvent.ReadFailed)
-                return@launch
-            }
-            eventChannel.send(OpmlEvent.ImportStarted)
-            try {
-                eventChannel.send(OpmlEvent.Imported(repository.importOpml(bytes)))
-            } catch (e: FeedParseException) {
-                eventChannel.send(OpmlEvent.ImportInvalid)
-            }
-        }
-    }
-
-    private companion object {
-        const val MAX_OPML_BYTES = 5 * 1024 * 1024
-    }
+    fun importFrom(uri: Uri) = importer.import(uri)
 }
 
 /**
@@ -121,19 +90,26 @@ fun rememberPodcastOpmlActions(viewModel: PodcastOpmlViewModel = hiltViewModel()
     ) { uri -> uri?.let(viewModel::importFrom) }
 
     LaunchedEffect(viewModel) {
-        viewModel.events.collect { event ->
+        viewModel.exportEvents.collect { event ->
+            val text = when (event) {
+                OpmlExportEvent.Exported -> resources.getString(R.string.podcasts_opml_export_success)
+                OpmlExportEvent.ExportFailed -> resources.getString(R.string.podcasts_opml_export_failed)
+            }
+            Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+        }
+    }
+    LaunchedEffect(viewModel) {
+        viewModel.importEvents.collect { event ->
             val (text, long) = when (event) {
-                OpmlEvent.Exported -> resources.getString(R.string.podcasts_opml_export_success) to false
-                OpmlEvent.ExportFailed -> resources.getString(R.string.podcasts_opml_export_failed) to false
-                OpmlEvent.ImportStarted -> resources.getString(R.string.podcasts_opml_import_running) to false
-                is OpmlEvent.Imported -> resources.getString(
+                OpmlImportEvent.Started -> resources.getString(R.string.podcasts_opml_import_running) to false
+                is OpmlImportEvent.Finished -> resources.getString(
                     R.string.podcasts_opml_import_result,
                     event.result.added,
                     event.result.alreadySubscribed,
                     event.result.failed,
                 ) to true
-                OpmlEvent.ImportInvalid -> resources.getString(R.string.podcasts_opml_import_invalid) to true
-                OpmlEvent.ReadFailed -> resources.getString(R.string.podcasts_opml_read_failed) to false
+                OpmlImportEvent.Invalid -> resources.getString(R.string.podcasts_opml_import_invalid) to true
+                OpmlImportEvent.ReadFailed -> resources.getString(R.string.podcasts_opml_read_failed) to false
             }
             Toast.makeText(context, text, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
         }

@@ -30,9 +30,13 @@ object EpisodeMerger {
         val inserts = ArrayList<EpisodeEntity>()
         val updates = ArrayList<EpisodeEntity>()
 
+        val parsedGuids = parsed.mapTo(HashSet()) { it.guid }
         parsed.forEach { episode ->
             if (!seenGuids.add(episode.guid)) return@forEach
-            val match = byGuid[episode.guid] ?: byAudioUrl[episode.audioUrl]
+            // Audio-URL fallback only for a stored episode whose guid is gone from the feed;
+            // two live episodes that happen to share a file URL stay separate.
+            val match = byGuid[episode.guid]
+                ?: byAudioUrl[episode.audioUrl]?.takeIf { it.guid !in parsedGuids }
             if (match != null) {
                 if (!seenIds.add(match.id)) return@forEach
                 val updated = match.copy(

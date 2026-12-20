@@ -56,4 +56,16 @@ class EpisodeMergerTest {
         assertEquals(listOf("new"), result.inserts.map { it.guid })
         assertTrue(result.updates.isEmpty())
     }
+
+    @Test fun `two live episodes sharing one audio url stay separate`() {
+        // Some hosts reuse a placeholder file for several episodes; both guids are still in
+        // the feed, so the new one must not overwrite the stored one.
+        val result = EpisodeMerger.merge(
+            podcastId = 7,
+            existing = listOf(stored(1, "a", url = "https://x/shared.mp3")),
+            parsed = listOf(parsed("b", url = "https://x/shared.mp3"), parsed("a", url = "https://x/shared.mp3")),
+        )
+        assertEquals(listOf("b"), result.inserts.map { it.guid })
+        assertTrue(result.updates.isEmpty())
+    }
 }

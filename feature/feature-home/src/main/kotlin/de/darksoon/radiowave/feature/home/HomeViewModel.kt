@@ -313,7 +313,8 @@ class HomeViewModel @Inject constructor(
     }
 
     fun stopPlayback() {
-        playerManager.stop()
+        // Dismissing the radio mini player stops only the radio, not a podcast.
+        playerManager.stop(pauseOtherPlayers = false)
     }
 
     fun loadSimilarStationsFor(station: Station) {

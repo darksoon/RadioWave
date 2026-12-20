@@ -33,4 +33,16 @@ class PlaybackCoordinatorTest {
         coordinator.unregisterPauser(PlaybackSource.PODCAST)
         coordinator.onPlaybackStarting(PlaybackSource.RADIO)
     }
+
+    @Test fun `pauseAll pauses everything but the excluded source`() {
+        val coordinator = PlaybackCoordinator()
+        val paused = mutableListOf<PlaybackSource>()
+        coordinator.registerPauser(PlaybackSource.RADIO) { paused += PlaybackSource.RADIO }
+        coordinator.registerPauser(PlaybackSource.PODCAST) { paused += PlaybackSource.PODCAST }
+        coordinator.pauseAll(except = PlaybackSource.RADIO)
+        assertEquals(listOf(PlaybackSource.PODCAST), paused)
+        paused.clear()
+        coordinator.pauseAll()
+        assertEquals(setOf(PlaybackSource.RADIO, PlaybackSource.PODCAST), paused.toSet())
+    }
 }

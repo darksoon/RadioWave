@@ -5,6 +5,8 @@ package de.darksoon.radiowave.core.player
 import android.os.SystemClock
 import de.darksoon.radiowave.core.model.PlayerState
 import de.darksoon.radiowave.core.model.Station
+import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
+import de.darksoon.radiowave.core.player.coordination.PlaybackSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -25,6 +27,7 @@ import javax.inject.Singleton
 class RadioPlayerManager @Inject constructor(
     private val playerController: PlayerController,
     private val streamQualityResolver: StreamQualityResolver,
+    private val playbackCoordinator: PlaybackCoordinator,
 ) {
     val playerState: StateFlow<PlayerState> = playerController.playerState
 
@@ -74,8 +77,13 @@ class RadioPlayerManager @Inject constructor(
     }
 
 
-    fun stop() {
+    /**
+     * Stops the radio. By default (sleep timer) any other player, e.g. a podcast, is paused
+     * too; dismissing the radio mini player passes false and leaves a podcast alone.
+     */
+    fun stop(pauseOtherPlayers: Boolean = true) {
         setSleepTimer(null)
+        if (pauseOtherPlayers) playbackCoordinator.pauseAll(except = PlaybackSource.RADIO)
         try {
             externalPlaybackStopper?.invoke()
         } finally {

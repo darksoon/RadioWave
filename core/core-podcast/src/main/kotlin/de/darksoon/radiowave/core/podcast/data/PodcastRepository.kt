@@ -20,7 +20,12 @@ import de.darksoon.radiowave.core.podcast.opml.OpmlEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
@@ -68,10 +73,11 @@ class PodcastRepository(
     suspend fun subscribe(input: String): SubscribeResult {
         val url = FeedUrls.normalize(input) ?: return SubscribeResult.Failed(FeedError.INVALID_URL)
         dao.getPodcastByFeedUrl(url)?.let { return SubscribeResult.AlreadySubscribed(it.id) }
-        return refreshMutex.withLock { subscribeLocked(url) }
+        return subscribeUrl(url)
     }
 
-    private suspend fun subscribeLocked(url: String): SubscribeResult {
+    /** Network and parsing run unlocked (OPML imports fetch in parallel); storing is locked. */
+    private suspend fun subscribeUrl(url: String): SubscribeResult {
         val fetched = when (val result = fetcher.fetch(url)) {
             is FeedFetchResult.Success -> result
             is FeedFetchResult.HttpError -> return SubscribeResult.Failed(FeedError.HTTP, result.code)
@@ -82,7 +88,12 @@ class PodcastRepository(
         }
         val feed = parse(fetched) ?: return SubscribeResult.Failed(FeedError.NOT_A_FEED)
         // Redirect targets: a feed reached through 301/308 is stored under its new address.
-        val storedUrl = feed.newFeedUrl ?: if (fetched.permanentlyMoved) fetched.finalUrl else url
+        val storedUrl = listOfNotNull(feed.newFeedUrl, fetched.finalUrl.takeIf { fetched.permanentlyMoved })
+            .firstOrNull { !isSchemeDowngrade(url, it) } ?: url
+        return refreshMutex.withLock { storeSubscription(storedUrl, feed, fetched) }
+    }
+
+    private suspend fun storeSubscription(storedUrl: String, feed: ParsedFeed, fetched: FeedFetchResult.Success): SubscribeResult {
         dao.getPodcastByFeedUrl(storedUrl)?.let { return SubscribeResult.AlreadySubscribed(it.id) }
         val now = clock()
         val podcastId = try {
@@ -161,7 +172,8 @@ class PodcastRepository(
 
     /** New feed URL after a permanent move — unless another subscription already uses it. */
     private suspend fun movedUrl(podcast: PodcastEntity, permanentlyMoved: Boolean, finalUrl: String, newFeedUrl: String?): String {
-        val candidate = newFeedUrl ?: if (permanentlyMoved) finalUrl else return podcast.feedUrl
+        val candidate = listOfNotNull(newFeedUrl, finalUrl.takeIf { permanentlyMoved })
+            .firstOrNull { !isSchemeDowngrade(podcast.feedUrl, it) } ?: return podcast.feedUrl
         if (candidate == podcast.feedUrl) return podcast.feedUrl
         val clash = dao.getPodcastByFeedUrl(candidate)
         return if (clash == null || clash.id == podcast.id) candidate else podcast.feedUrl
@@ -208,24 +220,30 @@ class PodcastRepository(
         return Opml.write(entries)
     }
 
-    /** Subscribes to every feed of an OPML file. Throws [FeedParseException] if it isn't OPML. */
+    /**
+     * Subscribes to every feed of an OPML file, at most [OPML_PARALLEL_FETCHES] at a time.
+     * Throws [FeedParseException] if it isn't OPML.
+     */
     suspend fun importOpml(bytes: ByteArray): OpmlImportResult {
         val entries = withContext(Dispatchers.Default) { Opml.parse(bytes) }
-        var added = 0
-        var existing = 0
-        var failed = 0
-        entries.forEach { entry ->
-            when (subscribe(entry.feedUrl)) {
-                is SubscribeResult.Subscribed -> added++
-                is SubscribeResult.AlreadySubscribed -> existing++
-                is SubscribeResult.Failed -> failed++
-            }
+        val gate = Semaphore(OPML_PARALLEL_FETCHES)
+        val results = coroutineScope {
+            entries.map { entry -> async { gate.withPermit { subscribe(entry.feedUrl) } } }.awaitAll()
         }
-        return OpmlImportResult(added = added, alreadySubscribed = existing, failed = failed)
+        return OpmlImportResult(
+            added = results.count { it is SubscribeResult.Subscribed },
+            alreadySubscribed = results.count { it is SubscribeResult.AlreadySubscribed },
+            failed = results.count { it is SubscribeResult.Failed },
+        )
     }
 
     companion object {
         const val PLAYED_THRESHOLD_MS = 30_000L
+        const val OPML_PARALLEL_FETCHES = 4
+
+        /** A feed reached over https is never moved to plain http (redirect or new-feed-url). */
+        internal fun isSchemeDowngrade(from: String, to: String): Boolean =
+            from.startsWith("https://", ignoreCase = true) && !to.startsWith("https://", ignoreCase = true)
     }
 }
 

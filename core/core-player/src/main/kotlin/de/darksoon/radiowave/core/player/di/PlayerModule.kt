@@ -12,6 +12,7 @@ import de.darksoon.radiowave.core.player.PlayerController
 import de.darksoon.radiowave.core.player.PlayerControllerImpl
 import de.darksoon.radiowave.core.player.RadioPlayerManager
 import de.darksoon.radiowave.core.player.StreamQualityResolver
+import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
 import javax.inject.Singleton
 
 @Module
@@ -30,10 +31,12 @@ abstract class PlayerModule {
         fun provideRadioPlayerManager(
             playerController: PlayerController,
             streamQualityResolver: StreamQualityResolver,
+            playbackCoordinator: PlaybackCoordinator,
         ): RadioPlayerManager {
             return RadioPlayerManager(
                 playerController = playerController,
                 streamQualityResolver = streamQualityResolver,
+                playbackCoordinator = playbackCoordinator,
             )
         }
     }

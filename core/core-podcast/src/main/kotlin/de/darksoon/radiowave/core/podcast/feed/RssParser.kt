@@ -25,10 +25,12 @@ import java.util.Locale
  */
 class RssParser {
 
-    fun parse(bytes: ByteArray, baseUrl: String? = null): ParsedFeed =
-        parse(ByteArrayInputStream(stripLeadingJunk(bytes)), baseUrl)
+    fun parse(bytes: ByteArray, baseUrl: String? = null): ParsedFeed {
+        XmlSafety.requireNoEntityDeclarations(bytes)
+        return parse(ByteArrayInputStream(stripLeadingJunk(bytes)), baseUrl)
+    }
 
-    fun parse(input: InputStream, baseUrl: String? = null): ParsedFeed {
+    private fun parse(input: InputStream, baseUrl: String?): ParsedFeed {
         val parser = Xml.newPullParser()
         try {
             parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
