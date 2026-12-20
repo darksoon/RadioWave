@@ -19,4 +19,8 @@
     <string name="auto_widget_starting">Starting station…</string>
     <string name="auto_widget_wifi_only">Wi-Fi only – mobile data is off. Connect to Wi-Fi or allow mobile data in Settings.</string>
     <string name="auto_widget_no_station">Station not found. Open RadioWave and pick a favorite.</string>
+    <string name="alarm_channel_name">Alarm</string>
+    <string name="alarm_notification_title">RadioWave alarm</string>
+    <string name="alarm_notification_fallback">The station could not be reached, playing the alarm tone instead.</string>
+    <string name="alarm_notification_stop">Stop</string>
 </resources>

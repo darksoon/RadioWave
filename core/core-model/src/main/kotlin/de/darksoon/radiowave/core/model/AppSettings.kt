@@ -42,6 +42,13 @@ object AppSettings {
     // Media3 playback resumption: play on a headset/Bluetooth device or the system media
     // card restarts the last station even when the app process is gone.
     const val KEY_RESUME_ON_MEDIA_BUTTON = "resume_on_media_button"
+    // Radio alarm ("Wecker"): time, days (AlarmSchedule mask), station, volume ramp.
+    const val KEY_ALARM_ENABLED = "alarm_enabled"
+    const val KEY_ALARM_HOUR = "alarm_hour"
+    const val KEY_ALARM_MINUTE = "alarm_minute"
+    const val KEY_ALARM_DAYS = "alarm_days"
+    const val KEY_ALARM_STATION_UUID = "alarm_station_uuid"
+    const val KEY_ALARM_RAMP_UP = "alarm_ramp_up"
     const val KEY_RESTORE_LAST_VIEW = "restore_last_view"
     const val KEY_LAST_VIEW_ROUTE = "last_view_route"
     const val KEY_LAST_VIEW_PLAYER_OPEN = "last_view_player_open"

@@ -8,11 +8,15 @@ import de.darksoon.radiowave.core.data.policy.BlockedStationPurger
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
 import de.darksoon.radiowave.core.data.repository.StationMirrorRepository
 import de.darksoon.radiowave.core.data.update.LocalIssueReporter
+import de.darksoon.radiowave.core.player.AlarmScheduler
 import dagger.hilt.android.HiltAndroidApp
 import de.darksoon.radiowave.feature.widget.FavoritesWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -51,6 +55,14 @@ class RadioWaveApp : Application() {
         applicationScope.launch { settingsRepository.warmUpInitialSnapshot() }
         // Home-screen widget follows favorites and playback (event-driven, no-op without widget).
         favoritesWidgetUpdater.start(applicationScope)
+        // Radio alarm follows its settings (time, days, on/off); also re-registers it on every
+        // process start, e.g. when the alarm itself started the process.
+        applicationScope.launch {
+            settingsRepository.data
+                .map { listOf(it.alarmEnabled, it.alarmHour, it.alarmMinute, it.alarmDays) }
+                .distinctUntilChanged()
+                .collect { AlarmScheduler.update(this@RadioWaveApp, settingsRepository.data.first()) }
+        }
         // Refresh the local station-directory mirror when it's enabled and due
         // (interval + Wi-Fi-only constraints checked inside; cheap no-op otherwise).
         applicationScope.launch {

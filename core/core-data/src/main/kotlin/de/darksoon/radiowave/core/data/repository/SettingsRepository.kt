@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import de.darksoon.radiowave.core.model.AlarmSchedule
 import de.darksoon.radiowave.core.model.AppSettings
 import de.darksoon.radiowave.core.model.HomeGenres
 import kotlinx.coroutines.flow.Flow
@@ -67,6 +68,13 @@ data class AppSettingsState(
     val autoPlayOnAndroidAutoConnect: Boolean = true,
     val autoPlayOnAppStart: Boolean = false,
     val resumeOnMediaButton: Boolean = true,
+    val alarmEnabled: Boolean = false,
+    val alarmHour: Int = 7,
+    val alarmMinute: Int = 0,
+    val alarmDays: Int = AlarmSchedule.DAYS_WEEKDAYS,
+    /** Favorite to wake up with; null = last played station. */
+    val alarmStationUuid: String? = null,
+    val alarmRampUp: Boolean = true,
     val restoreLastView: Boolean = false,
     val lastViewRoute: String? = null,
     val lastViewPlayerOpen: Boolean = false,
@@ -137,6 +145,12 @@ open class SettingsRepository @Inject constructor(
         val AUTO_PLAY_ON_ANDROID_AUTO_CONNECT = booleanPreferencesKey(AppSettings.KEY_AUTO_PLAY_ON_ANDROID_AUTO_CONNECT)
         val AUTO_PLAY_ON_APP_START = booleanPreferencesKey(AppSettings.KEY_AUTO_PLAY_ON_APP_START)
         val RESUME_ON_MEDIA_BUTTON = booleanPreferencesKey(AppSettings.KEY_RESUME_ON_MEDIA_BUTTON)
+        val ALARM_ENABLED = booleanPreferencesKey(AppSettings.KEY_ALARM_ENABLED)
+        val ALARM_HOUR = intPreferencesKey(AppSettings.KEY_ALARM_HOUR)
+        val ALARM_MINUTE = intPreferencesKey(AppSettings.KEY_ALARM_MINUTE)
+        val ALARM_DAYS = intPreferencesKey(AppSettings.KEY_ALARM_DAYS)
+        val ALARM_STATION_UUID = stringPreferencesKey(AppSettings.KEY_ALARM_STATION_UUID)
+        val ALARM_RAMP_UP = booleanPreferencesKey(AppSettings.KEY_ALARM_RAMP_UP)
         val RESTORE_LAST_VIEW = booleanPreferencesKey(AppSettings.KEY_RESTORE_LAST_VIEW)
         val LAST_VIEW_ROUTE = stringPreferencesKey(AppSettings.KEY_LAST_VIEW_ROUTE)
         val LAST_VIEW_PLAYER_OPEN = booleanPreferencesKey(AppSettings.KEY_LAST_VIEW_PLAYER_OPEN)
@@ -272,6 +286,16 @@ open class SettingsRepository @Inject constructor(
     suspend fun setAutoPlayOnAndroidAutoConnect(v: Boolean) = edit { it[Keys.AUTO_PLAY_ON_ANDROID_AUTO_CONNECT] = v }
     suspend fun setAutoPlayOnAppStart(v: Boolean) = edit { it[Keys.AUTO_PLAY_ON_APP_START] = v }
     suspend fun setResumeOnMediaButton(v: Boolean) = edit { it[Keys.RESUME_ON_MEDIA_BUTTON] = v }
+    suspend fun setAlarmEnabled(v: Boolean) = edit { it[Keys.ALARM_ENABLED] = v }
+    suspend fun setAlarmTime(hour: Int, minute: Int) = edit {
+        it[Keys.ALARM_HOUR] = hour.coerceIn(0, 23)
+        it[Keys.ALARM_MINUTE] = minute.coerceIn(0, 59)
+    }
+    suspend fun setAlarmDays(mask: Int) = edit { it[Keys.ALARM_DAYS] = mask and AlarmSchedule.DAYS_ALL }
+    suspend fun setAlarmStationUuid(uuid: String?) = edit {
+        if (uuid.isNullOrBlank()) it.remove(Keys.ALARM_STATION_UUID) else it[Keys.ALARM_STATION_UUID] = uuid
+    }
+    suspend fun setAlarmRampUp(v: Boolean) = edit { it[Keys.ALARM_RAMP_UP] = v }
     suspend fun setRestoreLastView(v: Boolean) = edit { it[Keys.RESTORE_LAST_VIEW] = v }
     suspend fun setLastView(route: String, playerOpen: Boolean) = edit {
         it[Keys.LAST_VIEW_ROUTE] = route
@@ -343,6 +367,12 @@ open class SettingsRepository @Inject constructor(
             autoPlayOnAndroidAutoConnect = this[Keys.AUTO_PLAY_ON_ANDROID_AUTO_CONNECT] ?: true,
             autoPlayOnAppStart = this[Keys.AUTO_PLAY_ON_APP_START] ?: false,
             resumeOnMediaButton = this[Keys.RESUME_ON_MEDIA_BUTTON] ?: true,
+            alarmEnabled = this[Keys.ALARM_ENABLED] ?: false,
+            alarmHour = this[Keys.ALARM_HOUR] ?: 7,
+            alarmMinute = this[Keys.ALARM_MINUTE] ?: 0,
+            alarmDays = this[Keys.ALARM_DAYS] ?: AlarmSchedule.DAYS_WEEKDAYS,
+            alarmStationUuid = this[Keys.ALARM_STATION_UUID],
+            alarmRampUp = this[Keys.ALARM_RAMP_UP] ?: true,
             restoreLastView = this[Keys.RESTORE_LAST_VIEW] ?: false,
             lastViewRoute = this[Keys.LAST_VIEW_ROUTE],
             lastViewPlayerOpen = this[Keys.LAST_VIEW_PLAYER_OPEN] ?: false,

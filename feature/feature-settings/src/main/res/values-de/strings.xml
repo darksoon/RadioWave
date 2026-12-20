@@ -196,4 +196,24 @@
     <string name="settings_visualizer_title">Audiospektrum</string>
     <string name="settings_wifi_only">Wiedergabe nur über WLAN</string>
     <string name="settings_wifi_quality_title">Auto-Qualität: WLAN / ungetaktet</string>
+    <string name="settings_alarm_category">Wecker</string>
+    <string name="settings_alarm_summary_on">An · %1$s</string>
+    <string name="settings_alarm_summary_off">Aus</string>
+    <string name="settings_alarm_title">Mit Radio aufwachen</string>
+    <string name="settings_alarm_subtitle">Spielt zur eingestellten Zeit einen Sender. Ist er nicht erreichbar, klingelt stattdessen der Weckton.</string>
+    <string name="settings_alarm_next">Nächster Wecker: %1$s</string>
+    <string name="settings_alarm_permission_title">Wecker erlauben</string>
+    <string name="settings_alarm_permission_subtitle">Android lässt RadioWave nur mit dem Zugriff \"Wecker und Erinnerungen\" pünktlich wecken.</string>
+    <string name="settings_alarm_permission_action">Erlauben</string>
+    <string name="settings_alarm_time_title">Uhrzeit</string>
+    <string name="settings_alarm_time_change">Ändern</string>
+    <string name="settings_alarm_time_ok">OK</string>
+    <string name="settings_alarm_days_title">Tage</string>
+    <string name="settings_alarm_days_repeat">Wiederholt sich jede Woche an den gewählten Tagen.</string>
+    <string name="settings_alarm_days_once">Kein Tag gewählt: klingelt einmal zum nächsten Termin.</string>
+    <string name="settings_alarm_station_title">Sender</string>
+    <string name="settings_alarm_station_last">Zuletzt gehörter Sender</string>
+    <string name="settings_alarm_station_hint">Auswahl aus deinen Favoriten.</string>
+    <string name="settings_alarm_ramp_title">Sanft wecken</string>
+    <string name="settings_alarm_ramp_subtitle">Beginnt leise und wird über 30 Sekunden lauter.</string>
 </resources>

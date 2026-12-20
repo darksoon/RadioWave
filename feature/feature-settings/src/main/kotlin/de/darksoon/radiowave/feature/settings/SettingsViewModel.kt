@@ -20,6 +20,7 @@ import de.darksoon.radiowave.core.data.repository.RecentRepository
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
 import de.darksoon.radiowave.core.data.repository.StationMirrorRepository
 import de.darksoon.radiowave.core.model.FavoritesImportOutcome
+import de.darksoon.radiowave.core.player.AlarmScheduler
 import de.darksoon.radiowave.core.model.Station
 import java.io.BufferedReader
 import java.io.StringReader
@@ -86,6 +87,18 @@ class SettingsViewModel @Inject constructor(
     fun setThermalMode(v: Boolean) = viewModelScope.launch { settingsRepository.setThermalMode(v) }
     fun setAutoPlayOnAndroidAutoConnect(v: Boolean) = viewModelScope.launch { settingsRepository.setAutoPlayOnAndroidAutoConnect(v) }
     fun setResumeOnMediaButton(v: Boolean) = viewModelScope.launch { settingsRepository.setResumeOnMediaButton(v) }
+
+    // Radio alarm ("Wecker"). Registration with AlarmManager follows the settings (RadioWaveApp).
+    /** Favorites to choose the alarm station from. */
+    val alarmStations: StateFlow<List<Station>> = favoriteRepository.getFavorites()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    fun setAlarmEnabled(v: Boolean) = viewModelScope.launch { settingsRepository.setAlarmEnabled(v) }
+    fun setAlarmTime(hour: Int, minute: Int) = viewModelScope.launch { settingsRepository.setAlarmTime(hour, minute) }
+    fun setAlarmDays(mask: Int) = viewModelScope.launch { settingsRepository.setAlarmDays(mask) }
+    fun setAlarmStationUuid(uuid: String?) = viewModelScope.launch { settingsRepository.setAlarmStationUuid(uuid) }
+    fun setAlarmRampUp(v: Boolean) = viewModelScope.launch { settingsRepository.setAlarmRampUp(v) }
+    fun canScheduleExactAlarms(): Boolean = AlarmScheduler.canScheduleExact(context)
+    fun exactAlarmSettingsIntent(): android.content.Intent? = AlarmScheduler.exactAlarmSettingsIntent(context)
     fun setAutoPlayOnAppStart(v: Boolean) = viewModelScope.launch { settingsRepository.setAutoPlayOnAppStart(v) }
     fun setRestoreLastView(v: Boolean) = viewModelScope.launch { settingsRepository.setRestoreLastView(v) }
     fun setLimitAndroidAutoQuality(v: Boolean) = viewModelScope.launch { settingsRepository.setLimitAndroidAutoQuality(v) }
