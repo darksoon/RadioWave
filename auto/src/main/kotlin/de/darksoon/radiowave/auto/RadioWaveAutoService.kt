@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import androidx.car.app.connection.CarConnection
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MediaItem.RequestMetadata
@@ -37,6 +38,7 @@ import de.darksoon.radiowave.core.model.Genre
 import de.darksoon.radiowave.core.player.PlayerController
 import de.darksoon.radiowave.core.player.RadioPlayerManager
 import de.darksoon.radiowave.core.player.StreamQualityResolver
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -114,6 +116,12 @@ class RadioWaveAutoService : MediaLibraryService() {
     // When a new call arrives, the previous job is cancelled so it can never
     // overwrite the user's intent after a delay.
     private var activePlaybackStartJob: Job? = null
+    // Watches a media-button cold start (see handleMediaButtonStart).
+    private var mediaButtonStartWatchdog: Job? = null
+    // True until the first start command after onCreate(): only that one can be the
+    // receiver's startForegroundService(). Later ACTION_MEDIA_BUTTON intents come from
+    // Media3's own notification buttons and must not be touched.
+    private var awaitingFirstStartCommand = true
     // Bounded caches so they can't grow without limit over a long-lived MediaLibraryService.
     // Only get/put are used (no iteration), so a synchronized LinkedHashMap is thread-safe for
     // all access here; oldest-inserted entries are evicted once the cap is exceeded.
@@ -232,6 +240,8 @@ class RadioWaveAutoService : MediaLibraryService() {
     }
 
     override fun onStartCommand(intent: android.content.Intent?, flags: Int, startId: Int): Int {
+        val isColdStart = awaitingFirstStartCommand
+        awaitingFirstStartCommand = false
         if (intent != null && widgetPlaybackRequests.isWidgetRequest(intent)) {
             if (!de.darksoon.radiowave.core.player.PlaybackServiceIntents.isTrusted(this, intent)) {
                 // Exported service: ignore widget actions that didn't come from our widget.
@@ -243,8 +253,89 @@ class RadioWaveAutoService : MediaLibraryService() {
             // Same restart mode MediaSessionService uses for its own start commands.
             return START_STICKY
         }
+        // Not only the very first start: after the process was killed, Android restarts this
+        // sticky service on its own (null intent), so the key arrives as a later command.
+        // An empty player means nothing to resume through Media3 either way.
+        val playerEmpty = playerController.sessionPlayer()?.currentMediaItem == null
+        if ((isColdStart || playerEmpty) && intent != null && isPlayKeyIntent(intent)) {
+            handleMediaButtonStart(startId)
+        }
         return super.onStartCommand(intent, flags, startId)
     }
+
+    /**
+     * A play button reached [RadioWaveMediaButtonReceiver], which started this service with
+     * startForegroundService(). Android then requires startForeground() within a few
+     * seconds — but Media3 only goes foreground once the player is buffering/playing, and
+     * playback resumption can legitimately end with nothing playing (no station, Wi-Fi-only
+     * lock, audio focus refused). Same rule as for widget taps: go foreground right away and
+     * leave the foreground again if nothing started within [MEDIA_BUTTON_START_WINDOW_MS].
+     */
+    private fun handleMediaButtonStart(startId: Int) {
+        if (playerController.playerState.value.isStartingOrPlaying()) return
+        if (!widgetPlaybackRequests.enterForeground()) return
+        // Start the station ourselves. On a cold start the key reaches Media3 before its
+        // notification controller is connected; Media3 then hands it to the platform session,
+        // whose legacy PlaybackState does not advertise ACTION_PLAY, so the framework drops it
+        // and onPlaybackResumption() is never called (verified on API 36).
+        serviceScope.launch { resumeFromMediaButton() }
+        mediaButtonStartWatchdog?.cancel()
+        mediaButtonStartWatchdog = serviceScope.launch {
+            val started = withTimeoutOrNull(MEDIA_BUTTON_START_WINDOW_MS) {
+                playerController.playerState.first { it.isStartingOrPlaying() }
+            } != null
+            if (started) return@launch
+            val player = playerController.sessionPlayer()
+            // After a refused resumption Media3 still calls play() on the empty player;
+            // don't leave a dangling playWhenReady behind.
+            if (player != null && player.currentMediaItem == null) player.playWhenReady = false
+            val state = playerController.playerState.value
+            val stopMode = if (state.currentStation != null && state.error == null) {
+                androidx.core.app.ServiceCompat.STOP_FOREGROUND_DETACH
+            } else {
+                androidx.core.app.ServiceCompat.STOP_FOREGROUND_REMOVE
+            }
+            androidx.core.app.ServiceCompat.stopForeground(this@RadioWaveAutoService, stopMode)
+            stopSelf(startId)
+            logInfo("Media button start: nothing playing after ${MEDIA_BUTTON_START_WINDOW_MS} ms, left foreground")
+        }
+    }
+
+    /** Cold-start media key: same rules as [RadioWaveLibraryCallback.onPlaybackResumption]. */
+    private suspend fun resumeFromMediaButton() {
+        if (!settingsState.value.resumeOnMediaButton) return
+        if (playerController.playerState.value.isStartingOrPlaying()) return
+        if (activePlaybackStartJob?.isActive == true) return
+        if (isCallActive()) {
+            logInfo("Media button start: call active, not resuming")
+            return
+        }
+        val station = resumptionStation() ?: run {
+            logInfo("Media button start: no station to resume")
+            return
+        }
+        // Media3 may have reached onPlaybackResumption() meanwhile and started it already.
+        if (activePlaybackStartJob?.isActive == true) return
+        logInfo("Media button start: resuming '${station.name}'")
+        startStationPlayback(station)
+    }
+
+    /** The keys [RadioWaveMediaButtonReceiver] turns into a foreground start (play-type only;
+     *  Media3 also routes its own notification buttons through ACTION_MEDIA_BUTTON). */
+    private fun isPlayKeyIntent(intent: android.content.Intent): Boolean {
+        if (intent.action != android.content.Intent.ACTION_MEDIA_BUTTON) return false
+        val keyEvent = androidx.core.content.IntentCompat.getParcelableExtra(
+            intent,
+            android.content.Intent.EXTRA_KEY_EVENT,
+            android.view.KeyEvent::class.java,
+        ) ?: return false
+        return keyEvent.keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PLAY ||
+            keyEvent.keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
+            keyEvent.keyCode == android.view.KeyEvent.KEYCODE_HEADSETHOOK
+    }
+
+    private fun de.darksoon.radiowave.core.model.PlayerState.isStartingOrPlaying(): Boolean =
+        isPlaying || isLoading || isBuffering
 
     override fun onTaskRemoved(rootIntent: android.content.Intent?) {
         // User swiped the app away from recents — they expect that to STOP playback
@@ -261,10 +352,15 @@ class RadioWaveAutoService : MediaLibraryService() {
         // AA playback is controlled from the head unit, not the phone UI task.
         if (automotiveSessionActive) return
         playerController.stop()
+        // stop() keeps the stream item in the (singleton) player. Drop it, so a later
+        // media button reaches onPlaybackResumption() and starts through playStation()
+        // instead of Media3 replaying the stale item without station state.
+        playerController.sessionPlayer()?.clearMediaItems()
         stopSelf()
     }
 
     override fun onDestroy() {
+        mediaButtonStartWatchdog?.cancel()
         // Clear first so a late player-recreation can't touch the released session.
         playerController.setOnSessionPlayerChangedListener(null)
         carConnectionTypeLiveData?.removeObserver(carConnectionObserver)
@@ -420,6 +516,95 @@ class RadioWaveAutoService : MediaLibraryService() {
                 val paged = paginate(children, page, pageSize)
                 LibraryResult.ofItemList(ImmutableList.copyOf(paged), params)
             }
+        }
+
+        /**
+         * Media3 playback resumption: a play request (headset / Bluetooth media button via
+         * the manifest's MediaButtonReceiver, or the System UI media card) arrived while the
+         * player has nothing loaded — typically after a reboot or after the process was
+         * killed.
+         *
+         * `isForPlayback == false`: System UI only wants metadata for its resumption card.
+         *
+         * `isForPlayback == true`: we deliberately do NOT hand the items back to Media3.
+         * Media3 would put them straight onto the ExoPlayer and prepare it, bypassing
+         * [PlayerController.playStation] — and with it the Wi-Fi-only policy, stream-quality
+         * selection, recents and the reconnect state. Instead the station is started through
+         * the same path every other Auto/notification start uses, and the future fails with
+         * [PlaybackStartedByServiceException]. Media3 then runs its play-button action on the
+         * player (prepare() if idle, play()), which by then already holds our stream — we wait
+         * for the first start attempt. Media3 logs that failure once per resumption; that log
+         * line is expected.
+         *
+         * Settings/call guards exist twice on purpose: [RadioWaveMediaButtonReceiver] refuses
+         * before a foreground service is started; this callback covers System UI's card and
+         * play requests while the service is already running. A cold start that ends with
+         * nothing playing is cleaned up by [handleMediaButtonStart].
+         */
+        @UnstableApi
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            isForPlayback: Boolean,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            if (!settingsState.value.resumeOnMediaButton) {
+                logInfo("Playback resumption disabled in settings")
+                return Futures.immediateFailedFuture(
+                    PlaybackStartedByServiceException("Playback resumption disabled in settings"),
+                )
+            }
+            return serviceFuture {
+                val station = resumptionStation()
+                    ?: throw PlaybackStartedByServiceException("No station to resume")
+                if (!isForPlayback) {
+                    @UnstableApi
+                    MediaSession.MediaItemsWithStartPosition(
+                        listOf(resumptionPreviewItem(station)),
+                        0,
+                        C.TIME_UNSET,
+                    )
+                } else {
+                    if (isCallActive()) {
+                        throw PlaybackStartedByServiceException("Call active, not resuming")
+                    }
+                    if (activePlaybackStartJob?.isActive == true) {
+                        // Android Auto's autoplay-on-connect (or another start) is already
+                        // bringing up a station — don't restart the stream on top of it.
+                        logInfo("Playback resumption: a start is already in progress")
+                    } else {
+                        logInfo("Playback resumption for '${station.name}' (controller=${controller.packageName})")
+                        val firstAttempt = CompletableDeferred<Boolean>()
+                        startStationPlayback(station, firstAttempt)
+                        withTimeoutOrNull(RESUMPTION_START_WAIT_MS) { firstAttempt.await() }
+                    }
+                    throw PlaybackStartedByServiceException("Started '${station.name}' via service path")
+                }
+            }
+        }
+
+        /**
+         * Play key while the player is empty, e.g. after Android restarted the killed process
+         * on its own: the key then reaches the (restored) platform session instead of
+         * [RadioWaveMediaButtonReceiver]. Media3 forwards it to the legacy session, whose
+         * PlaybackState lacks ACTION_PLAY, so the framework would drop it silently.
+         */
+        override fun onMediaButtonEvent(
+            session: MediaSession,
+            controllerInfo: MediaSession.ControllerInfo,
+            intent: android.content.Intent,
+        ): Boolean {
+            if (!isPlayKeyIntent(intent)) return super.onMediaButtonEvent(session, controllerInfo, intent)
+            val keyEvent = androidx.core.content.IntentCompat.getParcelableExtra(
+                intent,
+                android.content.Intent.EXTRA_KEY_EVENT,
+                android.view.KeyEvent::class.java,
+            )
+            val playerEmpty = playerController.sessionPlayer()?.currentMediaItem == null
+            if (keyEvent == null || !playerEmpty) return super.onMediaButtonEvent(session, controllerInfo, intent)
+            if (keyEvent.action == android.view.KeyEvent.ACTION_DOWN && keyEvent.repeatCount == 0) {
+                serviceScope.launch { resumeFromMediaButton() }
+            }
+            return true
         }
 
         @UnstableApi
@@ -578,31 +763,45 @@ class RadioWaveAutoService : MediaLibraryService() {
         }
     }
 
-    private fun startStationPlayback(station: Station) {
+    /**
+     * @param firstAttemptDone completed with the result of the first start attempt (or with
+     *   `false` if the job is cancelled/fails before that), so a caller can wait until
+     *   [PlayerController.playStation] has put the stream on the player — see
+     *   [RadioWaveLibraryCallback.onPlaybackResumption].
+     */
+    private fun startStationPlayback(
+        station: Station,
+        firstAttemptDone: CompletableDeferred<Boolean>? = null,
+    ) {
         logInfo("Auto start playback '${station.name}' (${station.streamUrl})")
         // Cancel any previous start attempt so the newest user/system intent always wins.
         // This prevents an old retry-loop from overwriting a station the user just selected.
         activePlaybackStartJob?.cancel()
         activePlaybackStartJob = serviceScope.launch {
-            // Resolve quality once, outside the retry loop, to avoid repeated I/O calls
-            // and to ensure all retry attempts use the same resolved stream URL.
-            val selectedStation = runCatching {
-                streamQualityResolver.resolve(station = station, automotiveMode = true)
-            }.getOrDefault(station)
+            try {
+                // Resolve quality once, outside the retry loop, to avoid repeated I/O calls
+                // and to ensure all retry attempts use the same resolved stream URL.
+                val selectedStation = runCatching {
+                    streamQualityResolver.resolve(station = station, automotiveMode = true)
+                }.getOrDefault(station)
 
-            repeat(AUTO_RESUME_MAX_ATTEMPTS) { attemptIndex ->
-                ensureActive() // bail immediately if a newer call cancelled us
-                val started = performPlaybackStart(selectedStation)
-                delay(AUTO_RESUME_VERIFY_DELAY_MS)
-                ensureActive() // bail after delay too — user may have switched stations
-                val shouldRetry = !started || shouldRetryPlayback(selectedStation)
-                if (!shouldRetry) return@launch
-                if (attemptIndex < AUTO_RESUME_MAX_ATTEMPTS - 1) {
-                    logInfo(
-                        "Auto playback verify failed, retrying '${selectedStation.name}' " +
-                            "(${attemptIndex + 2}/$AUTO_RESUME_MAX_ATTEMPTS)",
-                    )
+                repeat(AUTO_RESUME_MAX_ATTEMPTS) { attemptIndex ->
+                    ensureActive() // bail immediately if a newer call cancelled us
+                    val started = performPlaybackStart(selectedStation)
+                    firstAttemptDone?.complete(started) // no-op after the first attempt
+                    delay(AUTO_RESUME_VERIFY_DELAY_MS)
+                    ensureActive() // bail after delay too — user may have switched stations
+                    val shouldRetry = !started || shouldRetryPlayback(selectedStation)
+                    if (!shouldRetry) return@launch
+                    if (attemptIndex < AUTO_RESUME_MAX_ATTEMPTS - 1) {
+                        logInfo(
+                            "Auto playback verify failed, retrying '${selectedStation.name}' " +
+                                "(${attemptIndex + 2}/$AUTO_RESUME_MAX_ATTEMPTS)",
+                        )
+                    }
                 }
+            } finally {
+                firstAttemptDone?.complete(false) // cancelled or failed before the first attempt
             }
         }
     }
@@ -1243,6 +1442,11 @@ class RadioWaveAutoService : MediaLibraryService() {
          *  same-teardown reconnect blip can't immediately resume on the phone speaker. */
         const val DISCONNECT_RESUME_GUARD_MS = 2500L
         const val AUTO_RESUME_MAX_ATTEMPTS = 3
+        /** Upper bound for holding Media3's play request while the resumed station starts. */
+        const val RESUMPTION_START_WAIT_MS = 8_000L
+        /** How long a media-button cold start may take before the service leaves the
+         *  foreground again (covers RESUMPTION_START_WAIT_MS plus Media3's own handling). */
+        const val MEDIA_BUTTON_START_WINDOW_MS = 15_000L
         const val SEARCH_REMOTE_TIMEOUT_MS = 3500L
         const val MAX_SEARCH_RESULTS = 20
         const val ROOT_ID = "root"
@@ -1372,6 +1576,45 @@ class RadioWaveAutoService : MediaLibraryService() {
         }
     }
 
+    /** Active or incoming call (or VoIP) — never start the radio on top of it. */
+    private fun isCallActive(): Boolean {
+        val audioManager = getSystemService(AudioManager::class.java)
+        return audioManager?.mode in setOf(
+            AudioManager.MODE_IN_CALL,
+            AudioManager.MODE_IN_COMMUNICATION,
+            AudioManager.MODE_RINGTONE,
+        )
+    }
+
+    /** Station for playback resumption: last played → first favorite → first recent. */
+    private suspend fun resumptionStation(): Station? {
+        val last = resumeStationFromSettings()
+        // Skip the DB reads in the common case (a usable last station exists).
+        if (last != null && PlaybackResumption.isResumableStreamUrl(last.streamUrl)) return last
+        return PlaybackResumption.pickStation(
+            lastStation = last,
+            favorites = loadFavorites(),
+            recents = loadRecents(),
+        )
+    }
+
+    /**
+     * Metadata-only item for the System UI resumption card (`isForPlayback == false`, e.g.
+     * right after boot). No artwork: the favicon is a remote URL and the network may not be
+     * up yet — Media3 recommends local artwork only here.
+     */
+    private fun resumptionPreviewItem(station: Station): MediaItem {
+        val item = stationItem(station)
+        return item.buildUpon()
+            .setMediaMetadata(
+                item.mediaMetadata.buildUpon()
+                    .setArtworkUri(null)
+                    .setArtworkData(null, null)
+                    .build(),
+            )
+            .build()
+    }
+
     private fun tryAutoResumeOnConnect() {
         val now = SystemClock.elapsedRealtime()
         // Don't auto-resume if we JUST paused because the user disconnected — see
@@ -1404,13 +1647,7 @@ class RadioWaveAutoService : MediaLibraryService() {
 
         // Don't auto-resume during an active or incoming call — the audio focus handoff
         // after the call/ringtone ends would otherwise cause the radio to start unexpectedly.
-        val audioManager = getSystemService(AudioManager::class.java)
-        if (audioManager?.mode in setOf(
-                AudioManager.MODE_IN_CALL,
-                AudioManager.MODE_IN_COMMUNICATION,
-                AudioManager.MODE_RINGTONE,
-            )
-        ) return
+        if (isCallActive()) return
 
         val streamUrl = settings.lastStationStreamUrl
             ?.trim()
@@ -1435,3 +1672,8 @@ class RadioWaveAutoService : MediaLibraryService() {
     }
 }
 
+/**
+ * Signals Media3 that playback resumption was handled (or deliberately refused) by the
+ * service itself — see [RadioWaveAutoService]'s `onPlaybackResumption`. Not an error.
+ */
+internal class PlaybackStartedByServiceException(message: String) : Exception(message)

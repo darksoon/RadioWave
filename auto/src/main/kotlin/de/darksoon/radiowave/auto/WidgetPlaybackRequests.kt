@@ -181,7 +181,11 @@ internal class WidgetPlaybackRequests(
 
     private fun PlayerState.isActive(): Boolean = isPlaying || isLoading || isBuffering
 
-    private fun enterForeground(): Boolean {
+    /**
+     * Also used by [RadioWaveAutoService] for media-button cold starts (playback resumption),
+     * which carry the same startForeground() obligation as a widget tap.
+     */
+    fun enterForeground(): Boolean {
         val notification = currentMediaNotification() ?: startingNotification()
         return try {
             ServiceCompat.startForeground(

@@ -39,6 +39,9 @@ object AppSettings {
     const val KEY_THERMAL_MODE = "thermal_mode"
     const val KEY_AUTO_PLAY_ON_ANDROID_AUTO_CONNECT = "auto_play_on_android_auto_connect"
     const val KEY_AUTO_PLAY_ON_APP_START = "auto_play_on_app_start"
+    // Media3 playback resumption: play on a headset/Bluetooth device or the system media
+    // card restarts the last station even when the app process is gone.
+    const val KEY_RESUME_ON_MEDIA_BUTTON = "resume_on_media_button"
     const val KEY_RESTORE_LAST_VIEW = "restore_last_view"
     const val KEY_LAST_VIEW_ROUTE = "last_view_route"
     const val KEY_LAST_VIEW_PLAYER_OPEN = "last_view_player_open"
