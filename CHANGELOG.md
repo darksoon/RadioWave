@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Sleep timer: the volume now fades out during the last minute instead of stopping abruptly. New options “Custom duration…” (5 to 240 minutes) and, while a timer runs, “+15 minutes”.
 - Resume with media buttons: pressing play on headphones or a Bluetooth device (car radio, speaker), or on the system's media card, starts the last station again even after a reboot or when Android has closed the app. If there is no last station, the first favourite or recent station is used. The station starts through the normal playback path, so the Wi-Fi-only setting applies. Can be turned off under Settings → Car & devices (“Resume with media buttons”); never starts during a phone call. Some car radios send play when they connect; if RadioWave then starts on its own, turn the setting off.
 - Radio alarm: wake up with a favourite or the last played station at a set time, once or on chosen weekdays (Settings → Alarm). Starts quietly and gets louder over 30 seconds (can be turned off) and raises a muted media volume to a minimum. If the station can't be reached (no network, Wi-Fi-only setting on mobile data, stream offline) the system alarm tone rings instead, with a stop button. Uses the Android “Alarms & reminders” access, shows as the next alarm in the status bar and survives reboots and clock changes.
 

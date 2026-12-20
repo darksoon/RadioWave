@@ -85,6 +85,10 @@ class HomeViewModel @Inject constructor(
         playerManager.setSleepTimer(minutes)
     }
 
+    fun extendSleepTimer(minutes: Int) {
+        playerManager.extendSleepTimer(minutes)
+    }
+
     // Derive favorite IDs directly from the favorites repository.
     val favoriteStationIds: StateFlow<Set<String>> = favoriteRepository.getFavorites()
         .map { favs -> favs.mapTo(HashSet<String>(favs.size)) { it.uuid } as Set<String> }

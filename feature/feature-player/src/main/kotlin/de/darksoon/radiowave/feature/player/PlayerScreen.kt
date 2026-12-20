@@ -49,6 +49,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,6 +58,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import kotlin.math.roundToInt
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -135,6 +140,7 @@ fun PlayerScreen(
     onRandomStationClick: () -> Unit,
     onSleepTimerClick: (Int?) -> Unit,
     sleepTimerEndsAtElapsedMs: Long?,
+    onSleepTimerExtend: () -> Unit = {},
     modifier: Modifier = Modifier,
     onSimilarStationClick: ((Station) -> Unit)? = null,
     /** Non-null while the current station is a favorite and another one exists. */
@@ -149,6 +155,7 @@ fun PlayerScreen(
     // LocalContextGetResourceValueCall flags Context.getString from LocalContext.current).
     val resources = LocalResources.current
     var showSleepTimerDialog by remember { mutableStateOf(false) }
+    var showCustomSleepTimerDialog by rememberSaveable { mutableStateOf(false) }
     val isPlaying = playerState.isPlaying
     // "Previous" walks the favorites while one plays, otherwise the playback history.
     val previousDescription = if (onPreviousFavoriteClick != null) {
@@ -757,6 +764,47 @@ fun PlayerScreen(
             }
         }
 
+        if (showCustomSleepTimerDialog) {
+            var customMinutes by rememberSaveable { mutableFloatStateOf(45f) }
+            AlertDialog(
+                onDismissRequest = { showCustomSleepTimerDialog = false },
+                title = { Text(stringResource(R.string.player_sleep_timer_custom)) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = pluralStringResource(
+                                R.plurals.player_sleep_timer_minutes,
+                                customMinutes.roundToInt(),
+                                customMinutes.roundToInt(),
+                            ),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Slider(
+                            value = customMinutes,
+                            onValueChange = { customMinutes = it },
+                            valueRange = 5f..240f,
+                            steps = 46,
+                        )
+                        Text(
+                            text = stringResource(R.string.player_sleep_timer_fade_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        onSleepTimerClick(customMinutes.roundToInt())
+                        showCustomSleepTimerDialog = false
+                    }) { Text(stringResource(R.string.player_sleep_timer_start)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showCustomSleepTimerDialog = false }) {
+                        Text(stringResource(R.string.player_screen_close))
+                    }
+                },
+            )
+        }
+
         if (showSleepTimerDialog) {
             AlertDialog(
                 onDismissRequest = { showSleepTimerDialog = false },
@@ -779,7 +827,15 @@ fun PlayerScreen(
                             onSleepTimerClick(90)
                             showSleepTimerDialog = false
                         }
+                        SleepTimerOption(text = stringResource(R.string.player_sleep_timer_custom)) {
+                            showSleepTimerDialog = false
+                            showCustomSleepTimerDialog = true
+                        }
                         if (sleepTimerRemainingMs != null) {
+                            SleepTimerOption(text = stringResource(R.string.player_sleep_timer_extend_15m)) {
+                                onSleepTimerExtend()
+                                showSleepTimerDialog = false
+                            }
                             SleepTimerOption(text = stringResource(R.string.player_sleep_timer_off)) {
                                 onSleepTimerClick(null)
                                 showSleepTimerDialog = false

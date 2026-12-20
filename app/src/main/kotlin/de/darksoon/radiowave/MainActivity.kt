@@ -930,6 +930,7 @@ fun RadioWaveMainScreen(
                         onSleepTimerClick = { minutes ->
                             homeViewModel.setSleepTimer(minutes)
                         },
+                        onSleepTimerExtend = { homeViewModel.extendSleepTimer(15) },
                         sleepTimerEndsAtElapsedMs = sleepTimerEndsAtElapsedMs,
                         onDismiss = { showFullscreenPlayer = false },
                         modifier = Modifier.fillMaxSize(),

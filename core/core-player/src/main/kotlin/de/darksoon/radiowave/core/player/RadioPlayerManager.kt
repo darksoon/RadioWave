@@ -41,17 +41,71 @@ class RadioPlayerManager @Inject constructor(
 
     /** Pass `null` to cancel an active timer. */
     fun setSleepTimer(minutes: Int?) {
-        sleepTimerJob?.cancel()
         if (minutes == null || minutes <= 0) {
+            sleepTimerJob?.cancel()
             _sleepTimerEndsAtElapsedMs.value = null
             return
         }
-        val endsAt = SystemClock.elapsedRealtime() + minutes * 60_000L
+        startSleepTimer(SystemClock.elapsedRealtime() + minutes * 60_000L)
+    }
+
+    private fun startSleepTimer(endsAt: Long) {
+        sleepTimerJob?.cancel()
         _sleepTimerEndsAtElapsedMs.value = endsAt
         sleepTimerJob = managerScope.launch {
-            delay((endsAt - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
-            stop()
+            var fadeStarted = false
+            try {
+                val fadeAt = endsAt - SLEEP_FADE_MS
+                delay((fadeAt - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+                fadeStarted = true
+                fadeOutUntil(endsAt)
+                fadeStarted = false
+                stop()
+            } finally {
+                // Cancelled or extended during the fade: back to the user's volume.
+                if (fadeStarted) restoreVolumeAfterFade()
+            }
         }
+    }
+
+    /**
+     * Lowers the player volume to silence until [endsAt], so falling asleep isn't ended by a
+     * hard cut. Leaves the volume alone when the user muted or something else (navigation
+     * duck, audio focus) changed it meanwhile.
+     */
+    private suspend fun fadeOutUntil(endsAt: Long) {
+        val steps = ((endsAt - SystemClock.elapsedRealtime()).coerceIn(0L, SLEEP_FADE_MS) / SLEEP_FADE_STEP_MS).toInt()
+        val player = playerController.sessionPlayer()
+        val startVolume = player?.volume ?: 0f
+        // Fixed steps (not re-reading the clock): the timer then ends exactly at endsAt.
+        var expected = startVolume
+        var fading = player != null && startVolume > 0f && !playerController.playerState.value.isMuted
+        for (step in 1..steps) {
+            delay(SLEEP_FADE_STEP_MS)
+            if (!fading || player == null) continue
+            if (player.volume != expected) {
+                fading = false
+                continue
+            }
+            expected = startVolume * (1f - step.toFloat() / steps)
+            player.volume = expected
+        }
+    }
+
+    private fun restoreVolumeAfterFade() {
+        if (playerController.playerState.value.isMuted) return
+        playerController.sessionPlayer()?.volume = 1f
+    }
+
+    /** Moves the end of the active timer [minutes] later; starts one when none runs. */
+    fun extendSleepTimer(minutes: Int) {
+        val endsAt = _sleepTimerEndsAtElapsedMs.value
+        if (endsAt == null) {
+            setSleepTimer(minutes)
+            return
+        }
+        val base = maxOf(endsAt, SystemClock.elapsedRealtime())
+        startSleepTimer(base + minutes * 60_000L)
     }
 
     suspend fun playStation(
@@ -103,5 +157,11 @@ class RadioPlayerManager @Inject constructor(
     fun release() {
         managerScope.cancel()
         playerController.release()
+    }
+
+    private companion object {
+        /** Fade-out at the end of the sleep timer. */
+        const val SLEEP_FADE_MS = 60_000L
+        const val SLEEP_FADE_STEP_MS = 500L
     }
 }
