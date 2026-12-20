@@ -32,6 +32,10 @@ class AlarmRescheduleReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 AlarmScheduler.update(appContext, settingsRepository.data.first())
+            } catch (e: Exception) {
+                // Never crash the process from a system broadcast; the next app start
+                // re-registers the alarm anyway (RadioWaveApp).
+                android.util.Log.w("RadioWaveAlarm", "Could not re-register the alarm", e)
             } finally {
                 pending.finish()
             }

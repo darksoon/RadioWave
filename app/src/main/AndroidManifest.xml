@@ -88,6 +88,13 @@
             is off or a call is active, so no foreground service is started that could not
             reach the foreground.
         -->
+        <!-- Radio alarm: its notification and the fallback alarm tone, separate from the
+             Media3 playback service (see AlarmToneService). -->
+        <service
+            android:name="de.darksoon.radiowave.auto.AlarmToneService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <!-- Radio alarm: re-register after reboot / update / clock changes / access granted. -->
         <receiver
             android:name=".AlarmRescheduleReceiver"
