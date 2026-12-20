@@ -28,4 +28,7 @@
     <string name="alarm_notification_playing_generic">The radio alarm is playing.</string>
     <string name="alarm_notification_snoozed">Snoozing until %1$s</string>
     <string name="alarm_notification_starting">Starting the station…</string>
+    <!-- Voice search ("Hey Google, spiele … auf RadioWave", Android Auto) -->
+    <string name="auto_voice_no_station_for">No station found for “%1$s”</string>
+    <string name="auto_voice_nothing_to_resume">No station played yet – pick one in RadioWave</string>
 </resources>

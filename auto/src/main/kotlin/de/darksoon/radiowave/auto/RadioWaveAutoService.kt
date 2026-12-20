@@ -33,13 +33,20 @@ import dagger.hilt.android.AndroidEntryPoint
 import de.darksoon.radiowave.core.data.repository.FavoriteRepository
 import de.darksoon.radiowave.core.data.repository.RecentRepository
 import de.darksoon.radiowave.core.data.repository.StationRepository
+import de.darksoon.radiowave.core.data.voice.VoiceSearchResolver
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.model.FavoriteFolder
 import de.darksoon.radiowave.core.model.GroupedFavorites
 import de.darksoon.radiowave.core.model.Genre
+import de.darksoon.radiowave.core.model.voice.StationNameMatcher
+import de.darksoon.radiowave.core.model.voice.StationNameNormalizer
+import de.darksoon.radiowave.core.model.voice.VoiceSearchRequest
+import de.darksoon.radiowave.core.model.voice.VoiceStationRanker
 import de.darksoon.radiowave.core.player.PlayerController
 import de.darksoon.radiowave.core.player.RadioPlayerManager
 import de.darksoon.radiowave.core.player.StreamQualityResolver
+import de.darksoon.radiowave.core.player.preload.DeviceConditions
+import de.darksoon.radiowave.core.player.preload.StationPreloader
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -83,6 +90,32 @@ class RadioWaveAutoService : MediaLibraryService() {
 
     @Inject
     lateinit var radioPlayerManager: RadioPlayerManager
+
+    @Inject
+    lateinit var voiceSearchResolver: VoiceSearchResolver
+
+    @Inject
+    lateinit var stationPreloader: StationPreloader
+
+    @Inject
+    lateinit var deviceConditions: DeviceConditions
+
+    // Voice results wait here until Media3 reports a play command (prepare vs. play from search).
+    private val voiceStartGate = VoiceStartGate()
+
+    // Opt-in "preload neighbouring stations" (Settings → Network). Lives with the service,
+    // i.e. exactly as long as playback can run; stopped in onDestroy.
+    private val neighborPreloadScheduler by lazy {
+        NeighborPreloadScheduler(
+            scope = serviceScope,
+            playerState = playerController.playerState,
+            settings = settingsState,
+            deviceStates = deviceConditions.states(),
+            queueFor = ::neighborQueueFor,
+            warmup = stationPreloader,
+            log = ::logInfo,
+        )
+    }
 
     // Home-screen widget taps start this service directly (see WidgetPlaybackRequests).
     private val widgetPlaybackRequests by lazy {
@@ -194,6 +227,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         playerController.setOnSessionPlayerChangedListener { newPlayer ->
             mediaLibrarySession?.setPlayer(newPlayer)
         }
+        neighborPreloadScheduler.start()
         // Observe the OS-level car-projection state — see carConnectionObserver.
         // observeForever is correct here (Service has no LifecycleOwner); removed in
         // onDestroy. onCreate runs on the main thread, as LiveData requires.
@@ -387,6 +421,7 @@ class RadioWaveAutoService : MediaLibraryService() {
 
     override fun onDestroy() {
         mediaButtonStartWatchdog?.cancel()
+        neighborPreloadScheduler.stop()
         radioAlarmRequests.release()
         // Clear first so a late player-recreation can't touch the released session.
         playerController.setOnSessionPlayerChangedListener(null)
@@ -653,6 +688,14 @@ class RadioWaveAutoService : MediaLibraryService() {
                     else -> -1
                 }
                 val selected = mediaItems.getOrNull(resolvedStartIndex)
+                // "Hey Google, spiele SWR3 auf RadioWave" / voice search in Android Auto:
+                // Media3 turns the session's play-from-search into an item that only carries
+                // requestMetadata.searchQuery (+ the assistant's extras).
+                val voiceRequest = selected?.let(VoiceSearchItems::requestOrNull)
+                if (voiceRequest != null) {
+                    return@serviceFuture prepareVoiceRequest(mediaSession, controller, voiceRequest)
+                }
+                voiceStartGate.cancel()
                 val station = selected?.let { resolveOrCreateStation(it) }
                 if (station != null) {
                     startStationPlayback(station)
@@ -671,6 +714,37 @@ class RadioWaveAutoService : MediaLibraryService() {
                         resolvedStartIndex,
                         startPositionMs,
                     )
+                }
+            }
+        }
+
+        /**
+         * Starts a voice result once Media3 has applied the controller's commands: right away
+         * for "play from search", only on a later play for "prepare from search" (see
+         * [VoiceStartGate]). A merely prepared result is not buffered in the background.
+         */
+        @UnstableApi
+        override fun onPlayerInteractionFinished(
+            session: MediaSession,
+            controllerInfo: MediaSession.ControllerInfo,
+            playerCommands: Player.Commands,
+        ) {
+            if (!voiceStartGate.hasPending()) return
+            val player = session.player
+            val station = voiceStartGate.onInteractionFinished(
+                playWhenReady = player.playWhenReady,
+                currentMediaItemId = player.currentMediaItem?.mediaId,
+                nowMs = SystemClock.elapsedRealtime(),
+            )
+            when {
+                station != null -> {
+                    logInfo("Voice search: starting '${station.name}'")
+                    startStationPlayback(station)
+                }
+                voiceStartGate.hasPending() && player.playbackState != Player.STATE_IDLE -> {
+                    // Prepared only: keep the item (shown as the next station), no download yet.
+                    logInfo("Voice search: prepared, waiting for play")
+                    player.stop()
                 }
             }
         }
@@ -792,6 +866,39 @@ class RadioWaveAutoService : MediaLibraryService() {
                 LibraryResult.ofItemList(ImmutableList.copyOf(items), params)
             }
         }
+    }
+
+    /**
+     * Resolves a spoken request (see [VoiceSearchResolver]) and hands the station back as the
+     * media item. Whether it plays is decided by the commands that come with the request
+     * ([VoiceStartGate], [RadioWaveLibraryCallback.onPlayerInteractionFinished]): play from
+     * search starts it, prepare from search does not. Nothing found: the controller gets a
+     * readable error (Android Auto shows it) and the future fails, so Media3 leaves the
+     * player untouched.
+     */
+    @UnstableApi
+    private suspend fun prepareVoiceRequest(
+        session: MediaSession,
+        controller: MediaSession.ControllerInfo,
+        request: VoiceSearchRequest,
+    ): MediaSession.MediaItemsWithStartPosition {
+        val match = voiceSearchResolver.resolve(request)
+        if (match == null) {
+            voiceStartGate.cancel()
+            val spoken = request.searchText.ifBlank { request.genreText }
+            logInfo("Voice search '${spoken}' (focus=${request.focus}) found nothing")
+            val message = if (spoken.isBlank()) {
+                getString(R.string.auto_voice_nothing_to_resume)
+            } else {
+                getString(R.string.auto_voice_no_station_for, spoken)
+            }
+            session.sendError(controller, SessionError(SessionError.ERROR_BAD_VALUE, message))
+            throw VoiceSearchNotFoundException(message)
+        }
+        logInfo("Voice search '${request.searchText}' -> '${match.station.name}' (${match.source}, ${"%.2f".format(Locale.ROOT, match.score)})")
+        val item = stationItem(match.station)
+        voiceStartGate.offer(match.station, item.mediaId, SystemClock.elapsedRealtime())
+        return MediaSession.MediaItemsWithStartPosition(mutableListOf(item), 0, 0L)
     }
 
     /**
@@ -1121,7 +1228,9 @@ class RadioWaveAutoService : MediaLibraryService() {
     private suspend fun searchStations(query: String): List<Station> {
         val needle = sanitizeSearchQuery(query)
         if (needle.isBlank()) return emptyList()
-        val localMatches = rankStationsByQuery(loadQuickAccess(), needle)
+        val quickAccess = loadQuickAccess()
+        // Spoken spellings first ("eins live" → 1LIVE, "swr drei" → SWR3), then substring hits.
+        val localMatches = rankByStationName(quickAccess, needle) + rankStationsByQuery(quickAccess, needle)
         val remote = withContext(Dispatchers.IO) {
             runCatching {
                 withTimeoutOrNull(SEARCH_REMOTE_TIMEOUT_MS) {
@@ -1134,6 +1243,16 @@ class RadioWaveAutoService : MediaLibraryService() {
         return (localMatches + remoteMatches)
             .distinctBy { it.uuid }
             .take(MAX_SEARCH_RESULTS)
+    }
+
+    private fun rankByStationName(stations: List<Station>, query: String): List<Station> {
+        val analyzedQuery = StationNameNormalizer.analyze(query)
+        return stations
+            .filter { it.streamUrl.isNotBlank() }
+            .map { station -> station to StationNameMatcher.score(analyzedQuery, StationNameNormalizer.analyze(station.name)) }
+            .filter { (_, score) -> score >= VoiceStationRanker.LOCAL_MIN_SCORE }
+            .sortedByDescending { (_, score) -> score }
+            .map { (station, _) -> station }
     }
 
     private fun rankStationsByQuery(stations: List<Station>, query: String): List<Station> {
@@ -1463,6 +1582,21 @@ class RadioWaveAutoService : MediaLibraryService() {
         return playAdjacentFromQueue(queue, current, step)
     }
 
+    /**
+     * The list previous/next steps through for [station] — same choice as
+     * [playAdjacentStation]: in the car the active Auto queue first, on the phone the
+     * favourites first (the app's own skip buttons step through them), then Quick Access.
+     */
+    private suspend fun neighborQueueFor(station: Station): List<Station> {
+        val autoQueue = currentAutoQueue.takeIf { queue -> queue.size > 1 && queue.any { it.matches(station) } }
+        if (automotiveSessionActive && autoQueue != null) return autoQueue
+        loadFavorites().takeIf { favorites -> favorites.size > 1 && favorites.any { it.matches(station) } }
+            ?.let { return it }
+        if (autoQueue != null) return autoQueue
+        return loadQuickAccess().takeIf { quickAccess -> quickAccess.size > 1 && quickAccess.any { it.matches(station) } }
+            .orEmpty()
+    }
+
     private fun playAdjacentFromQueue(
         queue: List<Station>,
         current: Station,
@@ -1758,3 +1892,5 @@ class RadioWaveAutoService : MediaLibraryService() {
  * service itself — see [RadioWaveAutoService]'s `onPlaybackResumption`. Not an error.
  */
 internal class PlaybackStartedByServiceException(message: String) : Exception(message)
+
+internal class VoiceSearchNotFoundException(message: String) : Exception(message)

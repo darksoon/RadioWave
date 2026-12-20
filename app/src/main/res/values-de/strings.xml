@@ -49,4 +49,7 @@
     <string name="car_mode_wifi_required">WLAN erforderlich</string>
     <string name="car_recent">Zuletzt gehört</string>
     <string name="sleep_timer_track_end_unavailable">Der Sender liefert gerade keine Titel, deshalb kann der Sleep Timer nicht auf das Titelende warten.</string>
+    <!-- Voice search: "Hey Google, spiele … auf RadioWave" (MEDIA_PLAY_FROM_SEARCH) -->
+    <string name="voice_no_station_for">Kein Sender für „%1$s“ gefunden</string>
+    <string name="voice_nothing_to_resume">Noch kein Sender gehört – wähle einen Sender aus</string>
 </resources>

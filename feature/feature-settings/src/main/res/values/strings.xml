@@ -84,6 +84,8 @@
     <string name="settings_buffer_large">Large</string>
     <string name="settings_outage_buffer_title">Bridge short connection outages</string>
     <string name="settings_outage_buffer_subtitle">Increases stream buffer and waits longer during short connection drops.</string>
+    <string name="settings_preload_neighbors_title">Preload neighbouring stations</string>
+    <string name="settings_preload_neighbors_subtitle">Prepares the next and previous station while you listen (favourites, in Android Auto the list you are playing from), so switching starts faster. Only on Wi-Fi, never on mobile data, and not in battery saver or thermal mode. To do this, RadioWave briefly connects to these stations\' servers (they see your IP address). No audio is buffered ahead; it costs up to about 100 KB per neighbouring station once (and again about every hour), otherwise only a few kilobytes every few minutes.</string>
     <string name="settings_thermal_mode_title">Thermal mode (car/charging)</string>
     <string name="settings_thermal_mode_subtitle">Uses the small buffer profile to limit load. Titles and covers remain available.</string>
     <string name="settings_insecure_streams_title">Show insecure HTTP streams</string>

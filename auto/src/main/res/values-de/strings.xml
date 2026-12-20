@@ -28,4 +28,7 @@
     <string name="alarm_notification_playing_generic">Der Radiowecker läuft.</string>
     <string name="alarm_notification_snoozed">Schlummert bis %1$s</string>
     <string name="alarm_notification_starting">Sender wird gestartet…</string>
+    <!-- Voice search ("Hey Google, spiele … auf RadioWave", Android Auto) -->
+    <string name="auto_voice_no_station_for">Kein Sender für „%1$s“ gefunden</string>
+    <string name="auto_voice_nothing_to_resume">Noch kein Sender gehört – wähle einen in RadioWave</string>
 </resources>

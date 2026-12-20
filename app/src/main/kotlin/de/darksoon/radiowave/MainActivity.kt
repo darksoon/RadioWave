@@ -127,6 +127,9 @@ class MainActivity : AppCompatActivity() {
     @javax.inject.Inject
     lateinit var castManager: CastManager
 
+    @javax.inject.Inject
+    lateinit var voicePlayIntentHandler: VoicePlayIntentHandler
+
     private var shortcutTarget by mutableStateOf<String?>(null)
     private var shortcutRequestNonce by mutableIntStateOf(0)
 
@@ -139,6 +142,11 @@ class MainActivity : AppCompatActivity() {
         val isColdLauncherStart = savedInstanceState == null &&
             intent?.action == Intent.ACTION_MAIN &&
             shortcutTarget == null
+        // "Hey Google, spiele SWR3 auf RadioWave" — only on a fresh start, not when the
+        // activity is recreated with the same intent (rotation, process restore).
+        if (savedInstanceState == null && voicePlayIntentHandler.isVoicePlayIntent(intent)) {
+            voicePlayIntentHandler.handle(intent)
+        }
         enableEdgeToEdge()
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
@@ -167,6 +175,32 @@ class MainActivity : AppCompatActivity() {
                 if (isColdLauncherStart) rootHomeViewModel.autoPlayOnAppStart()
             }
 
+            // Result of a voice request: open the player on the station, or say what wasn't found.
+            LaunchedEffect(Unit) {
+                voicePlayIntentHandler.outcome.collect { outcome ->
+                    if (outcome != null && !outcome.isFresh(SystemClock.elapsedRealtime())) {
+                        voicePlayIntentHandler.consumeOutcome()
+                        return@collect
+                    }
+                    when (outcome) {
+                        null -> return@collect
+                        is VoicePlayIntentHandler.Outcome.Playing -> {
+                            shortcutTarget = ShortcutTarget.PLAYER
+                            shortcutRequestNonce++
+                        }
+                        is VoicePlayIntentHandler.Outcome.NotFound -> {
+                            val message = if (outcome.spokenText.isBlank()) {
+                                getString(R.string.voice_nothing_to_resume)
+                            } else {
+                                getString(R.string.voice_no_station_for, outcome.spokenText)
+                            }
+                            Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    voicePlayIntentHandler.consumeOutcome()
+                }
+            }
+
             RadioWaveTheme(
                 darkTheme = useDarkTheme,
                 dynamicColor = dynamicColors,
@@ -192,8 +226,18 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (voicePlayIntentHandler.isVoicePlayIntent(intent)) {
+            voicePlayIntentHandler.handle(intent)
+            return
+        }
         shortcutTarget = intent.shortcutTarget
         shortcutRequestNonce++
+    }
+
+    override fun onDestroy() {
+        // Rotation keeps a running voice request; closing the app drops it and its result.
+        if (isFinishing) voicePlayIntentHandler.onActivityFinishing()
+        super.onDestroy()
     }
 }
 

@@ -712,6 +712,18 @@ fun SettingsScreen(
             )
         },
         SettingsEntry(
+            key = "preload_neighbors",
+            category = SettingsCategory.NETWORK,
+            searchTerms = listOf(R.string.settings_preload_neighbors_title, R.string.settings_preload_neighbors_subtitle),
+        ) {
+            SettingToggleRow(
+                title = stringResource(R.string.settings_preload_neighbors_title),
+                subtitle = stringResource(R.string.settings_preload_neighbors_subtitle),
+                checked = settingsFlow.value.preloadNeighbors,
+                onCheckedChange = { checked -> viewModel.setPreloadNeighbors(checked) },
+            )
+        },
+        SettingsEntry(
             key = "DATA_7",
             category = SettingsCategory.NETWORK,
             searchTerms = listOf(
