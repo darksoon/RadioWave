@@ -70,4 +70,14 @@
     <string name="podcasts_opml_import_result">Imported %1$d podcasts (%2$d already followed, %3$d failed).</string>
     <string name="podcasts_opml_import_invalid">This file is not an OPML podcast list.</string>
     <string name="podcasts_opml_read_failed">The file could not be read.</string>
+
+    <string name="podcasts_sleep_timer">Sleep timer</string>
+    <string name="podcasts_sleep_active">Pauses in %1$s</string>
+    <string name="podcasts_sleep_active_episode_end">Pauses at the end of the episode</string>
+    <plurals name="podcasts_sleep_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <string name="podcasts_sleep_episode_end">Until the end of the episode</string>
+    <string name="podcasts_sleep_off">Turn off sleep timer</string>
 </resources>

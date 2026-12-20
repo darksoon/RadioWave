@@ -101,6 +101,8 @@ import com.google.android.gms.cast.framework.CastButtonFactory
 import de.darksoon.radiowave.core.model.PlayerError
 import de.darksoon.radiowave.core.model.PlayerState
 import de.darksoon.radiowave.core.model.Station
+import de.darksoon.radiowave.core.player.RadioPlayerManager
+import de.darksoon.radiowave.core.player.SleepTimerMode
 import de.darksoon.radiowave.core.ui.components.MarqueeText
 import de.darksoon.radiowave.core.ui.components.StationLogoImage
 import de.darksoon.radiowave.core.ui.components.StationNameText
@@ -142,6 +144,10 @@ fun PlayerScreen(
     sleepTimerEndsAtElapsedMs: Long?,
     onSleepTimerExtend: () -> Unit = {},
     modifier: Modifier = Modifier,
+    /** Kind of the active sleep timer (null: none). */
+    sleepTimerMode: SleepTimerMode? = null,
+    /** "Until the end of the track"; offered only while the station sends a title. */
+    onSleepTimerUntilTrackEnd: (() -> Unit)? = null,
     onSimilarStationClick: ((Station) -> Unit)? = null,
     /** Non-null while the current station is a favorite and another one exists. */
     onPreviousFavoriteClick: (() -> Unit)? = null,
@@ -214,6 +220,15 @@ fun PlayerScreen(
     val sleepTimerRemainingMs = sleepTimerEndsAtElapsedMs?.let {
         (it - nowElapsedMs).coerceAtLeast(0L)
     }
+    val sleepTimerActive = sleepTimerMode != null || sleepTimerRemainingMs != null
+    val sleepTimerText = when {
+        sleepTimerMode == SleepTimerMode.END_OF_TRACK -> stringResource(R.string.player_sleep_timer_active_track_end)
+        sleepTimerMode == SleepTimerMode.END_OF_EPISODE -> null
+        sleepTimerRemainingMs != null -> stringResource(R.string.player_sleep_timer_active, formatRuntime(sleepTimerRemainingMs))
+        else -> null
+    }
+    val canSleepUntilTrackEnd = onSleepTimerUntilTrackEnd != null &&
+        RadioPlayerManager.canSleepUntilTrackEnd(playerState)
 
     // The controller reports the mobile-data block as a generic error with this message.
     val isWifiRequiredError = playerState.error is PlayerError.MobileDataBlocked
@@ -302,7 +317,7 @@ fun PlayerScreen(
                     Surface(
                         onClick = { showSleepTimerDialog = true },
                         shape = CircleShape,
-                        color = if (sleepTimerRemainingMs != null) {
+                        color = if (sleepTimerActive) {
                             RadioAccentLight.copy(alpha = 0.18f)
                         } else {
                             Color.White.copy(alpha = 0.06f)
@@ -528,7 +543,7 @@ fun PlayerScreen(
                             status = liveStatus,
                             connectedForMs = connectedForMs,
                             isCasting = isCasting,
-                            sleepTimerRemainingMs = sleepTimerRemainingMs,
+                            sleepTimerText = sleepTimerText,
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Row(
@@ -701,7 +716,7 @@ fun PlayerScreen(
                     status = liveStatus,
                     connectedForMs = connectedForMs,
                     isCasting = isCasting,
-                    sleepTimerRemainingMs = sleepTimerRemainingMs,
+                    sleepTimerText = sleepTimerText,
                 )
 
                 Spacer(modifier = Modifier.height(20.dp))
@@ -837,7 +852,13 @@ fun PlayerScreen(
                             showSleepTimerDialog = false
                             showCustomSleepTimerDialog = true
                         }
-                        if (sleepTimerRemainingMs != null) {
+                        if (canSleepUntilTrackEnd) {
+                            SleepTimerOption(text = stringResource(R.string.player_sleep_timer_track_end)) {
+                                onSleepTimerUntilTrackEnd?.invoke()
+                                showSleepTimerDialog = false
+                            }
+                        }
+                        if (sleepTimerActive) {
                             SleepTimerOption(text = stringResource(R.string.player_sleep_timer_extend_15m)) {
                                 onSleepTimerExtend()
                                 showSleepTimerDialog = false
@@ -994,7 +1015,7 @@ private fun LiveStatusRow(
     status: LiveStatus,
     connectedForMs: Long?,
     isCasting: Boolean,
-    sleepTimerRemainingMs: Long?,
+    sleepTimerText: String?,
     modifier: Modifier = Modifier,
 ) {
     val statusText = when (status) {
@@ -1054,9 +1075,9 @@ private fun LiveStatusRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        if (sleepTimerRemainingMs != null) {
+        if (sleepTimerText != null) {
             Text(
-                text = stringResource(R.string.player_sleep_timer_active, formatRuntime(sleepTimerRemainingMs)),
+                text = sleepTimerText,
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.68f),
                 modifier = Modifier.padding(start = 8.dp),

@@ -94,11 +94,15 @@ class SettingsViewModel @Inject constructor(
     /** Favorites to choose the alarm station from. */
     val alarmStations: StateFlow<List<Station>> = favoriteRepository.getFavorites()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    fun setAlarmEnabled(v: Boolean) = viewModelScope.launch { settingsRepository.setAlarmEnabled(v) }
+    fun setAlarmEnabled(v: Boolean) = viewModelScope.launch {
+        switchAlarm(context, v, settingsRepository::setAlarmEnabled)
+    }
     fun setAlarmTime(hour: Int, minute: Int) = viewModelScope.launch { settingsRepository.setAlarmTime(hour, minute) }
     fun setAlarmDays(mask: Int) = viewModelScope.launch { settingsRepository.setAlarmDays(mask) }
     fun setAlarmStationUuid(uuid: String?) = viewModelScope.launch { settingsRepository.setAlarmStationUuid(uuid) }
     fun setAlarmRampUp(v: Boolean) = viewModelScope.launch { settingsRepository.setAlarmRampUp(v) }
+    fun setAlarmSnoozeMinutes(minutes: Int) = viewModelScope.launch { settingsRepository.setAlarmSnoozeMinutes(minutes) }
+    fun setAlarmVolumePercent(percent: Int) = viewModelScope.launch { settingsRepository.setAlarmVolumePercent(percent) }
     fun canScheduleExactAlarms(): Boolean = AlarmScheduler.canScheduleExact(context)
     fun exactAlarmSettingsIntent(): android.content.Intent? = AlarmScheduler.exactAlarmSettingsIntent(context)
     fun setAutoPlayOnAppStart(v: Boolean) = viewModelScope.launch { settingsRepository.setAutoPlayOnAppStart(v) }

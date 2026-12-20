@@ -16,9 +16,23 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** What ends the active sleep timer. */
+enum class SleepTimerMode {
+    /** A fixed time ([RadioPlayerManager.sleepTimerEndsAtElapsedMs]). */
+    DURATION,
+
+    /** The next ICY title change of the radio, at the latest after a safety cap. */
+    END_OF_TRACK,
+
+    /** The end of the podcast episode that is playing (no deadline). */
+    END_OF_EPISODE,
+}
 
 /**
  * Manager class that serves as interface between UI and Player Service.
@@ -39,22 +53,102 @@ class RadioPlayerManager @Inject constructor(
     private var sleepTimerJob: Job? = null
     private var externalPlaybackStopper: (() -> Unit)? = null
 
+    /**
+     * When the timer stops playback at the latest; null without a timer and for
+     * [SleepTimerMode.END_OF_EPISODE]. For [SleepTimerMode.END_OF_TRACK] it is the safety cap.
+     */
     private val _sleepTimerEndsAtElapsedMs = MutableStateFlow<Long?>(null)
     val sleepTimerEndsAtElapsedMs: StateFlow<Long?> = _sleepTimerEndsAtElapsedMs.asStateFlow()
 
-    /** Pass `null` to cancel an active timer. */
+    /** Kind of the active sleep timer; null when none runs. */
+    private val _sleepTimerMode = MutableStateFlow<SleepTimerMode?>(null)
+    val sleepTimerMode: StateFlow<SleepTimerMode?> = _sleepTimerMode.asStateFlow()
+
+    init {
+        playbackCoordinator.setEpisodeListener(::onEpisodeEvent)
+    }
+
+    /** Pass `null` to cancel an active timer (of any mode). */
     fun setSleepTimer(minutes: Int?) {
         if (minutes == null || minutes <= 0) {
             sleepTimerJob?.cancel()
+            sleepTimerJob = null
             _sleepTimerEndsAtElapsedMs.value = null
+            _sleepTimerMode.value = null
             return
         }
         startSleepTimer(SystemClock.elapsedRealtime() + minutes * 60_000L)
     }
 
+    /**
+     * Stops the radio at the next ICY title change, with a short fade-out. Stations whose
+     * title never changes (or that stop sending it) are stopped normally after
+     * [TRACK_END_CAP_MS]. Returns false (and changes nothing) when the station sends no title.
+     *
+     * Radio only: the timer ends at once when the radio is stopped, and at its end it never
+     * pauses another player (a podcast started meanwhile keeps playing).
+     */
+    fun setSleepTimerUntilTrackEnd(): Boolean {
+        val state = playerState.value
+        val title = trackKey(state) ?: return false
+        sleepTimerJob?.cancel()
+        val endsAt = SystemClock.elapsedRealtime() + TRACK_END_CAP_MS
+        _sleepTimerEndsAtElapsedMs.value = endsAt
+        _sleepTimerMode.value = SleepTimerMode.END_OF_TRACK
+        val detector = TrackChangeDetector(state.currentStation?.uuid, title)
+        sleepTimerJob = managerScope.launch {
+            var fadeStarted = false
+            try {
+                val changed = withTimeoutOrNull(TRACK_END_CAP_MS - SLEEP_FADE_MS) {
+                    playerState.first { it.currentStation == null || detector.hasChanged(it) }
+                }
+                if (changed != null && changed.currentStation == null) {
+                    // Radio stopped: nothing left to wait for.
+                    setSleepTimer(null)
+                    return@launch
+                }
+                fadeStarted = true
+                if (changed != null) fadeOut(TRACK_END_FADE_MS) else fadeOutUntil(endsAt)
+                fadeStarted = false
+                val radio = playerState.value
+                if (radio.isPlaying || radio.isLoading || radio.isBuffering) {
+                    stop(pauseOtherPlayers = false)
+                } else {
+                    // Paused meanwhile (e.g. a podcast took over): just end the timer.
+                    setSleepTimer(null)
+                }
+            } finally {
+                if (fadeStarted) restoreVolumeAfterFade()
+            }
+        }
+        return true
+    }
+
+    /**
+     * Pauses at the end of the podcast episode that is playing: the podcast player reports
+     * the end through [PlaybackCoordinator.onEpisodeEnded]; nothing resumes afterwards. Only
+     * meant while an episode plays: pausing it ([PlaybackCoordinator.onEpisodePaused]) or
+     * starting the radio drops the timer.
+     */
+    fun setSleepTimerUntilEpisodeEnd() {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        _sleepTimerEndsAtElapsedMs.value = null
+        _sleepTimerMode.value = SleepTimerMode.END_OF_EPISODE
+    }
+
+    private fun onEpisodeEvent(ended: Boolean) {
+        if (_sleepTimerMode.value != SleepTimerMode.END_OF_EPISODE) return
+        setSleepTimer(null)
+        // Ended: the episode is already stopped; make sure it stays paused. Paused by the
+        // user: the timer simply no longer applies.
+        if (ended) playbackCoordinator.pauseAll(except = PlaybackSource.RADIO)
+    }
+
     private fun startSleepTimer(endsAt: Long) {
         sleepTimerJob?.cancel()
         _sleepTimerEndsAtElapsedMs.value = endsAt
+        _sleepTimerMode.value = SleepTimerMode.DURATION
         sleepTimerJob = managerScope.launch {
             var fadeStarted = false
             try {
@@ -76,8 +170,12 @@ class RadioPlayerManager @Inject constructor(
      * hard cut. Leaves the volume alone when the user muted or something else (navigation
      * duck, audio focus) changed it meanwhile.
      */
-    private suspend fun fadeOutUntil(endsAt: Long) {
-        val steps = ((endsAt - SystemClock.elapsedRealtime()).coerceIn(0L, SLEEP_FADE_MS) / SLEEP_FADE_STEP_MS).toInt()
+    private suspend fun fadeOutUntil(endsAt: Long) =
+        fadeOut((endsAt - SystemClock.elapsedRealtime()).coerceIn(0L, SLEEP_FADE_MS))
+
+    /** Lowers the player volume to silence over [durationMs] (see [fadeOutUntil]). */
+    private suspend fun fadeOut(durationMs: Long) {
+        val steps = (durationMs / SLEEP_FADE_STEP_MS).toInt()
         val player = playerController.sessionPlayer()
         val startVolume = player?.volume ?: 0f
         // Fixed steps (not re-reading the clock): the timer then ends exactly at endsAt.
@@ -100,10 +198,13 @@ class RadioPlayerManager @Inject constructor(
         playerController.sessionPlayer()?.volume = 1f
     }
 
-    /** Moves the end of the active timer [minutes] later; starts one when none runs. */
+    /**
+     * Moves the end of the active timer [minutes] later; starts one when none runs. A
+     * track or episode end timer becomes a plain timer of [minutes] from now.
+     */
     fun extendSleepTimer(minutes: Int) {
         val endsAt = _sleepTimerEndsAtElapsedMs.value
-        if (endsAt == null) {
+        if (endsAt == null || _sleepTimerMode.value != SleepTimerMode.DURATION) {
             setSleepTimer(minutes)
             return
         }
@@ -115,6 +216,8 @@ class RadioPlayerManager @Inject constructor(
         station: Station,
         automotiveMode: Boolean = false,
     ) {
+        // An episode end can't come while the radio plays: don't let it linger.
+        if (_sleepTimerMode.value == SleepTimerMode.END_OF_EPISODE) setSleepTimer(null)
         val selectedStation = streamQualityResolver.resolve(
             station = station,
             automotiveMode = automotiveMode,
@@ -167,9 +270,53 @@ class RadioPlayerManager @Inject constructor(
         playerController.release()
     }
 
-    private companion object {
+    companion object {
         /** Fade-out at the end of the sleep timer. */
-        const val SLEEP_FADE_MS = 60_000L
-        const val SLEEP_FADE_STEP_MS = 500L
+        private const val SLEEP_FADE_MS = 60_000L
+        private const val SLEEP_FADE_STEP_MS = 500L
+
+        /** "Until the end of the track" stops at the latest after this time. */
+        const val TRACK_END_CAP_MS = 20 * 60_000L
+
+        /** Short fade when the title changed (the next track has already begun). */
+        const val TRACK_END_FADE_MS = 4_000L
+
+        /** True when [state] carries an ICY title, i.e. "until the end of the track" works. */
+        fun canSleepUntilTrackEnd(state: PlayerState): Boolean =
+            state.currentStation != null && trackKey(state) != null
+
+        /** Identity of the current track from the ICY metadata; null without one. */
+        internal fun trackKey(state: PlayerState): String? {
+            val title = state.metadata?.title?.trim().orEmpty()
+            val artist = state.metadata?.artist?.trim().orEmpty()
+            if (title.isEmpty() && artist.isEmpty()) return null
+            return "$artist\u0000$title"
+        }
+    }
+}
+
+/**
+ * Detects the next track for the "until the end of the track" sleep timer. Only a different,
+ * non-empty title of the same station counts; a gap without a title (ads, reconnect) does
+ * not. Switching the station makes its current title the new reference.
+ */
+internal class TrackChangeDetector(
+    private var stationUuid: String?,
+    private var reference: String?,
+) {
+    fun hasChanged(state: PlayerState): Boolean {
+        val uuid = state.currentStation?.uuid
+        val key = RadioPlayerManager.trackKey(state)
+        if (uuid != stationUuid) {
+            stationUuid = uuid
+            reference = key
+            return false
+        }
+        if (key == null) return false
+        if (reference == null) {
+            reference = key
+            return false
+        }
+        return key != reference
     }
 }

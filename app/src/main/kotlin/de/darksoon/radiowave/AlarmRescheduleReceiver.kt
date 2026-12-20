@@ -32,6 +32,8 @@ class AlarmRescheduleReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 AlarmScheduler.update(appContext, settingsRepository.data.first())
+                // A pending snooze is forgotten on reboot as well.
+                AlarmScheduler.restoreSnooze(appContext)
             } catch (e: Exception) {
                 // Never crash the process from a system broadcast; the next app start
                 // re-registers the alarm anyway (RadioWaveApp).

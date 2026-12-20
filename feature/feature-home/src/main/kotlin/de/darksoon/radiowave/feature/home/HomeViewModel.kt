@@ -80,6 +80,8 @@ class HomeViewModel @Inject constructor(
 
     val sleepTimerEndsAtElapsedMs: StateFlow<Long?> = playerManager.sleepTimerEndsAtElapsedMs
 
+    val sleepTimerMode: StateFlow<de.darksoon.radiowave.core.player.SleepTimerMode?> = playerManager.sleepTimerMode
+
     /** Pass `null` to cancel an active timer. */
     fun setSleepTimer(minutes: Int?) {
         playerManager.setSleepTimer(minutes)
@@ -88,6 +90,12 @@ class HomeViewModel @Inject constructor(
     fun extendSleepTimer(minutes: Int) {
         playerManager.extendSleepTimer(minutes)
     }
+
+    /**
+     * Stop at the next title change of the station (see RadioPlayerManager). False when the
+     * station sends no title (any more), so the UI can say why nothing happened.
+     */
+    fun setSleepTimerUntilTrackEnd(): Boolean = playerManager.setSleepTimerUntilTrackEnd()
 
     // Derive favorite IDs directly from the favorites repository.
     val favoriteStationIds: StateFlow<Set<String>> = favoriteRepository.getFavorites()

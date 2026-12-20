@@ -559,6 +559,7 @@ fun RadioWaveMainScreen(
     // than recreated (e.g. swiped away from Recents), which silently defeated the sleep
     // timer while the foreground playback service kept streaming. See setSleepTimer().
     val sleepTimerEndsAtElapsedMs by homeViewModel.sleepTimerEndsAtElapsedMs.collectAsStateWithLifecycle()
+    val sleepTimerMode by homeViewModel.sleepTimerMode.collectAsStateWithLifecycle()
     // Local UI state — initialised from DataStore once, then driven by user
     // actions (Skip/Finish/RestartOnboarding). Re-keying on the flow value
     // would clobber the "Restart Onboarding" button: as soon as DataStore
@@ -593,6 +594,7 @@ fun RadioWaveMainScreen(
     val favoriteAddedText = stringResource(R.string.toast_favorite_added)
     val favoriteRemovedText = stringResource(R.string.toast_favorite_removed)
     val castLoadFailedText = stringResource(R.string.cast_load_failed)
+    val sleepTrackEndUnavailableText = stringResource(R.string.sleep_timer_track_end_unavailable)
 
     // The receiver refused the stream; CastManager kept playback on the phone. Always
     // shown (not gated by showQuickToasts) — it explains why the TV stays silent.
@@ -949,6 +951,12 @@ fun RadioWaveMainScreen(
                         },
                         onSleepTimerExtend = { homeViewModel.extendSleepTimer(15) },
                         sleepTimerEndsAtElapsedMs = sleepTimerEndsAtElapsedMs,
+                        sleepTimerMode = sleepTimerMode,
+                        onSleepTimerUntilTrackEnd = {
+                            if (!homeViewModel.setSleepTimerUntilTrackEnd()) {
+                                Toast.makeText(context, sleepTrackEndUnavailableText, Toast.LENGTH_LONG).show()
+                            }
+                        },
                         onDismiss = { showFullscreenPlayer = false },
                         modifier = Modifier.fillMaxSize(),
                     )

@@ -45,4 +45,16 @@ class PlaybackCoordinatorTest {
         coordinator.pauseAll()
         assertEquals(setOf(PlaybackSource.RADIO, PlaybackSource.PODCAST), paused.toSet())
     }
+
+    @Test fun `episode events reach the listener until it is removed`() {
+        val coordinator = PlaybackCoordinator()
+        val events = mutableListOf<Boolean>()
+        coordinator.onEpisodeEnded()
+        coordinator.setEpisodeListener { events += it }
+        coordinator.onEpisodeEnded()
+        coordinator.onEpisodePaused()
+        coordinator.setEpisodeListener(null)
+        coordinator.onEpisodeEnded()
+        assertEquals(listOf(true, false), events)
+    }
 }

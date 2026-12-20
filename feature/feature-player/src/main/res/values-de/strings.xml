@@ -20,6 +20,8 @@
     <string name="player_sleep_timer_60m">60 Minuten</string>
     <string name="player_sleep_timer_90m">90 Minuten</string>
     <string name="player_sleep_timer_off">Sleep Timer ausschalten</string>
+    <string name="player_sleep_timer_track_end">Bis Titelende (max. 20 Min.)</string>
+    <string name="player_sleep_timer_active_track_end">Sleep am Titelende</string>
     <string name="player_similar_stations">Ähnliche Sender</string>
     <string name="player_casting_to_tv">Wiedergabe auf TV</string>
     <string name="player_error_network">Keine Verbindung — Netzwerk prüfen</string>

@@ -6,6 +6,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import de.darksoon.radiowave.core.player.RadioPlayerManager
+import de.darksoon.radiowave.core.player.SleepTimerMode
 import de.darksoon.radiowave.core.podcast.data.FeedError
 import de.darksoon.radiowave.core.podcast.data.PodcastRepository
 import de.darksoon.radiowave.core.podcast.data.RefreshSummary
@@ -43,8 +45,21 @@ sealed interface PodcastMessage {
 @HiltViewModel
 class PodcastPlaybackViewModel @Inject constructor(
     private val player: PodcastPlayer,
+    private val playerManager: RadioPlayerManager,
 ) : ViewModel() {
     val state: StateFlow<PodcastPlaybackState> = player.state
+
+    // One sleep timer for the whole app: it lives in RadioPlayerManager and pauses podcasts too.
+    val sleepTimerMode: StateFlow<SleepTimerMode?> = playerManager.sleepTimerMode
+    val sleepTimerEndsAtElapsedMs: StateFlow<Long?> = playerManager.sleepTimerEndsAtElapsedMs
+
+    /** Pass `null` to cancel the timer. */
+    fun setSleepTimer(minutes: Int?) = playerManager.setSleepTimer(minutes)
+    /** Only while an episode plays (pausing it drops the timer again). */
+    fun setSleepTimerUntilEpisodeEnd() {
+        val current = player.state.value
+        if (current.isPlaying || current.isBuffering) playerManager.setSleepTimerUntilEpisodeEnd()
+    }
 
     fun play(episodeId: Long) = player.play(episodeId)
     fun togglePlayPause() = player.togglePlayPause()

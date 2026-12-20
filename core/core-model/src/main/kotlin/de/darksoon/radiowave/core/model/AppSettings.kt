@@ -49,6 +49,9 @@ object AppSettings {
     const val KEY_ALARM_DAYS = "alarm_days"
     const val KEY_ALARM_STATION_UUID = "alarm_station_uuid"
     const val KEY_ALARM_RAMP_UP = "alarm_ramp_up"
+    const val KEY_ALARM_SNOOZE_MINUTES = "alarm_snooze_minutes"
+    // Media volume (percent) the alarm sets; restored on "Off".
+    const val KEY_ALARM_VOLUME_PERCENT = "alarm_volume_percent"
     const val KEY_RESTORE_LAST_VIEW = "restore_last_view"
     const val KEY_LAST_VIEW_ROUTE = "last_view_route"
     const val KEY_LAST_VIEW_PLAYER_OPEN = "last_view_player_open"

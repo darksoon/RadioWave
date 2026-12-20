@@ -231,5 +231,14 @@
     <string name="settings_alarm_station_hint">Auswahl aus deinen Favoriten.</string>
     <string name="settings_alarm_ramp_title">Sanft wecken</string>
     <string name="settings_alarm_ramp_subtitle">Beginnt leise und wird über 30 Sekunden lauter.</string>
-    <string name="settings_alarm_notifications_hint">Benachrichtigungen sind aus: Ist der Sender nicht erreichbar, hat der Weckton keinen Stopp-Knopf. Erlaube Benachrichtigungen für RadioWave.</string>
+    <string name="settings_alarm_notifications_hint">Benachrichtigungen sind aus: Der Wecker kann „Schlummern“ und „Aus“ nicht anzeigen, und der Weckton hat keinen Knopf zum Beenden. Erlaube Benachrichtigungen für RadioWave.</string>
+    <string name="settings_alarm_volume_title">Weckerlautstärke</string>
+    <string name="settings_alarm_volume_value">%1$d %%</string>
+    <string name="settings_alarm_volume_hint">Medienlautstärke beim Wecken. „Aus“ stellt deine vorherige Lautstärke wieder her, sofern du sie nicht selbst geändert hast.</string>
+    <string name="settings_alarm_snooze_title">Schlummern</string>
+    <string name="settings_alarm_snooze_hint">Die Wecker-Benachrichtigung bietet einen Schlummern-Knopf.</string>
+    <plurals name="settings_alarm_snooze_value">
+        <item quantity="one">%1$d Minute</item>
+        <item quantity="other">%1$d Minuten</item>
+    </plurals>
 </resources>
