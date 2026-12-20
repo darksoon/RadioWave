@@ -15,6 +15,7 @@ import de.darksoon.radiowave.core.database.dao.CustomStationDao
 import de.darksoon.radiowave.core.database.dao.FavoriteDao
 import de.darksoon.radiowave.core.database.dao.FavoriteFolderDao
 import de.darksoon.radiowave.core.database.dao.RecentDao
+import de.darksoon.radiowave.core.database.dao.SongHistoryDao
 import de.darksoon.radiowave.core.database.dao.StationDao
 import javax.inject.Singleton
 
@@ -37,6 +38,7 @@ object DatabaseModule {
                 DatabaseMigrations.MIGRATION_2_3,
                 DatabaseMigrations.MIGRATION_3_4,
                 DatabaseMigrations.MIGRATION_4_5,
+                DatabaseMigrations.MIGRATION_5_6,
             )
             .build()
     }
@@ -64,5 +66,10 @@ object DatabaseModule {
     @Provides
     fun provideFavoriteFolderDao(database: RadioWaveDatabase): FavoriteFolderDao {
         return database.favoriteFolderDao()
+    }
+
+    @Provides
+    fun provideSongHistoryDao(database: RadioWaveDatabase): SongHistoryDao {
+        return database.songHistoryDao()
     }
 }

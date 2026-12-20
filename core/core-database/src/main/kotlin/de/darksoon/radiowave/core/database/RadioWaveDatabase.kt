@@ -8,11 +8,13 @@ import de.darksoon.radiowave.core.database.dao.CustomStationDao
 import de.darksoon.radiowave.core.database.dao.FavoriteDao
 import de.darksoon.radiowave.core.database.dao.FavoriteFolderDao
 import de.darksoon.radiowave.core.database.dao.RecentDao
+import de.darksoon.radiowave.core.database.dao.SongHistoryDao
 import de.darksoon.radiowave.core.database.dao.StationDao
 import de.darksoon.radiowave.core.database.entity.CustomStationEntity
 import de.darksoon.radiowave.core.database.entity.FavoriteEntity
 import de.darksoon.radiowave.core.database.entity.FavoriteFolderEntity
 import de.darksoon.radiowave.core.database.entity.RecentEntity
+import de.darksoon.radiowave.core.database.entity.SongHistoryEntity
 import de.darksoon.radiowave.core.database.entity.StationEntity
 
 /**
@@ -25,8 +27,9 @@ import de.darksoon.radiowave.core.database.entity.StationEntity
         RecentEntity::class,
         CustomStationEntity::class,
         FavoriteFolderEntity::class,
+        SongHistoryEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class RadioWaveDatabase : RoomDatabase() {
@@ -35,5 +38,6 @@ abstract class RadioWaveDatabase : RoomDatabase() {
     abstract fun recentDao(): RecentDao
     abstract fun customStationDao(): CustomStationDao
     abstract fun favoriteFolderDao(): FavoriteFolderDao
+    abstract fun songHistoryDao(): SongHistoryDao
 }
 

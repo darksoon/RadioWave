@@ -84,6 +84,8 @@ data class AppSettingsState(
     // behaviour doesn't change silently for existing users; see README "Privacy".
     val reportStationClicks: Boolean = true,
     val onlineCoverLookup: Boolean = true,
+    // Local song history per station ("Zuletzt gespielt"), stored only on the device.
+    val songHistoryEnabled: Boolean = true,
     val firstRunOnboardingDone: Boolean = false,
     // Local station-directory mirror (full Radio Browser dump in Room).
     val stationMirrorEnabled: Boolean = false,
@@ -158,6 +160,7 @@ open class SettingsRepository @Inject constructor(
         val CONFIRM_REMOVE_FAVORITE = booleanPreferencesKey(AppSettings.KEY_CONFIRM_REMOVE_FAVORITE)
         val REPORT_STATION_CLICKS = booleanPreferencesKey(AppSettings.KEY_REPORT_STATION_CLICKS)
         val ONLINE_COVER_LOOKUP = booleanPreferencesKey(AppSettings.KEY_ONLINE_COVER_LOOKUP)
+        val SONG_HISTORY_ENABLED = booleanPreferencesKey(AppSettings.KEY_SONG_HISTORY_ENABLED)
         val FIRST_RUN_ONBOARDING_DONE = booleanPreferencesKey(AppSettings.KEY_FIRST_RUN_ONBOARDING_DONE)
         val LAST_STATION_UUID = stringPreferencesKey(AppSettings.KEY_LAST_STATION_UUID)
         val LAST_STATION_NAME = stringPreferencesKey(AppSettings.KEY_LAST_STATION_NAME)
@@ -305,6 +308,7 @@ open class SettingsRepository @Inject constructor(
     suspend fun setConfirmRemoveFavorite(v: Boolean) = edit { it[Keys.CONFIRM_REMOVE_FAVORITE] = v }
     suspend fun setReportStationClicks(v: Boolean) = edit { it[Keys.REPORT_STATION_CLICKS] = v }
     suspend fun setOnlineCoverLookup(v: Boolean) = edit { it[Keys.ONLINE_COVER_LOOKUP] = v }
+    suspend fun setSongHistoryEnabled(v: Boolean) = edit { it[Keys.SONG_HISTORY_ENABLED] = v }
     suspend fun setFirstRunOnboardingDone(v: Boolean) = edit { it[Keys.FIRST_RUN_ONBOARDING_DONE] = v }
     suspend fun setStationMirrorEnabled(v: Boolean) = edit { it[Keys.STATION_MIRROR_ENABLED] = v }
     suspend fun setStationMirrorIntervalHours(v: Int) = edit { it[Keys.STATION_MIRROR_INTERVAL_HOURS] = v }
@@ -380,6 +384,7 @@ open class SettingsRepository @Inject constructor(
             confirmRemoveFavorite = this[Keys.CONFIRM_REMOVE_FAVORITE] ?: false,
             reportStationClicks = this[Keys.REPORT_STATION_CLICKS] ?: true,
             onlineCoverLookup = this[Keys.ONLINE_COVER_LOOKUP] ?: true,
+            songHistoryEnabled = this[Keys.SONG_HISTORY_ENABLED] ?: true,
             firstRunOnboardingDone = this[Keys.FIRST_RUN_ONBOARDING_DONE] ?: false,
             stationMirrorEnabled = this[Keys.STATION_MIRROR_ENABLED] ?: false,
             stationMirrorIntervalHours = this[Keys.STATION_MIRROR_INTERVAL_HOURS] ?: 168,

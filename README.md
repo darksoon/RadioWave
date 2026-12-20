@@ -213,6 +213,7 @@ Available under `Actions -> Manual Android Build -> Run workflow`.
 
 - No analytics, no ads, no account, no tracking SDKs
 - Favorites, history, custom stations, podcast subscriptions, listening progress and settings are stored only on the device
+- The song history ("Recently played" in the player: up to 200 songs per station, kept for 30 days) is stored only on the device as well; it is not part of the favorites backup and is never sent anywhere. Turn it off or clear it under Settings -> Privacy & data
 - Crash reports are stored locally only and shared explicitly by the user
 
 An internet radio app has to talk to the internet. These are all connections RadioWave makes:
@@ -232,7 +233,7 @@ An internet radio app has to talk to the internet. These are all connections Rad
 
 The home-screen widget makes no connections of its own: station logos come only from the app's local image cache, otherwise it shows the station's initials.
 
-The app does not send playback history, favorites or device identifiers anywhere.
+The app does not send playback history, song history, favorites or device identifiers anywhere.
 
 ## License
 

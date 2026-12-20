@@ -93,6 +93,13 @@
     <string name="settings_report_station_clicks_subtitle">Counts a successful station start once for the community popularity ranking. Sends only the station ID.</string>
     <string name="settings_online_cover_lookup_title">Look up song covers online</string>
     <string name="settings_online_cover_lookup_subtitle">Sends artist and title of the current song to the iTunes Search API. If disabled, the station logo is shown.</string>
+    <string name="settings_song_history_title">Save song history</string>
+    <string name="settings_song_history_subtitle">Remembers the songs each station played while you listened (up to 200 per station, 30 days), shown under “Recently played” in the player. Stored only on this device, not included in the favourites backup. Turning it off keeps existing entries — use “Clear song history” to delete them.</string>
+    <string name="settings_song_history_clear">Clear song history</string>
+    <string name="settings_song_history_clear_subtitle">Deletes the recently played songs of all stations. Saved songs are kept.</string>
+    <string name="settings_song_history_clear_action">Clear</string>
+    <string name="settings_song_history_clear_confirm">Delete the song history of all stations? Saved songs are kept. This cannot be undone.</string>
+    <string name="settings_song_history_cleared">Song history cleared</string>
     <string name="settings_battery_optimization_title">Battery optimization</string>
     <string name="settings_battery_optimization_disabled">Disabled for RadioWave. Background playback is better protected.</string>
     <string name="settings_battery_optimization_enabled">Enabled. Can aggressively stop background audio on some devices.</string>

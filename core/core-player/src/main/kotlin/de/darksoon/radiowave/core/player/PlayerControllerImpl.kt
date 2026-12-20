@@ -43,6 +43,8 @@ import de.darksoon.radiowave.core.model.PlayerError
 import de.darksoon.radiowave.core.model.PlayerState
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.model.StreamMetadata
+import de.darksoon.radiowave.core.model.StreamTitleParser
+import de.darksoon.radiowave.core.model.TitleStabilizer
 import de.darksoon.radiowave.core.model.duplicateKey
 import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
 import de.darksoon.radiowave.core.player.coordination.PlaybackSource
@@ -95,6 +97,10 @@ class PlayerControllerImpl @Inject constructor(
     // Debounced iTunes cover lookup for the current ICY song — see scheduleCoverArtFetch.
     private var coverArtFetchJob: Job? = null
     private val coverArtFetchDebounceMs = 800L
+    // ICY title debounce (TitleStabilizer): a weak value (empty, slogan, station name) waiting
+    // for its hold time, and the job that re-checks it when the hold ends.
+    private var pendingStreamTitle: TitleStabilizer.Pending? = null
+    private var streamTitleHoldJob: Job? = null
     private var playbackLostRecoveryJob: Job? = null
     private var restartGuardJob: Job? = null
     private var reconnectAttempts = 0
@@ -744,6 +750,8 @@ class PlayerControllerImpl @Inject constructor(
                     // fallback until (if) the iTunes lookup finds the new cover.
                     val songChanged = newTitle != previous.title || newArtist != previous.artist
                     val inheritedArt = previous.albumArtUrl.takeUnless { songChanged }
+                    // The raw ICY text only describes the song it came with.
+                    val inheritedRawTitle = previous.rawTitle.takeUnless { songChanged }
                     val noChange =
                         !songChanged &&
                             previous.albumArtUrl == (albumArtUrl ?: previous.albumArtUrl)
@@ -754,6 +762,7 @@ class PlayerControllerImpl @Inject constructor(
                             title = newTitle,
                             artist = newArtist,
                             albumArtUrl = albumArtUrl ?: inheritedArt,
+                            rawTitle = inheritedRawTitle,
                         ),
                     )
                 }
@@ -764,7 +773,7 @@ class PlayerControllerImpl @Inject constructor(
 
             override fun onMetadata(metadata: Metadata) {
                 val streamTitle = extractStreamTitle(metadata) ?: return
-                applyStreamTitle(streamTitle)
+                onStreamTitleCandidate(streamTitle)
             }
 
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -915,6 +924,9 @@ class PlayerControllerImpl @Inject constructor(
                 if (!fromRaw.isNullOrBlank()) {
                     return fromRaw
                 }
+                // StreamTitle='' (explicitly empty, not just absent): handed on as "" so the
+                // TitleStabilizer can clear a stale song after its hold time.
+                if (entry.title != null) return ""
                 // Don't fall through to the generic regex path for IcyInfo entries;
                 // we've already exhausted its typed API.
                 continue
@@ -934,33 +946,112 @@ class PlayerControllerImpl @Inject constructor(
             ?.takeUnless { it.isBlank() }
     }
 
-    private fun applyStreamTitle(rawTitle: String) {
+    /**
+     * Entry point for every ICY StreamTitle: runs it through [TitleStabilizer] so flicker
+     * (re-sent title with tiny differences, short empty values, slogans) doesn't reach the
+     * player, notification, Android Auto or the song history. Real song changes pass at once.
+     */
+    private fun onStreamTitleCandidate(rawTitle: String) {
         if (isLowLoadModeEnabled() && !canProcessMetadataUpdateNow()) return
+        val state = _playerState.value
+        val station = state.currentStation
+        val result = TitleStabilizer.offer(
+            shown = shownStreamTitle(state.metadata),
+            pending = pendingStreamTitle,
+            candidate = rawTitle,
+            nowMs = SystemClock.elapsedRealtime(),
+            stationKey = station?.uuid,
+            stationName = station?.name,
+        )
+        handleStreamTitleResult(result)
+    }
+
+    private fun handleStreamTitleResult(result: TitleStabilizer.Result) {
+        pendingStreamTitle = result.pending
+        when (val action = result.action) {
+            TitleStabilizer.Action.Keep -> {
+                if (result.pending == null) streamTitleHoldJob?.cancel()
+            }
+            is TitleStabilizer.Action.Show -> {
+                streamTitleHoldJob?.cancel()
+                val text = action.text
+                if (text == null) clearStreamTitle() else applyStreamTitle(text)
+            }
+            is TitleStabilizer.Action.HoldUntil -> {
+                streamTitleHoldJob?.cancel()
+                val stationUuid = _playerState.value.currentStation?.uuid
+                streamTitleHoldJob = controllerScope.launch {
+                    delay((action.atMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+                    val station = _playerState.value.currentStation
+                    if (station?.uuid != stationUuid) return@launch
+                    handleStreamTitleResult(
+                        TitleStabilizer.onHoldExpired(
+                            pending = pendingStreamTitle,
+                            nowMs = SystemClock.elapsedRealtime(),
+                            stationKey = station?.uuid,
+                            stationName = station?.name,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    /** The raw ICY text currently shown, or its parsed parts joined like the station sends them. */
+    private fun shownStreamTitle(meta: StreamMetadata?): String? {
+        meta ?: return null
+        meta.rawTitle?.takeIf { it.isNotBlank() }?.let { return it }
+        val title = meta.title?.trim().takeUnless { it.isNullOrBlank() } ?: return null
+        val artist = meta.artist?.trim().takeUnless { it.isNullOrBlank() }
+        return if (artist != null) "$artist - $title" else title
+    }
+
+    /** The station sent an empty title (or only its name) for longer than the hold time. */
+    private fun clearStreamTitle() {
+        var changed = false
+        _playerState.update {
+            val previous = it.metadata ?: return@update it
+            if (previous.title == null && previous.artist == null && previous.rawTitle == null) return@update it
+            changed = true
+            it.copy(metadata = previous.copy(title = null, artist = null, rawTitle = null, albumArtUrl = null))
+        }
+        if (changed) {
+            coverArtFetchJob?.cancel()
+            publishNowPlayingMetadata()
+        }
+    }
+
+    private fun applyStreamTitle(rawTitle: String) {
         val titleText = rawTitle.trim().takeUnless { it.isBlank() } ?: return
         val stationName = _playerState.value.currentStation?.name?.trim()
         if (stationName != null && titleText.equals(stationName, ignoreCase = true)) {
             return
         }
 
-        val parts = TITLE_SPLIT_REGEX.split(titleText, limit = 2)
-        val parsedArtist = parts.getOrNull(0)?.trim().takeUnless { it.isNullOrBlank() }
-        val parsedTitle = when {
-            parts.size >= 2 -> parts[1].trim()
-            else -> titleText
-        }.takeUnless { it.isBlank() }
+        // Separators " - ", " – ", " — ", " | ", " / ", " ~ " (StreamTitleParser). Without one the
+        // whole text is the title and there is no artist — it used to be copied into both
+        // fields ("Title • Title" in the player).
+        val parts = StreamTitleParser.split(titleText)
+        val parsedArtist = parts?.artist
+        val parsedTitle = parts?.title?.takeUnless { it.isBlank() }
 
         var changed = false
         _playerState.update {
             val previous = it.metadata ?: StreamMetadata()
             val noChange =
                 previous.title == (parsedTitle ?: previous.title) &&
-                    previous.artist == (parsedArtist ?: previous.artist)
-            if (noChange) return@update it
+                    previous.artist == parsedArtist
+            if (noChange) {
+                // Same song: only remember the raw text the stabilizer compares against.
+                return@update if (previous.rawTitle == titleText) it else it.copy(metadata = previous.copy(rawTitle = titleText))
+            }
             changed = true
             it.copy(
                 metadata = previous.copy(
                     title = parsedTitle ?: previous.title,
-                    artist = parsedArtist ?: previous.artist,
+                    // A new title without artist must not keep the previous song's artist.
+                    artist = parsedArtist,
+                    rawTitle = titleText,
                     // New song → the previous song's cover is stale. Clear it so the
                     // station logo shows as fallback until the iTunes lookup resolves.
                     albumArtUrl = null,
@@ -1851,6 +1942,9 @@ class PlayerControllerImpl @Inject constructor(
         lastPlaybackResumedAtElapsedMs = null
         // A cover lookup for the previous station's song must not land on this one.
         coverArtFetchJob?.cancel()
+        // Nor a held ICY title of the previous station.
+        streamTitleHoldJob?.cancel()
+        pendingStreamTitle = null
         _playerState.update {
             it.copy(
                 currentStation = station,
@@ -2099,6 +2193,8 @@ class PlayerControllerImpl @Inject constructor(
         playbackLostRecoveryJob?.cancel()
         restartGuardJob?.cancel()
         coverArtFetchJob?.cancel()
+        streamTitleHoldJob?.cancel()
+        pendingStreamTitle = null
         reconnectAttempts = 0
         playbackLostRecoveryAttempts = 0
         networkLossObserved = false
@@ -2133,6 +2229,8 @@ class PlayerControllerImpl @Inject constructor(
         playbackLostRecoveryJob?.cancel()
         restartGuardJob?.cancel()
         coverArtFetchJob?.cancel()
+        streamTitleHoldJob?.cancel()
+        pendingStreamTitle = null
         reconnectAttempts = 0
         playbackLostRecoveryAttempts = 0
         networkLossObserved = false
@@ -2443,7 +2541,6 @@ class PlayerControllerImpl @Inject constructor(
         const val EQUALIZER_ROUTE_SETTLE_DELAY_MS = 1_000L
         // Hoisted regexes — compiled once, reused across all ICY metadata frames.
         val STREAM_TITLE_REGEX = Regex("(?i)StreamTitle='([^']*)'")
-        val TITLE_SPLIT_REGEX = Regex("\\s[-–|]\\s")
 
         // Resolved by class name so core-player doesn't depend on the auto module.
         // The unified Media3 MediaLibraryService lives in the auto module today;
