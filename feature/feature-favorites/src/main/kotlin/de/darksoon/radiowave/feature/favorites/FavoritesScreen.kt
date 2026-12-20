@@ -57,6 +57,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -570,6 +571,7 @@ private fun FavoriteStationCard(
             .clip(RoundedCornerShape(16.dp))
             // Long-press files the favorite into a folder (same as ⋮ → "Move to folder").
             .combinedClickable(
+                role = Role.Button,
                 onClick = onPlayClick,
                 onLongClick = onAssignFolderClick,
                 onLongClickLabel = if (onAssignFolderClick != null) {

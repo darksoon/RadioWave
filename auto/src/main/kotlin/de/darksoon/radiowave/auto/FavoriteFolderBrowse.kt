@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 package de.darksoon.radiowave.auto
 
 import de.darksoon.radiowave.core.model.FavoriteFolder

@@ -114,7 +114,10 @@
     <string name="settings_import_favorites_parse_error">Diese Datei ist kein gültiges RadioWave-Favoriten-Backup</string>
     <string name="settings_import_favorites_unsupported_version">Dieses Backup wurde mit einer neueren RadioWave-Version erstellt und kann noch nicht importiert werden</string>
     <string name="settings_import_favorites_result">%1$d Favoriten importiert (%2$d bereits vorhanden, %3$d ungültig oder nicht erlaubt)</string>
-    <string name="settings_import_favorites_folders_created">%1$d neue Ordner angelegt</string>
+    <plurals name="settings_import_favorites_folders_created">
+        <item quantity="one">%1$d neuer Ordner angelegt</item>
+        <item quantity="other">%1$d neue Ordner angelegt</item>
+    </plurals>
     <string name="settings_import_playlist_title">Sender aus Playlist importieren</string>
     <string name="settings_import_playlist_subtitle">Mehrere eigene Sender aus einer M3U/M3U8- oder PLS-Datei hinzufügen.</string>
     <string name="settings_import_playlist_action">Playlist importieren</string>

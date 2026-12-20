@@ -22,7 +22,17 @@ data class FavoriteFolder(
          * Returns null when nothing is left — such a name is never stored.
          */
         fun normalizeName(raw: String): String? =
-            raw.replace(WHITESPACE, " ").trim().take(MAX_NAME_LENGTH).trim().takeIf { it.isNotEmpty() }
+            truncate(raw.replace(WHITESPACE, " ").trim()).trim().takeIf { it.isNotEmpty() }
+
+        /** Caps at [MAX_NAME_LENGTH] without cutting an emoji (surrogate pair) in half. */
+        fun truncate(name: String): String {
+            if (name.length <= MAX_NAME_LENGTH) return name
+            val end = if (Character.isHighSurrogate(name[MAX_NAME_LENGTH - 1])) MAX_NAME_LENGTH - 1 else MAX_NAME_LENGTH
+            return name.substring(0, end)
+        }
+
+        /** The one comparison key for "same folder name" (create, rename, import). */
+        fun nameKey(name: String): String = name.lowercase(java.util.Locale.ROOT)
     }
 }
 

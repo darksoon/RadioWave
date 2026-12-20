@@ -47,6 +47,15 @@ interface FavoriteDao {
     suspend fun setFolderIfUnfiled(uuid: String, folderId: Long)
 
     /** Returns the current maximum sortOrder, or null if no favorites exist. */
+    @Query("UPDATE favorites SET sortOrder = :sortOrder WHERE stationUuid = :uuid")
+    suspend fun updateSortOrder(uuid: String, sortOrder: Int)
+
+    /** Rewrites only the order; rows not in [stationIds] (or removed meanwhile) stay untouched. */
+    @Transaction
+    suspend fun updateSortOrders(stationIds: List<String>) {
+        stationIds.forEachIndexed { index, uuid -> updateSortOrder(uuid, index) }
+    }
+
     @Query("SELECT MAX(sortOrder) FROM favorites")
     suspend fun getMaxSortOrder(): Int?
 

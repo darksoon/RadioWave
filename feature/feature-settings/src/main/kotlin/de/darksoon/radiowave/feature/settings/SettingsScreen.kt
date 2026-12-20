@@ -261,8 +261,9 @@ fun SettingsScreen(
                         if (outcome.foldersCreated > 0) {
                             append(" · ")
                             append(
-                                resources.getString(
-                                    R.string.settings_import_favorites_folders_created,
+                                resources.getQuantityString(
+                                    R.plurals.settings_import_favorites_folders_created,
+                                    outcome.foldersCreated,
                                     outcome.foldersCreated,
                                 ),
                             )

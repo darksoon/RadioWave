@@ -236,7 +236,7 @@ internal fun FolderNameDialog(
         text = {
             OutlinedTextField(
                 value = name,
-                onValueChange = { name = it.take(FavoriteFolder.MAX_NAME_LENGTH) },
+                onValueChange = { name = FavoriteFolder.truncate(it) },
                 label = { Text(stringResource(R.string.favorites_folder_name_hint)) },
                 singleLine = true,
                 isError = taken,

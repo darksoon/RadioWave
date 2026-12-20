@@ -69,7 +69,7 @@ class FavoriteRepositoryImpl @Inject constructor(
     override suspend fun createFolder(name: String): Long? {
         val normalized = FavoriteFolder.normalizeName(name) ?: return null
         favoriteFolderDao.getAllFoldersOnce()
-            .firstOrNull { it.name.equals(normalized, ignoreCase = true) }
+            .firstOrNull { FavoriteFolder.nameKey(it.name) == FavoriteFolder.nameKey(normalized) }
             ?.let { return it.id }
         return favoriteFolderDao.createFolder(normalized)
     }
@@ -78,7 +78,7 @@ class FavoriteRepositoryImpl @Inject constructor(
         val normalized = FavoriteFolder.normalizeName(name) ?: return false
         val folders = favoriteFolderDao.getAllFoldersOnce()
         if (folders.none { it.id == folderId }) return false
-        val clash = folders.any { it.id != folderId && it.name.equals(normalized, ignoreCase = true) }
+        val clash = folders.any { it.id != folderId && FavoriteFolder.nameKey(it.name) == FavoriteFolder.nameKey(normalized) }
         if (clash) return false
         favoriteFolderDao.renameFolder(folderId, normalized)
         return true
@@ -147,14 +147,9 @@ class FavoriteRepositoryImpl @Inject constructor(
     }
 
     override suspend fun reorderFavorites(stationIds: List<String>) {
-        val currentFavorites = favoriteDao.getAllFavorites().firstOrNull().orEmpty()
-        val favoriteByUuid = currentFavorites.associateBy { favorite -> favorite.stationUuid }
-        stationIds.forEachIndexed { index, uuid ->
-            val currentFavorite = favoriteByUuid[uuid] ?: return@forEachIndexed
-            // copy() keeps every other column — in particular folderId; the REPLACE insert
-            // would otherwise drop the favorite out of its folder.
-            favoriteDao.addFavorite(currentFavorite.copy(sortOrder = index))
-        }
+        // Only the sortOrder column, in one transaction: a folder change (or removal) racing
+        // with the reorder is never overwritten by a stale copy of the row.
+        favoriteDao.updateSortOrders(stationIds)
     }
 
     override suspend fun exportFavoritesJson(): String {
@@ -196,17 +191,17 @@ class FavoriteRepositoryImpl @Inject constructor(
         }
 
         val folderIdsByName = favoriteFolderDao.getAllFoldersOnce()
-            .associateTo(HashMap<String, Long>()) { it.name.lowercase() to it.id }
+            .associateTo(HashMap<String, Long>()) { FavoriteFolder.nameKey(it.name) to it.id }
         var foldersCreated = 0
         // Folder list first (keeps the backup's folder order, includes empty folders), then
         // any name only referenced by a station. Capped like the station list.
         val folderNames = (export.folders.map { it.name } + export.stationFolders.values)
             .mapNotNull { FavoriteFolder.normalizeName(it) }
-            .distinctBy { it.lowercase() }
+            .distinctBy { FavoriteFolder.nameKey(it) }
             .take(MAX_IMPORT_FOLDERS)
         for (name in folderNames) {
-            if (name.lowercase() !in folderIdsByName) {
-                folderIdsByName[name.lowercase()] = favoriteFolderDao.createFolder(name)
+            if (FavoriteFolder.nameKey(name) !in folderIdsByName) {
+                folderIdsByName[FavoriteFolder.nameKey(name)] = favoriteFolderDao.createFolder(name)
                 foldersCreated++
             }
         }
@@ -236,7 +231,7 @@ class FavoriteRepositoryImpl @Inject constructor(
             if (added) imported++ else skippedExisting++
             val folderId = export.stationFolders[station.uuid]
                 ?.let { FavoriteFolder.normalizeName(it) }
-                ?.let { folderIdsByName[it.lowercase()] }
+                ?.let { folderIdsByName[FavoriteFolder.nameKey(it)] }
             if (folderId != null) {
                 // A new favorite goes into its folder; an existing one only if the user
                 // hasn't filed it somewhere already (a restore never moves favorites).

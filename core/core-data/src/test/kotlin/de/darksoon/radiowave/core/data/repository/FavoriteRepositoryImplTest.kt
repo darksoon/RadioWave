@@ -504,6 +504,12 @@ private class FakeFavoriteDao(
         return favoritesFlow.value.maxOfOrNull { it.sortOrder }
     }
 
+    override suspend fun updateSortOrder(uuid: String, sortOrder: Int) {
+        favoritesFlow.value = favoritesFlow.value.map {
+            if (it.stationUuid == uuid) it.copy(sortOrder = sortOrder) else it
+        }
+    }
+
     override suspend fun setFolder(uuid: String, folderId: Long?) {
         favoritesFlow.value = favoritesFlow.value.map {
             if (it.stationUuid == uuid) it.copy(folderId = folderId) else it
