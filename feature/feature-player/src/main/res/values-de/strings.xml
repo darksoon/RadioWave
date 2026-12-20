@@ -54,7 +54,10 @@
     <string name="audio_visualizer_on">Spektrum einschalten</string>
     <string name="player_sleep_timer_custom">Eigene Dauer…</string>
     <string name="player_sleep_timer_extend_15m">+15 Minuten</string>
-    <string name="player_sleep_timer_minutes">%1$d Minuten</string>
     <string name="player_sleep_timer_start">Starten</string>
     <string name="player_sleep_timer_fade_hint">In der letzten Minute wird die Lautstärke langsam leiser.</string>
+    <plurals name="player_sleep_timer_minutes">
+        <item quantity="one">%1$d Minute</item>
+        <item quantity="other">%1$d Minuten</item>
+    </plurals>
 </resources>

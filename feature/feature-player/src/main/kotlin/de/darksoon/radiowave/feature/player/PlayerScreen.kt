@@ -58,6 +58,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import kotlin.math.roundToInt
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -136,6 +140,7 @@ fun PlayerScreen(
     onRandomStationClick: () -> Unit,
     onSleepTimerClick: (Int?) -> Unit,
     sleepTimerEndsAtElapsedMs: Long?,
+    onSleepTimerExtend: () -> Unit = {},
     modifier: Modifier = Modifier,
     onSimilarStationClick: ((Station) -> Unit)? = null,
     /** Non-null while the current station is a favorite and another one exists. */
@@ -150,7 +155,7 @@ fun PlayerScreen(
     // LocalContextGetResourceValueCall flags Context.getString from LocalContext.current).
     val resources = LocalResources.current
     var showSleepTimerDialog by remember { mutableStateOf(false) }
-    var showCustomSleepTimerDialog by remember { mutableStateOf(false) }
+    var showCustomSleepTimerDialog by rememberSaveable { mutableStateOf(false) }
     val isPlaying = playerState.isPlaying
     // "Previous" walks the favorites while one plays, otherwise the playback history.
     val previousDescription = if (onPreviousFavoriteClick != null) {
@@ -760,14 +765,18 @@ fun PlayerScreen(
         }
 
         if (showCustomSleepTimerDialog) {
-            var customMinutes by remember { mutableStateOf(45f) }
+            var customMinutes by rememberSaveable { mutableFloatStateOf(45f) }
             AlertDialog(
                 onDismissRequest = { showCustomSleepTimerDialog = false },
                 title = { Text(stringResource(R.string.player_sleep_timer_custom)) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = stringResource(R.string.player_sleep_timer_minutes, customMinutes.toInt()),
+                            text = pluralStringResource(
+                                R.plurals.player_sleep_timer_minutes,
+                                customMinutes.roundToInt(),
+                                customMinutes.roundToInt(),
+                            ),
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Slider(
@@ -784,7 +793,7 @@ fun PlayerScreen(
                 },
                 confirmButton = {
                     TextButton(onClick = {
-                        onSleepTimerClick(customMinutes.toInt())
+                        onSleepTimerClick(customMinutes.roundToInt())
                         showCustomSleepTimerDialog = false
                     }) { Text(stringResource(R.string.player_sleep_timer_start)) }
                 },
@@ -824,8 +833,7 @@ fun PlayerScreen(
                         }
                         if (sleepTimerRemainingMs != null) {
                             SleepTimerOption(text = stringResource(R.string.player_sleep_timer_extend_15m)) {
-                                val remainingMin = ((sleepTimerRemainingMs + 59_999L) / 60_000L).toInt()
-                                onSleepTimerClick(remainingMin + 15)
+                                onSleepTimerExtend()
                                 showSleepTimerDialog = false
                             }
                             SleepTimerOption(text = stringResource(R.string.player_sleep_timer_off)) {

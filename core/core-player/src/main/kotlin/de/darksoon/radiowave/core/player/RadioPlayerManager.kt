@@ -41,12 +41,16 @@ class RadioPlayerManager @Inject constructor(
 
     /** Pass `null` to cancel an active timer. */
     fun setSleepTimer(minutes: Int?) {
-        sleepTimerJob?.cancel()
         if (minutes == null || minutes <= 0) {
+            sleepTimerJob?.cancel()
             _sleepTimerEndsAtElapsedMs.value = null
             return
         }
-        val endsAt = SystemClock.elapsedRealtime() + minutes * 60_000L
+        startSleepTimer(SystemClock.elapsedRealtime() + minutes * 60_000L)
+    }
+
+    private fun startSleepTimer(endsAt: Long) {
+        sleepTimerJob?.cancel()
         _sleepTimerEndsAtElapsedMs.value = endsAt
         sleepTimerJob = managerScope.launch {
             var fadeStarted = false
@@ -93,11 +97,15 @@ class RadioPlayerManager @Inject constructor(
         playerController.sessionPlayer()?.volume = 1f
     }
 
-    /** Remaining minutes of the active timer plus [minutes]; starts one when none runs. */
+    /** Moves the end of the active timer [minutes] later; starts one when none runs. */
     fun extendSleepTimer(minutes: Int) {
         val endsAt = _sleepTimerEndsAtElapsedMs.value
-        val remainingMin = endsAt?.let { ((it - SystemClock.elapsedRealtime()).coerceAtLeast(0L) + 59_999L) / 60_000L } ?: 0L
-        setSleepTimer((remainingMin + minutes).toInt())
+        if (endsAt == null) {
+            setSleepTimer(minutes)
+            return
+        }
+        val base = maxOf(endsAt, SystemClock.elapsedRealtime())
+        startSleepTimer(base + minutes * 60_000L)
     }
 
     suspend fun playStation(
