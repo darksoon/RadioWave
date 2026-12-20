@@ -85,6 +85,7 @@ class SettingsViewModel @Inject constructor(
     fun setBufferProfile(v: String) = viewModelScope.launch { settingsRepository.setBufferProfile(v) }
     fun setTimeshiftGuard(v: Boolean) = viewModelScope.launch { settingsRepository.setTimeshiftGuard(v) }
     fun setThermalMode(v: Boolean) = viewModelScope.launch { settingsRepository.setThermalMode(v) }
+    fun setPreloadNeighbors(v: Boolean) = viewModelScope.launch { settingsRepository.setPreloadNeighbors(v) }
     fun setAutoPlayOnAndroidAutoConnect(v: Boolean) = viewModelScope.launch { settingsRepository.setAutoPlayOnAndroidAutoConnect(v) }
     fun setResumeOnMediaButton(v: Boolean) = viewModelScope.launch { settingsRepository.setResumeOnMediaButton(v) }
 

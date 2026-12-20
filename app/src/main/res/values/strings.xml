@@ -48,4 +48,7 @@
     <string name="car_mode_title">Car mode</string>
     <string name="car_mode_wifi_required">Wi-Fi required</string>
     <string name="car_recent">Recently played</string>
+    <!-- Voice search: "Hey Google, spiele … auf RadioWave" (MEDIA_PLAY_FROM_SEARCH) -->
+    <string name="voice_no_station_for">No station found for “%1$s”</string>
+    <string name="voice_nothing_to_resume">No station played yet – pick a station first</string>
 </resources>

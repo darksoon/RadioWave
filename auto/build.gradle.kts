@@ -19,4 +19,5 @@ dependencies {
     implementation(libs.androidx.car.app)
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

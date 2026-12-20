@@ -24,4 +24,7 @@
     <string name="alarm_notification_fallback">Der Sender war nicht erreichbar, deshalb läuft der Weckton.</string>
     <string name="alarm_notification_stop">Stopp</string>
     <string name="alarm_notification_starting">Sender wird gestartet…</string>
+    <!-- Voice search ("Hey Google, spiele … auf RadioWave", Android Auto) -->
+    <string name="auto_voice_no_station_for">Kein Sender für „%1$s“ gefunden</string>
+    <string name="auto_voice_nothing_to_resume">Noch kein Sender gehört – wähle einen in RadioWave</string>
 </resources>

@@ -68,6 +68,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancel
 import okhttp3.ConnectionPool
+import de.darksoon.radiowave.core.player.preload.PreloadedRedirects
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -85,6 +86,9 @@ class PlayerControllerImpl @Inject constructor(
     private val visualizerTap: AudioVisualizerTap,
     // Pauses the podcast player when the radio starts (see requestAudioFocus).
     private val playbackCoordinator: PlaybackCoordinator,
+    // Redirect targets of the neighbouring stations (opt-in "preload neighbouring stations",
+    // see preload/StationPreloader). Empty unless that setting is on.
+    private val preloadedRedirects: PreloadedRedirects = PreloadedRedirects(),
 ) : PlayerController {
 
     private var exoPlayer: ExoPlayer? = null
@@ -173,6 +177,8 @@ class PlayerControllerImpl @Inject constructor(
         .retryOnConnectionFailure(true)
         .followRedirects(true)
         .followSslRedirects(true)
+        // One-shot shortcut to a preloaded redirect target; falls back to the original URL.
+        .addInterceptor(preloadedRedirects)
         .build()
     private val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     // The EQ follows the output route (off on Bluetooth): checked on device callbacks and
@@ -1346,6 +1352,8 @@ class PlayerControllerImpl @Inject constructor(
     /** Drops every pooled stream connection; called when the network changes or is lost. */
     private fun evictStreamConnections() {
         runCatching { streamHttpClient.connectionPool.evictAll() }
+        // Edge servers found on the old network may not be the right ones on the new one.
+        preloadedRedirects.clear()
     }
 
     /**

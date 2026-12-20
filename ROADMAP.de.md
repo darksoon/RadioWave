@@ -110,10 +110,11 @@ Diese Roadmap ist fuer GitHub gedacht und zeigt den oeffentlichen Produktstatus 
 - Favoriten-Widget fuer den Startbildschirm (Jetpack Glance): alle Favoriten in App-Reihenfolge als Liste oder Logo-Raster, Antippen startet den Sender, Zeile "Laeuft gerade" mit Play/Pause; Groesse anpassbar, hell/dunkel/dynamische Farben, Logos nur aus dem lokalen Bildcache; startet den Media3-Wiedergabedienst direkt aus dem Tipp (Android-17-Regeln fuer Hintergrund-Audio) mit derselben Mobildaten-Sperre wie in der App
 - "Spotify"-Knopf im Player und neben gemerkten Titeln: oeffnet eine Spotify-Suche nach Interpret und Titel, nur beim Antippen
 - Favoriten-Ordner (z. B. Auto, Arbeit, Einschlafen): Filter-Chips in Favoriten, Zuordnen per ⋮-Menue oder Langdruck, Ordner umbenennen/sortieren/loeschen (Sender bleiben Favoriten); Android Auto zeigt die Ordner unter Favoriten, Vor/Zurueck bleibt im Ordner; Backup enthaelt die Ordner (abwaertskompatibel)
+- Sprachsteuerung "Spiele <Sender> auf RadioWave" (Google Assistant am Handy, Sprachbefehl in Android Auto): bester Treffer aus Favoriten, Verlauf, eigenen Sendern, dann Radio-Browser-Suche (Namensaehnlichkeit, Beliebtheit, Land/Sprache); versteht "eins live"/"1LIVE", "SWR drei", Umlaute und kleine Tippfehler; leere Anfrage = letzter Sender, Genre-Anfragen ueber Tags
+- Opt-in "Nachbarsender vorladen": naechster/vorheriger Sender wird im WLAN vorbereitet (Stream-Auswahl, Weiterleitungen, DNS), damit Vor/Zurueck schneller startet; nie ueber Mobilfunk, nicht im Energiespar- oder Hitzemodus
 
 ## In Arbeit
 
-- Voice- und Assistant-Play-Intents fuer Senderstarts
 - Laufende Live-App-Stabilisierung nach echten Geraete- und Nutzerfaellen
 
 ## Als Naechstes

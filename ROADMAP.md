@@ -111,10 +111,11 @@ This roadmap is intended for GitHub and keeps the public product status compact.
 - Home-screen favorites widget (Jetpack Glance): all favorites in app order as list or logo grid, tap to play, now-playing row with play/pause; resizable, light/dark/dynamic colors, logos only from the local image cache; starts the Media3 playback service directly from the tap (Android 17 background-audio rules) with the same mobile-data policy as in the app
 - "Spotify" button in the player and next to saved songs: opens a Spotify search for artist and title, only on tap
 - Favorite folders (e.g. Car, Work, Sleep): filter chips in Favorites, filing via the ⋮ menu or long-press, rename/reorder/delete folders (stations stay favorites); Android Auto lists the folders under Favorites and previous/next stays inside the folder; the backup includes folders (backwards compatible)
+- Voice control "Play <station> on RadioWave" (Google Assistant on the phone, voice command in Android Auto): best match from favorites, history, own stations, then Radio Browser search (name similarity, popularity, country/language); understands "eins live"/"1LIVE", "SWR drei", umlauts and small typos; an empty request resumes the last station, genre requests use tags
+- Opt-in "Preload neighbouring stations": the next/previous station is prepared on Wi-Fi (stream choice, redirects, DNS) so skipping starts faster; never on mobile data, not in battery saver or thermal mode
 
 ## In Progress
 
-- Voice and Assistant play intents for station launch
 - Live-app stabilization based on real device and user feedback
 
 ## Planned Next

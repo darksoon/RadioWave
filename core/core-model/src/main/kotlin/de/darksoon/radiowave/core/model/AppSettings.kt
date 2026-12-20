@@ -37,6 +37,7 @@ object AppSettings {
     const val KEY_BUFFER_PROFILE = "buffer_profile"
     const val KEY_TIMESHIFT_GUARD = "timeshift_guard"
     const val KEY_THERMAL_MODE = "thermal_mode"
+    const val KEY_PRELOAD_NEIGHBORS = "preload_neighbor_stations"
     const val KEY_AUTO_PLAY_ON_ANDROID_AUTO_CONNECT = "auto_play_on_android_auto_connect"
     const val KEY_AUTO_PLAY_ON_APP_START = "auto_play_on_app_start"
     // Media3 playback resumption: play on a headset/Bluetooth device or the system media

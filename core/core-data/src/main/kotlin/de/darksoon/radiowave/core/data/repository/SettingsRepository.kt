@@ -65,6 +65,8 @@ data class AppSettingsState(
     val bufferProfile: String = AppSettings.BUFFER_MEDIUM,
     val timeshiftGuard: Boolean = true,
     val thermalMode: Boolean = false,
+    // Opt-in: prepare the next/previous favourite while playing on Wi-Fi (see StationPreloader).
+    val preloadNeighbors: Boolean = false,
     val autoPlayOnAndroidAutoConnect: Boolean = true,
     val autoPlayOnAppStart: Boolean = false,
     val resumeOnMediaButton: Boolean = true,
@@ -142,6 +144,7 @@ open class SettingsRepository @Inject constructor(
         val BUFFER_PROFILE = stringPreferencesKey(AppSettings.KEY_BUFFER_PROFILE)
         val TIMESHIFT_GUARD = booleanPreferencesKey(AppSettings.KEY_TIMESHIFT_GUARD)
         val THERMAL_MODE = booleanPreferencesKey(AppSettings.KEY_THERMAL_MODE)
+        val PRELOAD_NEIGHBORS = booleanPreferencesKey(AppSettings.KEY_PRELOAD_NEIGHBORS)
         val AUTO_PLAY_ON_ANDROID_AUTO_CONNECT = booleanPreferencesKey(AppSettings.KEY_AUTO_PLAY_ON_ANDROID_AUTO_CONNECT)
         val AUTO_PLAY_ON_APP_START = booleanPreferencesKey(AppSettings.KEY_AUTO_PLAY_ON_APP_START)
         val RESUME_ON_MEDIA_BUTTON = booleanPreferencesKey(AppSettings.KEY_RESUME_ON_MEDIA_BUTTON)
@@ -283,6 +286,7 @@ open class SettingsRepository @Inject constructor(
     suspend fun setBufferProfile(v: String) = edit { it[Keys.BUFFER_PROFILE] = v }
     suspend fun setTimeshiftGuard(v: Boolean) = edit { it[Keys.TIMESHIFT_GUARD] = v }
     suspend fun setThermalMode(v: Boolean) = edit { it[Keys.THERMAL_MODE] = v }
+    suspend fun setPreloadNeighbors(v: Boolean) = edit { it[Keys.PRELOAD_NEIGHBORS] = v }
     suspend fun setAutoPlayOnAndroidAutoConnect(v: Boolean) = edit { it[Keys.AUTO_PLAY_ON_ANDROID_AUTO_CONNECT] = v }
     suspend fun setAutoPlayOnAppStart(v: Boolean) = edit { it[Keys.AUTO_PLAY_ON_APP_START] = v }
     suspend fun setResumeOnMediaButton(v: Boolean) = edit { it[Keys.RESUME_ON_MEDIA_BUTTON] = v }
@@ -364,6 +368,7 @@ open class SettingsRepository @Inject constructor(
             bufferProfile = this[Keys.BUFFER_PROFILE] ?: AppSettings.BUFFER_MEDIUM,
             timeshiftGuard = this[Keys.TIMESHIFT_GUARD] ?: true,
             thermalMode = this[Keys.THERMAL_MODE] ?: false,
+            preloadNeighbors = this[Keys.PRELOAD_NEIGHBORS] ?: false,
             autoPlayOnAndroidAutoConnect = this[Keys.AUTO_PLAY_ON_ANDROID_AUTO_CONNECT] ?: true,
             autoPlayOnAppStart = this[Keys.AUTO_PLAY_ON_APP_START] ?: false,
             resumeOnMediaButton = this[Keys.RESUME_ON_MEDIA_BUTTON] ?: true,
