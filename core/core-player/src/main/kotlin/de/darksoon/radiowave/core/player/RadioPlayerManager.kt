@@ -70,18 +70,21 @@ class RadioPlayerManager @Inject constructor(
      * duck, audio focus) changed it meanwhile.
      */
     private suspend fun fadeOutUntil(endsAt: Long) {
-        val player = playerController.sessionPlayer() ?: return
-        if (playerController.playerState.value.isMuted) return
-        val startVolume = player.volume
-        if (startVolume <= 0f) return
+        val steps = ((endsAt - SystemClock.elapsedRealtime()).coerceIn(0L, SLEEP_FADE_MS) / SLEEP_FADE_STEP_MS).toInt()
+        val player = playerController.sessionPlayer()
+        val startVolume = player?.volume ?: 0f
+        // Fixed steps (not re-reading the clock): the timer then ends exactly at endsAt.
         var expected = startVolume
-        while (true) {
-            val remaining = endsAt - SystemClock.elapsedRealtime()
-            if (remaining <= 0L) break
-            if (player.volume != expected) return
-            expected = startVolume * (remaining.toFloat() / SLEEP_FADE_MS).coerceIn(0f, 1f)
+        var fading = player != null && startVolume > 0f && !playerController.playerState.value.isMuted
+        for (step in 1..steps) {
+            delay(SLEEP_FADE_STEP_MS)
+            if (!fading || player == null) continue
+            if (player.volume != expected) {
+                fading = false
+                continue
+            }
+            expected = startVolume * (1f - step.toFloat() / steps)
             player.volume = expected
-            delay(minOf(SLEEP_FADE_STEP_MS, remaining))
         }
     }
 
