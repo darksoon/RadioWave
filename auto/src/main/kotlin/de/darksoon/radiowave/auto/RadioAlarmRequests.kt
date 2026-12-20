@@ -11,6 +11,7 @@ import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.os.Build
+import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
@@ -51,6 +52,7 @@ internal class RadioAlarmRequests(
 ) {
     private var ringJob: Job? = null
     private var tone: Ringtone? = null
+    private var wakeLock: PowerManager.WakeLock? = null
 
     fun isAlarmRequest(intent: Intent?): Boolean =
         intent?.action == PlaybackServiceIntents.ACTION_ALARM ||
@@ -66,12 +68,38 @@ internal class RadioAlarmRequests(
             return
         }
         ringJob?.cancel()
-        ringJob = scope.launch { ring(startId) }
+        acquireWakeLock()
+        ringJob = scope.launch {
+            try {
+                ring(startId)
+            } finally {
+                // Playing: ExoPlayer's own wake lock (wake mode) has taken over.
+                releaseWakeLock()
+            }
+        }
+    }
+
+    /** Keeps the CPU awake from the alarm until the stream (or the tone) runs; the device may
+     *  otherwise doze off again while the station connects. */
+    private fun acquireWakeLock() {
+        releaseWakeLock()
+        wakeLock = service.getSystemService(PowerManager::class.java)
+            ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "RadioWave:alarm")
+            ?.apply {
+                setReferenceCounted(false)
+                acquire(WAKE_LOCK_TIMEOUT_MS)
+            }
+    }
+
+    private fun releaseWakeLock() {
+        wakeLock?.takeIf { it.isHeld }?.release()
+        wakeLock = null
     }
 
     fun release() {
         ringJob?.cancel()
         stopTone()
+        releaseWakeLock()
     }
 
     private suspend fun ring(startId: Int) {
@@ -237,5 +265,7 @@ internal class RadioAlarmRequests(
         const val MIN_MEDIA_VOLUME_FRACTION = 0.25f
         const val FALLBACK_TONE_MS = 5 * 60_000L
         const val TONE_CHECK_MS = 1_000L
+        /** Stream wait + fade-in + tone, with headroom. */
+        const val WAKE_LOCK_TIMEOUT_MS = 7 * 60_000L
     }
 }
