@@ -1,0 +1,54 @@
+﻿
+
+  <?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/DTDs/Podcast-1.0.dtd" xmlns:media="http://search.yahoo.com/mrss/">
+<channel>
+<title><![CDATA[Messy&nbsp;Feed]]></title>
+<managingEditor>editor@example.com (Edi Tor)</managingEditor>
+<itunes:new-feed-url>https://new.example.com/feed.rss</itunes:new-feed-url>
+<item>
+  <title>No guid, octet-stream type</title>
+  <enclosure url="https://cdn.example.com/a.mp3?x=1" type="application/octet-stream"/>
+  <pubDate>2 Oct 24 13:00 +0100</pubDate>
+  <itunes:duration>  </itunes:duration>
+</item>
+<item>
+  <title>Duplicate guid first</title>
+  <guid>dup</guid>
+  <enclosure url="https://cdn.example.com/dup1.mp3"/>
+  <pubDate>Thursday, 03-Oct-2024 10:00:00 CEST</pubDate>
+</item>
+<item>
+  <title>Duplicate guid second</title>
+  <guid>dup</guid>
+  <enclosure url="https://cdn.example.com/dup2.mp3" type="audio/mpeg"/>
+</item>
+<item>
+  <title>Relative enclosure &amp; bad date</title>
+  <guid>rel</guid>
+  <enclosure url="/media/rel.ogg" type=""/>
+  <pubDate>not a date</pubDate>
+  <itunes:duration>abc</itunes:duration>
+</item>
+<item>
+  <title>Not playable</title>
+  <guid>nope</guid>
+  <enclosure url="file:///etc/passwd" type="audio/mpeg"/>
+</item>
+<item>
+  <title>No enclosure at all</title>
+  <guid>none</guid>
+</item>
+<item>
+  <title>Media content only &ndash; HLS</title>
+  <guid>media</guid>
+  <media:content url="https://cdn.example.com/stream/master.m3u8" medium="audio"/>
+  <pubDate>2024-10-05T06:00:00+02:00</pubDate>
+  <itunes:duration>1h 5m</itunes:duration>
+</item>
+<item>
+  <guid>untitled</guid>
+  <enclosure url="https://cdn.example.com/untitled.mp3" type="audio/mpeg"/>
+</item>
+</channel>
+</rss>

@@ -2,6 +2,7 @@
 
 package de.darksoon.radiowave.core.player
 
+import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
 import de.darksoon.radiowave.core.player.visualizer.AudioVisualizerTap
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -442,7 +443,7 @@ class PlayerControllerImplRecoveryTest {
 
     private fun createController(): PlayerControllerImpl {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        return PlayerControllerImpl(context, FakeStationRepository(), fakeSettingsRepository, FakeCoverArtRepository(), AudioVisualizerTap()).also(controllers::add)
+        return PlayerControllerImpl(context, FakeStationRepository(), fakeSettingsRepository, FakeCoverArtRepository(), AudioVisualizerTap(), PlaybackCoordinator()).also(controllers::add)
     }
 
     private fun createBufferingPlayerProxy(bufferedPosition: () -> Long = { 0L }): ExoPlayer {

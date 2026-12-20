@@ -44,6 +44,8 @@ import de.darksoon.radiowave.core.model.PlayerState
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.model.StreamMetadata
 import de.darksoon.radiowave.core.model.duplicateKey
+import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
+import de.darksoon.radiowave.core.player.coordination.PlaybackSource
 import de.darksoon.radiowave.core.player.visualizer.AudioVisualizerTap
 import de.darksoon.radiowave.core.player.visualizer.VisualizerAudioProcessor
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -81,6 +83,8 @@ class PlayerControllerImpl @Inject constructor(
     private val coverArtRepository: de.darksoon.radiowave.core.data.repository.CoverArtRepository,
     // Spectrum tap (visualizer/AudioVisualizerTap.kt), handed to the RenderersFactory.
     private val visualizerTap: AudioVisualizerTap,
+    // Pauses the podcast player when the radio starts (see requestAudioFocus).
+    private val playbackCoordinator: PlaybackCoordinator,
 ) : PlayerController {
 
     private var exoPlayer: ExoPlayer? = null
@@ -1655,6 +1659,9 @@ class PlayerControllerImpl @Inject constructor(
     private enum class AudioFocusResult { GRANTED, DELAYED, FAILED }
 
     private fun requestAudioFocus(): AudioFocusResult {
+        // Every radio start/resume passes here (app, session, recovery): stop a running
+        // podcast first so both never play at once.
+        playbackCoordinator.onPlaybackStarting(PlaybackSource.RADIO)
         val manager = audioManager ?: return AudioFocusResult.GRANTED.also {
             holdsAudioFocus = true
             applyAudibleVolume()

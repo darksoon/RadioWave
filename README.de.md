@@ -212,7 +212,7 @@ Unter `Actions -> Manual Android Build -> Run workflow`.
 ## Datenschutz
 
 - Keine Analytics, keine Werbung, kein Account, keine Tracking-SDKs
-- Favoriten, Verlauf, eigene Sender und Einstellungen werden nur auf dem Geraet gespeichert
+- Favoriten, Verlauf, eigene Sender, Podcast-Abos, Hoerfortschritt und Einstellungen werden nur auf dem Geraet gespeichert
 - Crash-Reports werden nur lokal gespeichert und nur aktiv vom Nutzer geteilt
 
 Eine Internetradio-App muss mit dem Internet sprechen. Das sind alle Verbindungen, die RadioWave aufbaut:
@@ -222,6 +222,8 @@ Eine Internetradio-App muss mit dem Internet sprechen. Das sind alle Verbindunge
 | Radio-Browser-API (`all.api.radio-browser.info`) | Stoebern, Suche, Topliste, Genres/Laender, Abfrage der Stream-Qualitaeten, Sync des Offline-Verzeichnisses | Suchbegriffe, Filter und Sender-IDs, dazu die IP-Adresse | Fuer das Verzeichnis noetig; das Offline-Verzeichnis (Einstellungen -> Speicher & Daten) reduziert Live-Anfragen |
 | Radio-Browser-Klickzaehler (`json/url/<sender-id>`) | Einmal pro Sendersitzung, nachdem der Stream laeuft | Die Sender-ID (und die IP-Adresse) — fliesst in die Beliebtheitsliste der Community | Einstellungen -> Speicher & Daten -> Datenschutz -> „Senderaufrufe an Radio Browser melden“ |
 | iTunes Search API (`itunes.apple.com`) | Wenn ein Sender Interpret/Titel, aber kein eigenes Cover liefert | Interpret und Titel des laufenden Songs (und die IP-Adresse) | Einstellungen -> Speicher & Daten -> Datenschutz -> „Song-Cover online suchen“ (dann erscheint das Senderlogo) |
+| iTunes Search API (`itunes.apple.com`), Podcast-Suche | Nur wenn du im Tab „Podcasts“ suchst | Der Suchbegriff und dein Store-Land (und die IP-Adresse) | Podcast-Suche nicht nutzen; Sendungen stattdessen per RSS-Link hinzufuegen |
+| Server der Podcast-Feeds und -Folgen | Beim Folgen oder Aktualisieren eines Podcasts, beim Abspielen einer Folge und beim OPML-Import | Eine normale HTTP(S)-Anfrage fuer Feed oder Audiodatei (IP-Adresse, User-Agent `RadioWave/1.0`); es gibt keinen RadioWave-Proxy | Keinen Podcasts folgen |
 | Stream-Server der Sender | Waehrend der Wiedergabe | Eine normale HTTP(S)-Anfrage fuer den Stream (IP-Adresse, User-Agent `RadioWave/1.0`) | Gehoert zur Wiedergabe; reine HTTP-Sender lassen sich unter Einstellungen -> Speicher & Daten ausblenden |
 | Server fuer Senderlogos/Cover | Wenn eine Liste, der Player, die Benachrichtigung oder Android Auto ein Logo oder Cover zeigt | Eine Bildanfrage an den im Verzeichniseintrag genannten Server (IP-Adresse) | Nicht einstellbar |
 | Google Cast (Google-Play-Dienste, Default Media Receiver) | Nur beim Oeffnen des Cast-Dialogs oder beim Casten | Geraetesuche im lokalen Netz; beim Casten gehen Stream-URL, Sendername und Logo-URL an das Cast-Geraet, das sich dann selbst mit dem Stream-Server verbindet | Cast nicht nutzen |

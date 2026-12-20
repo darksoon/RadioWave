@@ -1,0 +1,259 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package de.darksoon.radiowave.core.podcast.data
+
+import android.database.sqlite.SQLiteConstraintException
+import de.darksoon.radiowave.core.podcast.db.EpisodeStateEntity
+import de.darksoon.radiowave.core.podcast.db.EpisodeWithState
+import de.darksoon.radiowave.core.podcast.db.PodcastDao
+import de.darksoon.radiowave.core.podcast.db.PodcastEntity
+import de.darksoon.radiowave.core.podcast.db.PodcastWithUnplayed
+import de.darksoon.radiowave.core.podcast.feed.FeedFetchResult
+import de.darksoon.radiowave.core.podcast.feed.FeedFetcher
+import de.darksoon.radiowave.core.podcast.feed.FeedParseException
+import de.darksoon.radiowave.core.podcast.feed.ParsedFeed
+import de.darksoon.radiowave.core.podcast.feed.RssParser
+import de.darksoon.radiowave.core.podcast.model.Episode
+import de.darksoon.radiowave.core.podcast.model.Podcast
+import de.darksoon.radiowave.core.podcast.opml.Opml
+import de.darksoon.radiowave.core.podcast.opml.OpmlEntry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/** Why adding or refreshing a feed failed (mapped to a message in the UI). */
+enum class FeedError { INVALID_URL, NETWORK, HTTP, NOT_A_FEED, TOO_LARGE }
+
+sealed interface SubscribeResult {
+    data class Subscribed(val podcastId: Long) : SubscribeResult
+    data class AlreadySubscribed(val podcastId: Long) : SubscribeResult
+    data class Failed(val error: FeedError, val httpCode: Int? = null) : SubscribeResult
+}
+
+data class RefreshSummary(val refreshed: Int, val failed: Int)
+
+data class OpmlImportResult(val added: Int, val alreadySubscribed: Int, val failed: Int)
+
+/**
+ * Subscriptions, episodes and listening progress. Everything is stored only on the device
+ * (PodcastDatabase); feeds are fetched directly from their publishers.
+ */
+class PodcastRepository(
+    private val dao: PodcastDao,
+    private val fetcher: FeedFetcher,
+    private val parser: RssParser = RssParser(),
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    // One refresh at a time per process: a pull-to-refresh during an OPML import must not
+    // merge the same feed twice in parallel.
+    private val refreshMutex = Mutex()
+
+    fun observePodcasts(): Flow<List<Podcast>> = dao.observePodcasts().map { list -> list.map { it.toModel() } }
+
+    fun observePodcast(id: Long): Flow<Podcast?> = dao.observePodcast(id).map { it?.toModel(unplayed = 0) }
+
+    fun observeEpisodes(podcastId: Long): Flow<List<Episode>> =
+        dao.observeEpisodes(podcastId).map { list -> list.map { it.toModel() } }
+
+    fun observeEpisode(episodeId: Long): Flow<Episode?> = dao.observeEpisode(episodeId).map { it?.toModel() }
+
+    suspend fun getEpisode(episodeId: Long): Episode? = dao.getEpisode(episodeId)?.toModel()
+
+    suspend fun getPodcast(id: Long): Podcast? = dao.getPodcast(id)?.toModel(unplayed = 0)
+
+    /** Fetches and parses [input] (a feed link as typed/pasted) and subscribes to it. */
+    suspend fun subscribe(input: String): SubscribeResult {
+        val url = FeedUrls.normalize(input) ?: return SubscribeResult.Failed(FeedError.INVALID_URL)
+        dao.getPodcastByFeedUrl(url)?.let { return SubscribeResult.AlreadySubscribed(it.id) }
+        return refreshMutex.withLock { subscribeLocked(url) }
+    }
+
+    private suspend fun subscribeLocked(url: String): SubscribeResult {
+        val fetched = when (val result = fetcher.fetch(url)) {
+            is FeedFetchResult.Success -> result
+            is FeedFetchResult.HttpError -> return SubscribeResult.Failed(FeedError.HTTP, result.code)
+            is FeedFetchResult.NetworkError -> return SubscribeResult.Failed(FeedError.NETWORK)
+            FeedFetchResult.TooLarge -> return SubscribeResult.Failed(FeedError.TOO_LARGE)
+            // No validators were sent, so a 304 here is a broken server.
+            is FeedFetchResult.NotModified -> return SubscribeResult.Failed(FeedError.HTTP, 304)
+        }
+        val feed = parse(fetched) ?: return SubscribeResult.Failed(FeedError.NOT_A_FEED)
+        // Redirect targets: a feed reached through 301/308 is stored under its new address.
+        val storedUrl = feed.newFeedUrl ?: if (fetched.permanentlyMoved) fetched.finalUrl else url
+        dao.getPodcastByFeedUrl(storedUrl)?.let { return SubscribeResult.AlreadySubscribed(it.id) }
+        val now = clock()
+        val podcastId = try {
+            dao.insertPodcast(
+                PodcastEntity(
+                    feedUrl = storedUrl,
+                    title = feed.title,
+                    author = feed.author,
+                    description = feed.description,
+                    artworkUrl = feed.artworkUrl,
+                    websiteUrl = feed.websiteUrl,
+                    etag = fetched.etag,
+                    lastModified = fetched.lastModified,
+                    lastRefreshedAtMs = now,
+                    subscribedAtMs = now,
+                ),
+            )
+        } catch (e: SQLiteConstraintException) {
+            return dao.getPodcastByFeedUrl(storedUrl)?.let { SubscribeResult.AlreadySubscribed(it.id) }
+                ?: SubscribeResult.Failed(FeedError.HTTP)
+        }
+        storeEpisodes(podcastId, feed)
+        return SubscribeResult.Subscribed(podcastId)
+    }
+
+    suspend fun unsubscribe(podcastId: Long) = dao.deletePodcast(podcastId)
+
+    /** Refreshes one podcast. Returns null on success, otherwise the reason. */
+    suspend fun refresh(podcastId: Long): FeedError? = refreshMutex.withLock { refreshLocked(podcastId) }
+
+    suspend fun refreshAll(): RefreshSummary = refreshMutex.withLock {
+        var ok = 0
+        var failed = 0
+        dao.getPodcasts().forEach { podcast ->
+            if (refreshLocked(podcast.id) == null) ok++ else failed++
+        }
+        RefreshSummary(refreshed = ok, failed = failed)
+    }
+
+    private suspend fun refreshLocked(podcastId: Long): FeedError? {
+        val podcast = dao.getPodcast(podcastId) ?: return null
+        val now = clock()
+        return when (val result = fetcher.fetch(podcast.feedUrl, podcast.etag, podcast.lastModified)) {
+            is FeedFetchResult.NotModified -> {
+                dao.updatePodcast(
+                    podcast.copy(
+                        feedUrl = movedUrl(podcast, result.permanentlyMoved, result.finalUrl, null),
+                        lastRefreshedAtMs = now,
+                    ),
+                )
+                null
+            }
+            is FeedFetchResult.Success -> {
+                val feed = parse(result) ?: return FeedError.NOT_A_FEED
+                dao.updatePodcast(
+                    podcast.copy(
+                        feedUrl = movedUrl(podcast, result.permanentlyMoved, result.finalUrl, feed.newFeedUrl),
+                        title = feed.title,
+                        author = feed.author,
+                        description = feed.description,
+                        artworkUrl = feed.artworkUrl ?: podcast.artworkUrl,
+                        websiteUrl = feed.websiteUrl ?: podcast.websiteUrl,
+                        etag = result.etag,
+                        lastModified = result.lastModified,
+                        lastRefreshedAtMs = now,
+                    ),
+                )
+                storeEpisodes(podcastId, feed)
+                null
+            }
+            is FeedFetchResult.HttpError -> FeedError.HTTP
+            is FeedFetchResult.NetworkError -> FeedError.NETWORK
+            FeedFetchResult.TooLarge -> FeedError.TOO_LARGE
+        }
+    }
+
+    /** New feed URL after a permanent move — unless another subscription already uses it. */
+    private suspend fun movedUrl(podcast: PodcastEntity, permanentlyMoved: Boolean, finalUrl: String, newFeedUrl: String?): String {
+        val candidate = newFeedUrl ?: if (permanentlyMoved) finalUrl else return podcast.feedUrl
+        if (candidate == podcast.feedUrl) return podcast.feedUrl
+        val clash = dao.getPodcastByFeedUrl(candidate)
+        return if (clash == null || clash.id == podcast.id) candidate else podcast.feedUrl
+    }
+
+    private suspend fun parse(result: FeedFetchResult.Success): ParsedFeed? = withContext(Dispatchers.Default) {
+        try {
+            parser.parse(result.bytes, baseUrl = result.finalUrl)
+        } catch (e: FeedParseException) {
+            null
+        }
+    }
+
+    private suspend fun storeEpisodes(podcastId: Long, feed: ParsedFeed) {
+        val existing = dao.getEpisodeEntities(podcastId)
+        val merge = EpisodeMerger.merge(podcastId, existing, feed.episodes)
+        dao.applyEpisodeMerge(inserts = merge.inserts, updates = merge.updates)
+    }
+
+    // --- Listening progress ---
+
+    suspend fun savePosition(episodeId: Long, positionMs: Long, durationMs: Long?) {
+        val current = dao.getState(episodeId)
+        // Within the last 30 s of a known duration the episode counts as played.
+        val nearEnd = durationMs != null && durationMs > 0 && positionMs >= durationMs - PLAYED_THRESHOLD_MS
+        dao.upsertState(
+            EpisodeStateEntity(
+                episodeId = episodeId,
+                positionMs = if (nearEnd) 0L else positionMs.coerceAtLeast(0L),
+                played = nearEnd || (current?.played == true && positionMs <= 0L),
+                updatedAtMs = clock(),
+            ),
+        )
+    }
+
+    suspend fun setPlayed(episodeId: Long, played: Boolean) {
+        dao.upsertState(EpisodeStateEntity(episodeId = episodeId, positionMs = 0L, played = played, updatedAtMs = clock()))
+    }
+
+    // --- OPML ---
+
+    suspend fun exportOpml(): String {
+        val entries = dao.getPodcasts().map { OpmlEntry(feedUrl = it.feedUrl, title = it.title, websiteUrl = it.websiteUrl) }
+        return Opml.write(entries)
+    }
+
+    /** Subscribes to every feed of an OPML file. Throws [FeedParseException] if it isn't OPML. */
+    suspend fun importOpml(bytes: ByteArray): OpmlImportResult {
+        val entries = withContext(Dispatchers.Default) { Opml.parse(bytes) }
+        var added = 0
+        var existing = 0
+        var failed = 0
+        entries.forEach { entry ->
+            when (subscribe(entry.feedUrl)) {
+                is SubscribeResult.Subscribed -> added++
+                is SubscribeResult.AlreadySubscribed -> existing++
+                is SubscribeResult.Failed -> failed++
+            }
+        }
+        return OpmlImportResult(added = added, alreadySubscribed = existing, failed = failed)
+    }
+
+    companion object {
+        const val PLAYED_THRESHOLD_MS = 30_000L
+    }
+}
+
+private fun PodcastWithUnplayed.toModel() = podcast.toModel(unplayed = unplayedCount)
+
+private fun PodcastEntity.toModel(unplayed: Int) = Podcast(
+    id = id,
+    feedUrl = feedUrl,
+    title = title,
+    author = author,
+    description = description,
+    artworkUrl = artworkUrl,
+    websiteUrl = websiteUrl,
+    lastRefreshedAtMs = lastRefreshedAtMs,
+    unplayedCount = unplayed,
+)
+
+private fun EpisodeWithState.toModel() = Episode(
+    id = episode.id,
+    podcastId = episode.podcastId,
+    guid = episode.guid,
+    title = episode.title,
+    description = episode.description,
+    audioUrl = episode.audioUrl,
+    mimeType = episode.mimeType,
+    publishedAtMs = episode.publishedAtMs,
+    durationMs = episode.durationMs,
+    artworkUrl = episode.artworkUrl,
+    positionMs = positionMs,
+    played = played,
+)

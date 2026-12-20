@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="podcast_notification_channel_name">Podcast-Wiedergabe</string>
+    <string name="podcast_skip_back">15 Sekunden zurück</string>
+    <string name="podcast_skip_forward">30 Sekunden vor</string>
+</resources>

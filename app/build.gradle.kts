@@ -84,6 +84,7 @@ dependencies {
     implementation(project(":core:core-player"))
     implementation(project(":core:core-cast"))
     implementation(project(":core:core-ui"))
+    implementation(project(":core:core-podcast"))
 
     implementation(libs.media3.cast)
     implementation(libs.google.material)
@@ -96,6 +97,7 @@ dependencies {
     implementation(project(":feature:feature-savedtracks"))
     implementation(project(":feature:feature-settings"))
     implementation(project(":feature:feature-widget"))
+    implementation(project(":feature:feature-podcasts"))
     
     implementation(project(":auto"))
     
