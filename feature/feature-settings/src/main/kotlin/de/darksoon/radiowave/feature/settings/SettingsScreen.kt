@@ -679,6 +679,8 @@ fun SettingsScreen(
                 R.string.settings_alarm_days_title,
                 R.string.settings_alarm_station_title,
                 R.string.settings_alarm_ramp_title,
+                R.string.settings_alarm_volume_title,
+                R.string.settings_alarm_snooze_title,
             ),
         ) {
             AlarmSettings(viewModel = viewModel, settings = settingsFlow.value)

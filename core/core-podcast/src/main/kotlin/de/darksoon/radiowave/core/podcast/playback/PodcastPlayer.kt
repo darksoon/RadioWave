@@ -374,6 +374,9 @@ class PodcastPlayer @Inject constructor(
                 )
             }
             if (playbackState == Player.STATE_ENDED) {
+                // Sleep timer "until the end of the episode": playback stops here (there is
+                // no queue to continue with), the timer ends.
+                coordinator.onEpisodeEnded()
                 val episodeId = player.currentMediaItem?.mediaId?.toLongOrNull() ?: return
                 scope.launch { safeWrite { repository.setPlayed(episodeId, true) } }
                 _state.update { it.copy(isPlaying = false, positionMs = 0L) }

@@ -559,6 +559,7 @@ fun RadioWaveMainScreen(
     // than recreated (e.g. swiped away from Recents), which silently defeated the sleep
     // timer while the foreground playback service kept streaming. See setSleepTimer().
     val sleepTimerEndsAtElapsedMs by homeViewModel.sleepTimerEndsAtElapsedMs.collectAsStateWithLifecycle()
+    val sleepTimerMode by homeViewModel.sleepTimerMode.collectAsStateWithLifecycle()
     // Local UI state — initialised from DataStore once, then driven by user
     // actions (Skip/Finish/RestartOnboarding). Re-keying on the flow value
     // would clobber the "Restart Onboarding" button: as soon as DataStore
@@ -949,6 +950,8 @@ fun RadioWaveMainScreen(
                         },
                         onSleepTimerExtend = { homeViewModel.extendSleepTimer(15) },
                         sleepTimerEndsAtElapsedMs = sleepTimerEndsAtElapsedMs,
+                        sleepTimerMode = sleepTimerMode,
+                        onSleepTimerUntilTrackEnd = { homeViewModel.setSleepTimerUntilTrackEnd() },
                         onDismiss = { showFullscreenPlayer = false },
                         modifier = Modifier.fillMaxSize(),
                     )

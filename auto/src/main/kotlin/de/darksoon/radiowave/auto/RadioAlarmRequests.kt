@@ -31,6 +31,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Plays the chosen favorite (or the last station), optionally fading in. If no stream plays
  * within [STREAM_WAIT_MS] (no network, Wi-Fi-only lock on mobile data, dead stream) the
  * separate [AlarmToneService] rings the system alarm tone, so the alarm always wakes the user.
+ * Either way that service then offers "Snooze / Off" in its own notification. A snoozed alarm
+ * comes back as [PlaybackServiceIntents.EXTRA_SNOOZE]: it rings like the regular one but
+ * leaves the regular schedule alone.
  * This service itself only keeps the usual media foreground state (as for a widget tap).
  */
 internal class RadioAlarmRequests(
@@ -50,7 +53,10 @@ internal class RadioAlarmRequests(
     fun isAlarmRequest(intent: Intent?): Boolean =
         intent?.action == PlaybackServiceIntents.ACTION_ALARM
 
-    fun handle(@Suppress("UNUSED_PARAMETER") intent: Intent, startId: Int) {
+    fun handle(intent: Intent, startId: Int) {
+        val snooze = intent.getBooleanExtra(PlaybackServiceIntents.EXTRA_SNOOZE, false)
+        // A snooze rings once: it is used up now (also clears its stored time).
+        if (snooze) AlarmScheduler.cancelSnooze(service)
         // startForegroundService() obligation of this service: the media notification, as for
         // a widget tap.
         if (!widgetRequests.enterForeground()) {
@@ -58,13 +64,18 @@ internal class RadioAlarmRequests(
             return
         }
         val state = playerController.playerState.value
-        val asleepWithRadio = radioPlayerManager.sleepTimerEndsAtElapsedMs.value != null
+        // Any sleep timer (also "until the end of the track/episode") means: fell asleep.
+        val asleepWithRadio = radioPlayerManager.sleepTimerMode.value != null
         if (state.isActive() && !asleepWithRadio) {
             // Radio already playing without a sleep timer: the user is awake (or listening).
             // Only plan the next alarm.
+            if (snooze) {
+                AlarmToneService.clearSnoozeNotice(service)
+                AlarmVolumeStore.clear(service)
+            }
             ringJob?.cancel()
             ringJob = scope.launch {
-                planNext(settingsRepository.data.first())
+                if (!snooze) planNext(settingsRepository.data.first())
                 service.stopSelf(startId)
             }
             return
@@ -76,7 +87,7 @@ internal class RadioAlarmRequests(
             // Local, so a newer alarm can't release this job's lock (or the other way round).
             val wakeLock = acquireWakeLock()
             try {
-                ring(startId, armed)
+                ring(startId, armed, snooze)
             } finally {
                 // Playing: ExoPlayer's own wake lock (wake mode) has taken over.
                 wakeLock?.takeIf { it.isHeld }?.release()
@@ -97,10 +108,12 @@ internal class RadioAlarmRequests(
         }
     }
 
-    private suspend fun ring(startId: Int, toneArmed: Boolean) {
+    private suspend fun ring(startId: Int, toneArmed: Boolean, snooze: Boolean) {
         val settings = settingsRepository.data.first()
-        planNext(settings)
-        if (!settings.alarmEnabled) {
+        // A snooze leaves the regular plan alone and rings even after a one-time alarm
+        // switched itself off.
+        if (!snooze) planNext(settings)
+        if (!snooze && !settings.alarmEnabled) {
             Log.i(LOG_TAG, "Alarm fired while disabled, ignoring")
             AlarmToneService.disarm(service)
             leave(startId)
@@ -109,16 +122,18 @@ internal class RadioAlarmRequests(
         if (isCallActive()) {
             // Never ring into a phone call.
             Log.i(LOG_TAG, "Alarm skipped: call active")
+            // A skipped snooze ends that alarm; nothing will offer "Off" for its volume.
+            if (snooze) AlarmVolumeStore.clear(service)
             AlarmToneService.disarm(service)
             leave(startId)
             return
         }
-        // A sleep timer would stop (or fade out) the alarm stream later; the volume writes of
-        // its fade-out and our fade-in would also fight each other.
+        // A sleep timer (of any kind) would stop (or fade out) the alarm stream later; the
+        // volume writes of its fade-out and our fade-in would also fight each other.
         radioPlayerManager.setSleepTimer(null)
         // Muted from last night: an alarm must be audible.
         if (playerController.playerState.value.isMuted) playerController.toggleMute()
-        ensureAudible()
+        ensureAudible(settings.alarmVolumePercent)
 
         val current = playerController.playerState.value
         val playing = if (current.isActive()) {
@@ -132,14 +147,18 @@ internal class RadioAlarmRequests(
             station != null && startStream(station, settings.alarmRampUp)
         }
         if (playing) {
-            AlarmToneService.disarm(service)
+            AlarmToneService.playing(
+                service,
+                settings.alarmSnoozeMinutes,
+                playerController.playerState.value.currentStation?.name,
+            )
             if (settings.alarmRampUp && !current.isActive()) fadeIn()
             return
         }
         Log.w(LOG_TAG, "Alarm stream did not start, ringing the fallback tone")
         // Stop the stream attempt (retries, failover) so it can't start over the tone.
         runCatching { playerController.pauseForExternalPlayback() }
-        if (toneArmed) AlarmToneService.ring(service)
+        if (toneArmed) AlarmToneService.ring(service, settings.alarmSnoozeMinutes)
         leave(startId)
     }
 
@@ -178,16 +197,19 @@ internal class RadioAlarmRequests(
         player.volume = 1f
     }
 
-    /** A muted phone would make the alarm silent: lift media and alarm volume to a minimum. */
-    private fun ensureAudible() {
+    /**
+     * Media volume to the alarm's own level (restored on "Off", see [AlarmVolumeStore]); the
+     * alarm stream (fallback tone) only up to a minimum, so a muted phone still rings.
+     */
+    private fun ensureAudible(volumePercent: Int) {
+        AlarmVolumeStore.apply(service, volumePercent)
         val audio = service.getSystemService(AudioManager::class.java) ?: return
-        for (stream in intArrayOf(AudioManager.STREAM_MUSIC, AudioManager.STREAM_ALARM)) {
-            runCatching {
-                val max = audio.getStreamMaxVolume(stream)
-                val min = (max * MIN_VOLUME_FRACTION).toInt().coerceAtLeast(1)
-                if (audio.getStreamVolume(stream) < min) audio.setStreamVolume(stream, min, 0)
-            }.onFailure { Log.w(LOG_TAG, "Could not raise volume of stream $stream", it) }
-        }
+        val stream = AudioManager.STREAM_ALARM
+        runCatching {
+            val max = audio.getStreamMaxVolume(stream)
+            val min = (max * MIN_VOLUME_FRACTION).toInt().coerceAtLeast(1)
+            if (audio.getStreamVolume(stream) < min) audio.setStreamVolume(stream, min, 0)
+        }.onFailure { Log.w(LOG_TAG, "Could not raise the alarm volume", it) }
     }
 
     /**

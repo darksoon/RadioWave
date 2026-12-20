@@ -24,7 +24,12 @@ import java.time.ZonedDateTime
  */
 object AlarmScheduler {
     private const val LOG_TAG = "RadioWaveAlarm"
-    private const val REQUEST_CODE = 0x4A1A
+    internal const val REQUEST_CODE = 0x4A1A
+
+    /** Snooze: its own PendingIntent, so it never replaces or cancels the regular alarm. */
+    internal const val SNOOZE_REQUEST_CODE = 0x4A1C
+    private const val SNOOZE_PREFS = "alarm_snooze"
+    private const val KEY_SNOOZE_AT = "trigger_at"
 
     fun canScheduleExact(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
@@ -68,6 +73,59 @@ object AlarmScheduler {
         }
     }
 
+    /**
+     * Rings the alarm again [minutes] after now (see [AlarmSchedule.snoozeTriggerAtMs]), as a
+     * one-time alarm next to the regular one, which stays as it is. Returns the trigger time
+     * in epoch millis, or null when exact alarms aren't allowed.
+     */
+    fun snooze(context: Context, minutes: Int, nowMs: Long = System.currentTimeMillis()): Long? {
+        val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return null
+        if (!canScheduleExact(context)) return null
+        val triggerAt = AlarmSchedule.snoozeTriggerAtMs(nowMs, minutes)
+        return if (registerSnooze(context, alarmManager, triggerAt)) {
+            snoozePrefs(context).edit().putLong(KEY_SNOOZE_AT, triggerAt).apply()
+            triggerAt
+        } else {
+            null
+        }
+    }
+
+    /** Ends a pending snooze (the user turned it off, or it is ringing now). */
+    fun cancelSnooze(context: Context) {
+        context.getSystemService(AlarmManager::class.java)?.cancel(snoozeOperation(context))
+        snoozePrefs(context).edit().remove(KEY_SNOOZE_AT).apply()
+    }
+
+    /** Trigger time of the pending snooze in epoch millis, or null. */
+    fun snoozedUntil(context: Context): Long? =
+        snoozePrefs(context).getLong(KEY_SNOOZE_AT, 0L).takeIf { it > 0L }
+
+    /**
+     * AlarmManager forgets alarms on reboot: registers a still pending snooze again. A snooze
+     * whose time passed while the phone was off is dropped (it would ring late, out of the blue).
+     */
+    fun restoreSnooze(context: Context, nowMs: Long = System.currentTimeMillis()) {
+        val triggerAt = snoozedUntil(context) ?: return
+        val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
+        if (triggerAt <= nowMs || !canScheduleExact(context) || !registerSnooze(context, alarmManager, triggerAt)) {
+            cancelSnooze(context)
+        }
+    }
+
+    private fun registerSnooze(context: Context, alarmManager: AlarmManager, triggerAt: Long): Boolean = try {
+        alarmManager.setAlarmClock(
+            AlarmManager.AlarmClockInfo(triggerAt, showIntent(context, SNOOZE_REQUEST_CODE)),
+            snoozeOperation(context),
+        )
+        true
+    } catch (e: SecurityException) {
+        Log.w(LOG_TAG, "Exact alarm not permitted (snooze)", e)
+        false
+    }
+
+    private fun snoozePrefs(context: Context) =
+        context.applicationContext.getSharedPreferences(SNOOZE_PREFS, Context.MODE_PRIVATE)
+
     private fun operation(context: Context): PendingIntent =
         PendingIntent.getForegroundService(
             context,
@@ -76,12 +134,20 @@ object AlarmScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+    internal fun snoozeOperation(context: Context): PendingIntent =
+        PendingIntent.getForegroundService(
+            context,
+            SNOOZE_REQUEST_CODE,
+            PlaybackServiceIntents.alarm(context, snooze = true),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
     /** Tapping the alarm in the system UI (status bar / clock) opens the app. */
-    private fun showIntent(context: Context): PendingIntent? {
+    private fun showIntent(context: Context, requestCode: Int = REQUEST_CODE): PendingIntent? {
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return null
         return PendingIntent.getActivity(
             context,
-            REQUEST_CODE,
+            requestCode,
             launch,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

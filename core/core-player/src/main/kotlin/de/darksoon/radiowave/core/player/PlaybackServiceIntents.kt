@@ -32,6 +32,9 @@ object PlaybackServiceIntents {
 
     const val EXTRA_STATION_UUID = "de.darksoon.radiowave.extra.STATION_UUID"
 
+    /** On [ACTION_ALARM]: this is a snoozed alarm ringing again, not the regular one. */
+    const val EXTRA_SNOOZE = "de.darksoon.radiowave.extra.ALARM_SNOOZE"
+
     /**
      * Per-install secret carried by every widget intent. The playback service is exported
      * (Android Auto binds to it), so without this any app could send these actions and
@@ -79,8 +82,9 @@ object PlaybackServiceIntents {
             .setComponent(serviceComponent(context))
             .putExtra(EXTRA_TOKEN, token(context))
 
-    fun alarm(context: Context): Intent =
+    fun alarm(context: Context, snooze: Boolean = false): Intent =
         Intent(ACTION_ALARM)
             .setComponent(serviceComponent(context))
             .putExtra(EXTRA_TOKEN, token(context))
+            .apply { if (snooze) putExtra(EXTRA_SNOOZE, true) }
 }

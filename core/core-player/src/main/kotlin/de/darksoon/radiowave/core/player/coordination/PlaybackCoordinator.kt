@@ -48,6 +48,24 @@ class PlaybackCoordinator @Inject constructor() {
 
     /** [source] is about to play: pause every other registered player. */
     fun onPlaybackStarting(source: PlaybackSource) = pauseAll(except = source)
+
+    @Volatile
+    private var episodeEndListener: (() -> Unit)? = null
+
+    /** The sleep timer ("until the end of the episode") listens here; null removes it. */
+    fun setEpisodeEndListener(listener: (() -> Unit)?) {
+        episodeEndListener = listener
+    }
+
+    /** A podcast episode played to its end. Delivered on the main thread. */
+    fun onEpisodeEnded() {
+        val listener = episodeEndListener ?: return
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            runCatching(listener)
+        } else {
+            mainHandler.post { runCatching(listener) }
+        }
+    }
 }
 
 enum class PlaybackSource {

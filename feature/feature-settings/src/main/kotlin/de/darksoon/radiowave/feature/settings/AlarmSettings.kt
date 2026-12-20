@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -153,6 +154,31 @@ internal fun AlarmSettings(viewModel: SettingsViewModel, settings: AppSettingsSt
         subtitle = stringResource(R.string.settings_alarm_ramp_subtitle),
         checked = settings.alarmRampUp,
         onCheckedChange = { checked -> viewModel.setAlarmRampUp(checked) },
+    )
+
+    val volumeOptions = AlarmSchedule.VOLUME_PERCENTS.map { percent ->
+        ChoiceOption(percent.toString(), stringResource(R.string.settings_alarm_volume_value, percent))
+    }
+    SettingChoiceRow(
+        title = stringResource(R.string.settings_alarm_volume_title),
+        options = volumeOptions,
+        selectedValue = settings.alarmVolumePercent.toString(),
+        onSelected = { value -> value.toIntOrNull()?.let(viewModel::setAlarmVolumePercent) },
+        hint = stringResource(R.string.settings_alarm_volume_hint),
+    )
+
+    val snoozeOptions = AlarmSchedule.SNOOZE_MINUTES.map { minutes ->
+        ChoiceOption(
+            minutes.toString(),
+            pluralStringResource(R.plurals.settings_alarm_snooze_value, minutes, minutes),
+        )
+    }
+    SettingChoiceRow(
+        title = stringResource(R.string.settings_alarm_snooze_title),
+        options = snoozeOptions,
+        selectedValue = settings.alarmSnoozeMinutes.toString(),
+        onSelected = { value -> value.toIntOrNull()?.let(viewModel::setAlarmSnoozeMinutes) },
+        hint = stringResource(R.string.settings_alarm_snooze_hint),
     )
 }
 

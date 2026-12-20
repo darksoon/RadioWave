@@ -20,6 +20,8 @@
     <string name="player_sleep_timer_60m">60 minutes</string>
     <string name="player_sleep_timer_90m">90 minutes</string>
     <string name="player_sleep_timer_off">Turn off sleep timer</string>
+    <string name="player_sleep_timer_track_end">Until the end of the track (max. 20 min)</string>
+    <string name="player_sleep_timer_active_track_end">Sleep at the end of the track</string>
     <string name="player_similar_stations">Similar Stations</string>
     <string name="player_casting_to_tv">Playing on TV</string>
     <string name="player_error_network">Connection lost — check your network</string>

@@ -50,3 +50,37 @@ class AlarmScheduleTest {
         assertEquals(29, next.dayOfMonth)
     }
 }
+
+class AlarmSnoozeTest {
+    @Test
+    fun `snooze rings the chosen minutes after the started minute`() {
+        // 2026-12-21 07:00:40 UTC
+        val now = java.time.Instant.parse("2026-12-21T07:00:40Z").toEpochMilli()
+        val expected = java.time.Instant.parse("2026-12-21T07:09:00Z").toEpochMilli()
+        assertEquals(expected, AlarmSchedule.snoozeTriggerAtMs(now, 9))
+        assertEquals(java.time.Instant.parse("2026-12-21T07:05:00Z").toEpochMilli(), AlarmSchedule.snoozeTriggerAtMs(now, 5))
+        assertEquals(java.time.Instant.parse("2026-12-21T07:15:00Z").toEpochMilli(), AlarmSchedule.snoozeTriggerAtMs(now, 15))
+    }
+
+    @Test
+    fun `snooze on a full minute is exactly the duration later`() {
+        val now = java.time.Instant.parse("2026-12-21T07:00:00Z").toEpochMilli()
+        assertEquals(now + 10 * 60_000L, AlarmSchedule.snoozeTriggerAtMs(now, 10))
+    }
+
+    @Test
+    fun `unknown snooze length falls back to nine minutes`() {
+        assertEquals(9, AlarmSchedule.sanitizeSnoozeMinutes(7))
+        assertEquals(9, AlarmSchedule.sanitizeSnoozeMinutes(0))
+        assertEquals(15, AlarmSchedule.sanitizeSnoozeMinutes(15))
+        val now = java.time.Instant.parse("2026-12-21T07:00:00Z").toEpochMilli()
+        assertEquals(now + 9 * 60_000L, AlarmSchedule.snoozeTriggerAtMs(now, -3))
+    }
+
+    @Test
+    fun `alarm volume percent is clamped`() {
+        assertEquals(10, AlarmSchedule.sanitizeVolumePercent(0))
+        assertEquals(100, AlarmSchedule.sanitizeVolumePercent(150))
+        assertEquals(50, AlarmSchedule.sanitizeVolumePercent(50))
+    }
+}

@@ -75,6 +75,10 @@ data class AppSettingsState(
     /** Favorite to wake up with; null = last played station. */
     val alarmStationUuid: String? = null,
     val alarmRampUp: Boolean = true,
+    /** One of [AlarmSchedule.SNOOZE_MINUTES]. */
+    val alarmSnoozeMinutes: Int = AlarmSchedule.DEFAULT_SNOOZE_MINUTES,
+    /** Media volume while the alarm plays, percent of the maximum. */
+    val alarmVolumePercent: Int = AlarmSchedule.DEFAULT_VOLUME_PERCENT,
     val restoreLastView: Boolean = false,
     val lastViewRoute: String? = null,
     val lastViewPlayerOpen: Boolean = false,
@@ -151,6 +155,8 @@ open class SettingsRepository @Inject constructor(
         val ALARM_DAYS = intPreferencesKey(AppSettings.KEY_ALARM_DAYS)
         val ALARM_STATION_UUID = stringPreferencesKey(AppSettings.KEY_ALARM_STATION_UUID)
         val ALARM_RAMP_UP = booleanPreferencesKey(AppSettings.KEY_ALARM_RAMP_UP)
+        val ALARM_SNOOZE_MINUTES = intPreferencesKey(AppSettings.KEY_ALARM_SNOOZE_MINUTES)
+        val ALARM_VOLUME_PERCENT = intPreferencesKey(AppSettings.KEY_ALARM_VOLUME_PERCENT)
         val RESTORE_LAST_VIEW = booleanPreferencesKey(AppSettings.KEY_RESTORE_LAST_VIEW)
         val LAST_VIEW_ROUTE = stringPreferencesKey(AppSettings.KEY_LAST_VIEW_ROUTE)
         val LAST_VIEW_PLAYER_OPEN = booleanPreferencesKey(AppSettings.KEY_LAST_VIEW_PLAYER_OPEN)
@@ -296,6 +302,12 @@ open class SettingsRepository @Inject constructor(
         if (uuid.isNullOrBlank()) it.remove(Keys.ALARM_STATION_UUID) else it[Keys.ALARM_STATION_UUID] = uuid
     }
     suspend fun setAlarmRampUp(v: Boolean) = edit { it[Keys.ALARM_RAMP_UP] = v }
+    suspend fun setAlarmSnoozeMinutes(minutes: Int) = edit {
+        it[Keys.ALARM_SNOOZE_MINUTES] = AlarmSchedule.sanitizeSnoozeMinutes(minutes)
+    }
+    suspend fun setAlarmVolumePercent(percent: Int) = edit {
+        it[Keys.ALARM_VOLUME_PERCENT] = AlarmSchedule.sanitizeVolumePercent(percent)
+    }
     suspend fun setRestoreLastView(v: Boolean) = edit { it[Keys.RESTORE_LAST_VIEW] = v }
     suspend fun setLastView(route: String, playerOpen: Boolean) = edit {
         it[Keys.LAST_VIEW_ROUTE] = route
@@ -373,6 +385,12 @@ open class SettingsRepository @Inject constructor(
             alarmDays = this[Keys.ALARM_DAYS] ?: AlarmSchedule.DAYS_WEEKDAYS,
             alarmStationUuid = this[Keys.ALARM_STATION_UUID],
             alarmRampUp = this[Keys.ALARM_RAMP_UP] ?: true,
+            alarmSnoozeMinutes = AlarmSchedule.sanitizeSnoozeMinutes(
+                this[Keys.ALARM_SNOOZE_MINUTES] ?: AlarmSchedule.DEFAULT_SNOOZE_MINUTES,
+            ),
+            alarmVolumePercent = AlarmSchedule.sanitizeVolumePercent(
+                this[Keys.ALARM_VOLUME_PERCENT] ?: AlarmSchedule.DEFAULT_VOLUME_PERCENT,
+            ),
             restoreLastView = this[Keys.RESTORE_LAST_VIEW] ?: false,
             lastViewRoute = this[Keys.LAST_VIEW_ROUTE],
             lastViewPlayerOpen = this[Keys.LAST_VIEW_PLAYER_OPEN] ?: false,

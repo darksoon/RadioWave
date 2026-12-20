@@ -95,6 +95,11 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
+        <!-- Radio alarm: "Off" in the "Snoozing until …" notification. -->
+        <receiver
+            android:name="de.darksoon.radiowave.auto.AlarmActionReceiver"
+            android:exported="false" />
+
         <!-- Radio alarm: re-register after reboot / update / clock changes / access granted. -->
         <receiver
             android:name=".AlarmRescheduleReceiver"
