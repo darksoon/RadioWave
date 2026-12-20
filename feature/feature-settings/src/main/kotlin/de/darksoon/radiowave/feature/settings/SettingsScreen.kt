@@ -208,6 +208,7 @@ fun SettingsScreen(
     // Verlauf löschen fragt jetzt per Dialog nach (settings_history_explanation);
     // der Toast „Verlauf gelöscht“ ist entfallen (String im Build entfernt).
     var showClearHistoryDialog by rememberSaveable { mutableStateOf(false) }
+    var showClearSongHistoryDialog by rememberSaveable { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
 
     // SAF pickers for favorites export/import. Declared unconditionally so the launcher's
@@ -1071,6 +1072,28 @@ fun SettingsScreen(
             )
         },
         SettingsEntry(
+            key = "song_history",
+            category = SettingsCategory.PRIVACY,
+            searchTerms = listOf(
+                R.string.settings_song_history_title,
+                R.string.settings_song_history_subtitle,
+                R.string.settings_song_history_clear,
+            ),
+        ) {
+            SettingToggleRow(
+                title = stringResource(R.string.settings_song_history_title),
+                subtitle = stringResource(R.string.settings_song_history_subtitle),
+                checked = settingsFlow.value.songHistoryEnabled,
+                onCheckedChange = { checked -> viewModel.setSongHistoryEnabled(checked) },
+            )
+            SettingActionRow(
+                title = stringResource(R.string.settings_song_history_clear),
+                subtitle = stringResource(R.string.settings_song_history_clear_subtitle),
+                actionLabel = stringResource(R.string.settings_song_history_clear_action),
+                onActionClick = { showClearSongHistoryDialog = true },
+            )
+        },
+        SettingsEntry(
             key = "support",
             category = SettingsCategory.INFO,
             searchTerms = listOf(R.string.settings_home_support_title, R.string.settings_testers_title),
@@ -1264,6 +1287,34 @@ fun SettingsScreen(
             },
             title = { Text(stringResource(R.string.settings_clear_history)) },
             text = { Text(stringResource(R.string.settings_history_explanation)) },
+        )
+    }
+
+    if (showClearSongHistoryDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearSongHistoryDialog = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.clearSongHistory()
+                        showClearSongHistoryDialog = false
+                        Toast.makeText(
+                            context,
+                            resources.getString(R.string.settings_song_history_cleared),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    },
+                ) {
+                    Text(stringResource(R.string.settings_song_history_clear_action))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearSongHistoryDialog = false }) {
+                    Text(stringResource(R.string.settings_cancel))
+                }
+            },
+            title = { Text(stringResource(R.string.settings_song_history_clear)) },
+            text = { Text(stringResource(R.string.settings_song_history_clear_confirm)) },
         )
     }
 }

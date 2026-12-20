@@ -6,9 +6,11 @@ import android.app.Application
 import de.darksoon.radiowave.core.cast.CastManager
 import de.darksoon.radiowave.core.data.policy.BlockedStationPurger
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
+import de.darksoon.radiowave.core.data.repository.SongHistoryRepository
 import de.darksoon.radiowave.core.data.repository.StationMirrorRepository
 import de.darksoon.radiowave.core.data.update.LocalIssueReporter
 import de.darksoon.radiowave.core.player.AlarmScheduler
+import de.darksoon.radiowave.core.player.SongHistoryRecorder
 import dagger.hilt.android.HiltAndroidApp
 import de.darksoon.radiowave.feature.widget.FavoritesWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
@@ -40,6 +42,12 @@ class RadioWaveApp : Application() {
     @Inject
     lateinit var favoritesWidgetUpdater: FavoritesWidgetUpdater
 
+    @Inject
+    lateinit var songHistoryRecorder: SongHistoryRecorder
+
+    @Inject
+    lateinit var songHistoryRepository: SongHistoryRepository
+
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
@@ -55,6 +63,10 @@ class RadioWaveApp : Application() {
         applicationScope.launch { settingsRepository.warmUpInitialSnapshot() }
         // Home-screen widget follows favorites and playback (event-driven, no-op without widget).
         favoritesWidgetUpdater.start(applicationScope)
+        // Local song history ("Zuletzt gespielt"): records stable title changes of the playing
+        // station; entries older than 30 days are removed at every start as well.
+        songHistoryRecorder.start(applicationScope)
+        applicationScope.launch { runCatching { songHistoryRepository.pruneExpired() } }
         // Radio alarm follows its settings (time, days, on/off); also re-registers it on every
         // process start, e.g. when the alarm itself started the process.
         applicationScope.launch {

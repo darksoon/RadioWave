@@ -264,3 +264,37 @@ fun SaveTrackButton(
         )
     }
 }
+
+/**
+ * Icon-only "Save song" toggle for list rows (recently played in the player): bookmarks the
+ * song or removes the bookmark when it is already saved. Same matching as [SaveTrackButton].
+ */
+@Composable
+fun SaveTrackIconButton(
+    title: String,
+    artist: String?,
+    stationName: String,
+    viewModel: SavedTracksViewModel = hiltViewModel(),
+) {
+    val tracks by viewModel.tracks.collectAsStateWithLifecycle()
+    val trimmedTitle = title.trim()
+    val normalizedArtist = artist?.trim().orEmpty()
+    val savedTrack = tracks.firstOrNull { track ->
+        track.title.equals(trimmedTitle, ignoreCase = true) &&
+            (track.artist ?: "").equals(normalizedArtist, ignoreCase = true)
+    }
+    val line = listOfNotNull(artist?.trim()?.takeIf { it.isNotEmpty() }, trimmedTitle).joinToString(" – ")
+    IconButton(
+        onClick = {
+            if (savedTrack == null) viewModel.save(title, artist, stationName) else viewModel.remove(savedTrack.id)
+        },
+    ) {
+        Icon(
+            imageVector = if (savedTrack == null) Icons.Outlined.BookmarkBorder else Icons.Filled.Bookmark,
+            contentDescription = stringResource(
+                if (savedTrack == null) R.string.saved_tracks_save_cd else R.string.saved_tracks_remove,
+                line,
+            ),
+        )
+    }
+}

@@ -407,6 +407,12 @@ fun PlayerScreen(
                     tint = Color.White,
                 )
                 SavedTracksButton(tint = Color.White)
+                // Song history of this station (local only).
+                RecentSongsButton(
+                    stationUuid = station.uuid,
+                    stationName = station.name,
+                    tint = Color.White,
+                )
             }
 
             // Spectrum toggle, audio output and spectrum.

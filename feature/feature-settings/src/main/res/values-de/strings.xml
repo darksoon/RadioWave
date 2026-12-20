@@ -93,6 +93,13 @@
     <string name="settings_report_station_clicks_subtitle">Zählt einen erfolgreichen Senderstart einmal für die Beliebtheitsliste der Community. Übermittelt nur die Sender-ID.</string>
     <string name="settings_online_cover_lookup_title">Song-Cover online suchen</string>
     <string name="settings_online_cover_lookup_subtitle">Sendet Interpret und Titel des laufenden Songs an die iTunes Search API. Wenn deaktiviert, wird das Senderlogo angezeigt.</string>
+    <string name="settings_song_history_title">Songverlauf speichern</string>
+    <string name="settings_song_history_subtitle">Merkt sich die Songs, die ein Sender beim Zuhören gespielt hat (bis zu 200 je Sender, 30 Tage), zu sehen unter „Zuletzt gespielt“ im Player. Wird nur auf diesem Gerät gespeichert und ist nicht Teil der Favoriten-Sicherung.</string>
+    <string name="settings_song_history_clear">Songverlauf löschen</string>
+    <string name="settings_song_history_clear_subtitle">Löscht die zuletzt gespielten Songs aller Sender. Gemerkte Titel bleiben erhalten.</string>
+    <string name="settings_song_history_clear_action">Löschen</string>
+    <string name="settings_song_history_clear_confirm">Den Songverlauf aller Sender löschen? Gemerkte Titel bleiben erhalten. Das lässt sich nicht rückgängig machen.</string>
+    <string name="settings_song_history_cleared">Songverlauf gelöscht</string>
     <string name="settings_battery_optimization_title">Akku-Optimierung</string>
     <string name="settings_battery_optimization_disabled">Für RadioWave deaktiviert. Die Hintergrundwiedergabe ist besser abgesichert.</string>
     <string name="settings_battery_optimization_enabled">Aktiv. Kann auf manchen Geräten die Audiowiedergabe im Hintergrund aggressiv beenden.</string>

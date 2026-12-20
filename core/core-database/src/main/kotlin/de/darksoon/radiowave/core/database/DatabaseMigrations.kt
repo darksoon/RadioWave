@@ -114,4 +114,30 @@ object DatabaseMigrations {
             db.execSQL("ALTER TABLE favorites ADD COLUMN folderId INTEGER")
         }
     }
+
+    /**
+     * Song history ("Zuletzt gespielt"): a new `song_history` table with an index for the
+     * per-station, newest-first queries. Purely additive — no existing table changes.
+     */
+    val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `song_history` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `stationUuid` TEXT NOT NULL,
+                    `stationName` TEXT NOT NULL,
+                    `rawTitle` TEXT NOT NULL,
+                    `artist` TEXT,
+                    `title` TEXT NOT NULL,
+                    `playedAt` INTEGER NOT NULL
+                )
+                """.trimIndent(),
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_song_history_stationUuid_playedAt` " +
+                    "ON `song_history` (`stationUuid`, `playedAt`)",
+            )
+        }
+    }
 }

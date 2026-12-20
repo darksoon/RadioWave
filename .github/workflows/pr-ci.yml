@@ -63,4 +63,6 @@ jobs:
         run: ./gradlew lintGithubDebug --stacktrace --build-cache
 
       - name: Test
-        run: ./gradlew testDebugUnitTest testGithubDebugUnitTest --stacktrace --build-cache
+        # core-model is a plain JVM module: its tests run under `test`, not `testDebugUnitTest`.
+        run: ./gradlew testDebugUnitTest testGithubDebugUnitTest :core:core-model:test --stacktrace --build-cache
+

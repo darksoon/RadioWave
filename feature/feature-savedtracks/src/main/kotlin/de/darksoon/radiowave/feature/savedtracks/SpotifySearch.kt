@@ -52,9 +52,9 @@ fun SpotifySearchButton(
     }
 }
 
-/** Icon-only variant for list rows (saved songs). */
+/** Icon-only variant for list rows (saved songs, recently played). */
 @Composable
-internal fun SpotifySearchIconButton(track: TrackInfo) {
+fun SpotifySearchIconButton(track: TrackInfo) {
     val context = LocalContext.current
     IconButton(onClick = { openSpotifySearch(context, track) }) {
         Icon(

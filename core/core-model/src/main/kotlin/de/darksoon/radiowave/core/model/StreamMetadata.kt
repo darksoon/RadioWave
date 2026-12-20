@@ -9,5 +9,11 @@ data class StreamMetadata(
     val title: String? = null,
     val artist: String? = null,
     val albumArtUrl: String? = null,
+    /**
+     * The ICY StreamTitle as the station sent it (before splitting into artist/title), or null
+     * when the title came from another source. Used to compare re-sent titles and for the song
+     * history.
+     */
+    val rawTitle: String? = null,
 )
 

@@ -18,6 +18,7 @@ import de.darksoon.radiowave.core.data.repository.FavoriteRepository
 import de.darksoon.radiowave.core.data.repository.OfflineFirstStationRepository
 import de.darksoon.radiowave.core.data.repository.RecentRepository
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
+import de.darksoon.radiowave.core.data.repository.SongHistoryRepository
 import de.darksoon.radiowave.core.data.repository.StationMirrorRepository
 import de.darksoon.radiowave.core.model.FavoritesImportOutcome
 import de.darksoon.radiowave.core.player.AlarmScheduler
@@ -53,6 +54,7 @@ class SettingsViewModel @Inject constructor(
     private val customStationRepository: CustomStationRepository,
     private val coverArtRepository: CoverArtRepository,
     private val stationMirrorRepository: StationMirrorRepository,
+    private val songHistoryRepository: SongHistoryRepository,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
@@ -105,6 +107,10 @@ class SettingsViewModel @Inject constructor(
     fun setConfirmRemoveFavorite(v: Boolean) = viewModelScope.launch { settingsRepository.setConfirmRemoveFavorite(v) }
     fun setReportStationClicks(v: Boolean) = viewModelScope.launch { settingsRepository.setReportStationClicks(v) }
     fun setOnlineCoverLookup(v: Boolean) = viewModelScope.launch { settingsRepository.setOnlineCoverLookup(v) }
+    fun setSongHistoryEnabled(v: Boolean) = viewModelScope.launch { settingsRepository.setSongHistoryEnabled(v) }
+
+    /** Deletes the whole local song history (all stations). */
+    fun clearSongHistory() = viewModelScope.launch { songHistoryRepository.clear() }
     fun setStationMirrorEnabled(v: Boolean) = viewModelScope.launch {
         settingsRepository.setStationMirrorEnabled(v)
         // First enable → kick off the initial download right away so the user sees
