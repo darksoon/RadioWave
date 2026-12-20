@@ -36,6 +36,9 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -225,9 +228,15 @@ internal fun FolderNameDialog(
     onDismiss: () -> Unit,
     initialName: String = "",
 ) {
-    var name by remember { mutableStateOf(initialName) }
+    // Rename starts with the old name selected, so typing replaces it (a plain String
+    // value would put the cursor in front of the old name).
+    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(initialName, selection = TextRange(0, initialName.length)))
+    }
+    val name = field.text
     val normalized = FavoriteFolder.normalizeName(name)
-    val taken = normalized != null && existingNames.any { it.equals(normalized, ignoreCase = true) }
+    val taken = normalized != null &&
+        existingNames.any { FavoriteFolder.nameKey(it) == FavoriteFolder.nameKey(normalized) }
     val canConfirm = normalized != null && !taken
 
     AlertDialog(
@@ -235,8 +244,11 @@ internal fun FolderNameDialog(
         title = { Text(title) },
         text = {
             OutlinedTextField(
-                value = name,
-                onValueChange = { name = FavoriteFolder.truncate(it) },
+                value = field,
+                onValueChange = { value ->
+                    val text = FavoriteFolder.truncate(value.text)
+                    field = if (text == value.text) value else value.copy(text = text, selection = TextRange(text.length))
+                },
                 label = { Text(stringResource(R.string.favorites_folder_name_hint)) },
                 singleLine = true,
                 isError = taken,
