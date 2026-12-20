@@ -8,6 +8,7 @@ import de.darksoon.radiowave.core.model.PlayerState
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.player.preload.DeviceState
 import de.darksoon.radiowave.core.player.preload.NeighborWarmup
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -26,8 +27,17 @@ class NeighborPreloadSchedulerTest {
     private class FakeWarmup : NeighborWarmup {
         val warmed = mutableListOf<List<String>>()
         var clears = 0
+        var hang = false
+        var cancelledRounds = 0
         override suspend fun warmUp(stations: List<Station>) {
             warmed += stations.map { it.uuid }
+            if (hang) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    cancelledRounds++
+                }
+            }
         }
         override fun clear() {
             clears++
@@ -39,14 +49,14 @@ class NeighborPreloadSchedulerTest {
     private inner class Fixture(scope: TestScope, enabled: Boolean = true) {
         val player = MutableStateFlow(PlayerState())
         val settings = MutableStateFlow(AppSettingsState(preloadNeighbors = enabled))
-        var device = wifi
+        val device = MutableStateFlow(wifi)
         var queueFailure: Exception? = null
         val warmup = FakeWarmup()
         val scheduler = NeighborPreloadScheduler(
             scope = scope.backgroundScope,
             playerState = player,
             settings = settings,
-            deviceState = { device },
+            deviceStates = device,
             queueFor = { _ -> queueFailure?.let { throw it }; favorites },
             warmup = warmup,
             settleDelayMs = SETTLE,
@@ -84,7 +94,7 @@ class NeighborPreloadSchedulerTest {
     @Test
     fun `never on mobile data`() = runTest {
         val f = Fixture(this)
-        f.device = wifi.copy(onUnmeteredWifi = false)
+        f.device.value = wifi.copy(onUnmeteredWifi = false)
         f.scheduler.start()
         f.play("b")
         advanceTimeBy(REFRESH * 2)
@@ -95,8 +105,8 @@ class NeighborPreloadSchedulerTest {
 
     @Test
     fun `not in battery saver, thermal mode or when the device throttles`() = runTest {
-        val battery = Fixture(this).apply { device = wifi.copy(powerSaveMode = true) }
-        val throttled = Fixture(this).apply { device = wifi.copy(deviceThrottling = true) }
+        val battery = Fixture(this).apply { device.value = wifi.copy(powerSaveMode = true) }
+        val throttled = Fixture(this).apply { device.value = wifi.copy(deviceThrottling = true) }
         val thermal = Fixture(this).apply { settings.value = settings.value.copy(thermalMode = true) }
         listOf(battery, throttled, thermal).forEach { fixture ->
             fixture.scheduler.start()
@@ -110,13 +120,13 @@ class NeighborPreloadSchedulerTest {
     @Test
     fun `starts once wifi is back while still playing`() = runTest {
         val f = Fixture(this)
-        f.device = wifi.copy(onUnmeteredWifi = false)
+        f.device.value = wifi.copy(onUnmeteredWifi = false)
         f.scheduler.start()
         f.play("b")
         advanceTimeBy(SETTLE + 1)
         runCurrent()
         assertTrue(f.warmup.warmed.isEmpty())
-        f.device = wifi
+        f.device.value = wifi
         advanceTimeBy(SETTLE + 1)
         runCurrent()
         assertEquals(listOf(listOf("c", "a")), f.warmup.warmed)
@@ -230,6 +240,61 @@ class NeighborPreloadSchedulerTest {
         advanceTimeBy(REFRESH + 1)
         runCurrent()
         assertEquals(1, f.warmup.warmed.size)
+    }
+
+    @Test
+    fun `leaving wifi cancels a running round at once and drops what was prepared`() = runTest {
+        val f = Fixture(this)
+        f.warmup.hang = true
+        f.scheduler.start()
+        f.play("b")
+        advanceTimeBy(SETTLE + 1)
+        runCurrent()
+        assertEquals(1, f.warmup.warmed.size)
+        val clearsBefore = f.warmup.clears
+
+        f.device.value = wifi.copy(onUnmeteredWifi = false) // network callback: now mobile data
+        runCurrent() // no waiting for the next round
+
+        assertEquals(1, f.warmup.cancelledRounds)
+        assertEquals(clearsBefore + 1, f.warmup.clears)
+        advanceTimeBy(REFRESH * 2)
+        runCurrent()
+        assertEquals(1, f.warmup.warmed.size)
+    }
+
+    @Test
+    fun `battery saver or overheating during playback stops it at once`() = runTest {
+        val battery = Fixture(this)
+        val thermal = Fixture(this)
+        listOf(battery, thermal).forEach { fixture ->
+            fixture.warmup.hang = true
+            fixture.scheduler.start()
+            fixture.play("b")
+        }
+        advanceTimeBy(SETTLE + 1)
+        runCurrent()
+        battery.device.value = wifi.copy(powerSaveMode = true)
+        thermal.device.value = wifi.copy(deviceThrottling = true)
+        runCurrent()
+        listOf(battery, thermal).forEach {
+            assertEquals(1, it.warmup.cancelledRounds)
+            assertTrue(it.warmup.clears >= 1)
+        }
+    }
+
+    @Test
+    fun `device listeners only run while the setting is on`() = runTest {
+        val f = Fixture(this, enabled = false)
+        f.scheduler.start()
+        runCurrent()
+        assertEquals(0, f.device.subscriptionCount.value)
+        f.settings.value = f.settings.value.copy(preloadNeighbors = true)
+        runCurrent()
+        assertEquals(1, f.device.subscriptionCount.value)
+        f.settings.value = f.settings.value.copy(preloadNeighbors = false)
+        runCurrent()
+        assertEquals(0, f.device.subscriptionCount.value)
     }
 
     @Test

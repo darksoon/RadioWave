@@ -8,11 +8,15 @@ import kotlin.math.log10
 /**
  * Picks the station a voice request means. Pure: the caller loads the lists.
  *
- * Order for a station name:
- *  1. favourites, 2. recently played, 3. own (custom) stations — each with an exact or
- *     close name match ([LOCAL_MIN_SCORE]); within a list the best score wins, ties keep
- *     the list order (= the user's own sort order);
- *  4. Radio Browser search results, ranked by name similarity first, then popularity
+ * Order for a station name — an exact name always beats a merely similar one, wherever it is:
+ *  1. exact names ([StationNameMatcher.EXACT_WITHOUT_FILLER]) in the user's own lists:
+ *     favourites, then recently played, then own (custom) stations ([pickLocalExact]);
+ *  2. an exact name in the Radio Browser results ([pickRemote] with [EXACT_MIN_SCORE]) —
+ *     "Deutschlandfunk" is the station of that name even when only "Deutschlandfunk Kultur"
+ *     is a favourite, "WDR" is not the favourite "WDR 2";
+ *  3. close names in the own lists ([pickLocal], [LOCAL_MIN_SCORE]), favourites first;
+ *     within a list the best score wins, ties keep the list order (= the user's sort order);
+ *  4. other Radio Browser results, ranked by name similarity first, then popularity
  *     (click count), the user's country and language ([pickRemote]).
  *
  * A genre ("Spiele Jazz") prefers a favourite or recent station carrying that tag, then
@@ -25,6 +29,9 @@ object VoiceStationRanker {
 
     /** Minimum name score for a directory result. */
     const val REMOTE_MIN_SCORE = 0.60
+
+    /** Same name, at most without filler words ("Radio Bob" = "BOB"). */
+    const val EXACT_MIN_SCORE = StationNameMatcher.EXACT_WITHOUT_FILLER
 
     enum class Source { LAST_STATION, FAVORITE, RECENT, CUSTOM, DIRECTORY, GENRE_LOCAL, GENRE_DIRECTORY }
 
@@ -42,11 +49,45 @@ object VoiceStationRanker {
         }
     }
 
+    /** Step 1: a station with exactly the spoken name in favourites, recents or own stations. */
+    fun pickLocalExact(
+        query: String,
+        favorites: List<Station>,
+        recents: List<Station>,
+        custom: List<Station>,
+    ): Match? = pickLocalTiered(query, favorites, recents, custom, EXACT_MIN_SCORE)
+
+    /** Step 3: a close name in favourites, recents or own stations (also finds exact ones). */
     fun pickLocal(
         query: String,
         favorites: List<Station>,
         recents: List<Station>,
         custom: List<Station>,
+    ): Match? = pickLocalTiered(query, favorites, recents, custom, LOCAL_MIN_SCORE)
+
+    /**
+     * Steps 1–4 for callers that already have the directory results (tests, previews).
+     * The resolver in core-data skips the directory search when step 1 already decides.
+     */
+    fun pickStation(
+        query: String,
+        favorites: List<Station>,
+        recents: List<Station>,
+        custom: List<Station>,
+        directory: List<Station>,
+        user: UserContext,
+    ): Match? =
+        pickLocalExact(query, favorites, recents, custom)
+            ?: pickRemote(query, directory, user, minNameScore = EXACT_MIN_SCORE)
+            ?: pickLocal(query, favorites, recents, custom)
+            ?: pickRemote(query, directory, user)
+
+    private fun pickLocalTiered(
+        query: String,
+        favorites: List<Station>,
+        recents: List<Station>,
+        custom: List<Station>,
+        minScore: Double,
     ): Match? {
         val analyzedQuery = StationNameNormalizer.analyze(query)
         if (analyzedQuery.compact.isEmpty()) return null
@@ -60,7 +101,7 @@ object VoiceStationRanker {
             for (station in stations) {
                 if (station.streamUrl.isBlank()) continue
                 val score = StationNameMatcher.score(analyzedQuery, StationNameNormalizer.analyze(station.name))
-                if (score < LOCAL_MIN_SCORE) continue
+                if (score < minScore) continue
                 if (best == null || score > best.score) best = Match(station, source, score)
             }
             if (best != null) return best
@@ -71,9 +112,14 @@ object VoiceStationRanker {
     /**
      * Ranks directory results. The name decides (70 %); popularity, country and language
      * only separate stations with similar names, e.g. the German "Antenne Bayern" before an
-     * unrelated "Antenne" abroad.
+     * unrelated "Antenne" abroad. [minNameScore] = [EXACT_MIN_SCORE] keeps only exact names.
      */
-    fun pickRemote(query: String, results: List<Station>, user: UserContext): Match? {
+    fun pickRemote(
+        query: String,
+        results: List<Station>,
+        user: UserContext,
+        minNameScore: Double = REMOTE_MIN_SCORE,
+    ): Match? {
         val analyzedQuery = StationNameNormalizer.analyze(query)
         if (analyzedQuery.compact.isEmpty()) return null
         return results
@@ -82,7 +128,7 @@ object VoiceStationRanker {
             .distinctBy { it.uuid }
             .mapNotNull { station ->
                 val nameScore = StationNameMatcher.score(analyzedQuery, StationNameNormalizer.analyze(station.name))
-                if (nameScore < REMOTE_MIN_SCORE) return@mapNotNull null
+                if (nameScore < minNameScore) return@mapNotNull null
                 val total = NAME_WEIGHT * nameScore +
                     POPULARITY_WEIGHT * popularity(station) +
                     COUNTRY_WEIGHT * countryMatch(station, user) +

@@ -9,6 +9,8 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
@@ -55,6 +57,18 @@ class PreloadedRedirectsTest {
         assertEquals(1, redirects.size())
         redirects.clear()
         assertEquals(0, redirects.size())
+    }
+
+    @Test
+    fun `a preparation started before clear cannot store its result`() {
+        val startedIn = redirects.generation()
+        redirects.clear()
+        assertFalse(redirects.put("https://a.example/1", "https://edge.example/1", startedInGeneration = startedIn))
+        assertNull(redirects.take("https://a.example/1"))
+
+        val current = redirects.generation()
+        assertTrue(redirects.put("https://a.example/1", "https://edge.example/1", startedInGeneration = current))
+        assertEquals("https://edge.example/1", redirects.take("https://a.example/1"))
     }
 
     private fun client() = OkHttpClient.Builder().addInterceptor(redirects).build()

@@ -100,6 +100,9 @@ class RadioWaveAutoService : MediaLibraryService() {
     @Inject
     lateinit var deviceConditions: DeviceConditions
 
+    // Voice results wait here until Media3 reports a play command (prepare vs. play from search).
+    private val voiceStartGate = VoiceStartGate()
+
     // Opt-in "preload neighbouring stations" (Settings → Network). Lives with the service,
     // i.e. exactly as long as playback can run; stopped in onDestroy.
     private val neighborPreloadScheduler by lazy {
@@ -107,7 +110,7 @@ class RadioWaveAutoService : MediaLibraryService() {
             scope = serviceScope,
             playerState = playerController.playerState,
             settings = settingsState,
-            deviceState = deviceConditions::current,
+            deviceStates = deviceConditions.states(),
             queueFor = ::neighborQueueFor,
             warmup = stationPreloader,
             log = ::logInfo,
@@ -690,8 +693,9 @@ class RadioWaveAutoService : MediaLibraryService() {
                 // requestMetadata.searchQuery (+ the assistant's extras).
                 val voiceRequest = selected?.let(VoiceSearchItems::requestOrNull)
                 if (voiceRequest != null) {
-                    return@serviceFuture playVoiceRequest(mediaSession, controller, voiceRequest)
+                    return@serviceFuture prepareVoiceRequest(mediaSession, controller, voiceRequest)
                 }
+                voiceStartGate.cancel()
                 val station = selected?.let { resolveOrCreateStation(it) }
                 if (station != null) {
                     startStationPlayback(station)
@@ -710,6 +714,37 @@ class RadioWaveAutoService : MediaLibraryService() {
                         resolvedStartIndex,
                         startPositionMs,
                     )
+                }
+            }
+        }
+
+        /**
+         * Starts a voice result once Media3 has applied the controller's commands: right away
+         * for "play from search", only on a later play for "prepare from search" (see
+         * [VoiceStartGate]). A merely prepared result is not buffered in the background.
+         */
+        @UnstableApi
+        override fun onPlayerInteractionFinished(
+            session: MediaSession,
+            controllerInfo: MediaSession.ControllerInfo,
+            playerCommands: Player.Commands,
+        ) {
+            if (!voiceStartGate.hasPending()) return
+            val player = session.player
+            val station = voiceStartGate.onInteractionFinished(
+                playWhenReady = player.playWhenReady,
+                currentMediaItemId = player.currentMediaItem?.mediaId,
+                nowMs = SystemClock.elapsedRealtime(),
+            )
+            when {
+                station != null -> {
+                    logInfo("Voice search: starting '${station.name}'")
+                    startStationPlayback(station)
+                }
+                voiceStartGate.hasPending() && player.playbackState != Player.STATE_IDLE -> {
+                    // Prepared only: keep the item (shown as the next station), no download yet.
+                    logInfo("Voice search: prepared, waiting for play")
+                    player.stop()
                 }
             }
         }
@@ -834,18 +869,22 @@ class RadioWaveAutoService : MediaLibraryService() {
     }
 
     /**
-     * Resolves a spoken request (see [VoiceSearchResolver]) and starts the station through
-     * the normal service path. Nothing found: the controller gets a readable error (Android
-     * Auto shows it) and the future fails, so Media3 leaves the player untouched.
+     * Resolves a spoken request (see [VoiceSearchResolver]) and hands the station back as the
+     * media item. Whether it plays is decided by the commands that come with the request
+     * ([VoiceStartGate], [RadioWaveLibraryCallback.onPlayerInteractionFinished]): play from
+     * search starts it, prepare from search does not. Nothing found: the controller gets a
+     * readable error (Android Auto shows it) and the future fails, so Media3 leaves the
+     * player untouched.
      */
     @UnstableApi
-    private suspend fun playVoiceRequest(
+    private suspend fun prepareVoiceRequest(
         session: MediaSession,
         controller: MediaSession.ControllerInfo,
         request: VoiceSearchRequest,
     ): MediaSession.MediaItemsWithStartPosition {
         val match = voiceSearchResolver.resolve(request)
         if (match == null) {
+            voiceStartGate.cancel()
             val spoken = request.searchText.ifBlank { request.genreText }
             logInfo("Voice search '${spoken}' (focus=${request.focus}) found nothing")
             val message = if (spoken.isBlank()) {
@@ -857,8 +896,9 @@ class RadioWaveAutoService : MediaLibraryService() {
             throw VoiceSearchNotFoundException(message)
         }
         logInfo("Voice search '${request.searchText}' -> '${match.station.name}' (${match.source}, ${"%.2f".format(Locale.ROOT, match.score)})")
-        startStationPlayback(match.station)
-        return MediaSession.MediaItemsWithStartPosition(mutableListOf(stationItem(match.station)), 0, 0L)
+        val item = stationItem(match.station)
+        voiceStartGate.offer(match.station, item.mediaId, SystemClock.elapsedRealtime())
+        return MediaSession.MediaItemsWithStartPosition(mutableListOf(item), 0, 0L)
     }
 
     /**

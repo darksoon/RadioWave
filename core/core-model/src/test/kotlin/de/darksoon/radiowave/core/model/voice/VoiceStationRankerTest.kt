@@ -43,12 +43,73 @@ class VoiceStationRankerTest {
     }
 
     @Test
-    fun `favourite beats an exact recent station`() {
+    fun `an exact recent station beats a similar favourite`() {
         val favorites = listOf(station("Antenne Bayern"))
         val recents = listOf(station("Antenne"))
-        val match = VoiceStationRanker.pickLocal("Antenne", favorites, recents, emptyList())
-        assertEquals("Antenne Bayern", match?.station?.name)
+        val match = VoiceStationRanker.pickStation("Antenne", favorites, recents, emptyList(), emptyList(), germany)
+        assertEquals("Antenne", match?.station?.name)
+        assertEquals(Source.RECENT, match?.source)
+    }
+
+    @Test
+    fun `among exact names the favourite comes first`() {
+        val favorites = listOf(station("Antenne", uuid = "fav"))
+        val recents = listOf(station("ANTENNE", uuid = "recent"))
+        val match = VoiceStationRanker.pickLocalExact("Antenne", favorites, recents, emptyList())
+        assertEquals("fav", match?.station?.uuid)
         assertEquals(Source.FAVORITE, match?.source)
+    }
+
+    @Test
+    fun `only exact names count in the first step`() {
+        val favorites = listOf(station("Deutschlandfunk Kultur"), station("SWR3"), station("WDR 2"))
+        assertNull(VoiceStationRanker.pickLocalExact("Deutschlandfunk", favorites, emptyList(), emptyList()))
+        assertNull(VoiceStationRanker.pickLocalExact("SWR", favorites, emptyList(), emptyList()))
+        assertNull(VoiceStationRanker.pickLocalExact("WDR", favorites, emptyList(), emptyList()))
+        assertEquals("SWR3", VoiceStationRanker.pickLocalExact("SWR drei", favorites, emptyList(), emptyList())?.station?.name)
+        // Filler words don't make a name inexact: "Radio Bob" = "BOB".
+        assertEquals("BOB", VoiceStationRanker.pickLocalExact("Radio Bob", listOf(station("BOB")), emptyList(), emptyList())?.station?.name)
+    }
+
+    @Test
+    fun `exact directory name beats a similar favourite - Deutschlandfunk`() {
+        val favorites = listOf(station("Deutschlandfunk Kultur"))
+        val directory = listOf(station("Deutschlandfunk Kultur", uuid = "dir-kultur", clicks = 9_000), station("Deutschlandfunk", uuid = "dir-dlf", clicks = 8_000))
+        val match = VoiceStationRanker.pickStation("Deutschlandfunk", favorites, emptyList(), emptyList(), directory, germany)
+        assertEquals("dir-dlf", match?.station?.uuid)
+        assertEquals(Source.DIRECTORY, match?.source)
+    }
+
+    @Test
+    fun `exact directory name beats a similar favourite - SWR`() {
+        val favorites = listOf(station("SWR3"))
+        val directory = listOf(station("SWR3", uuid = "dir-swr3", clicks = 50_000), station("SWR", uuid = "dir-swr", clicks = 100))
+        val match = VoiceStationRanker.pickStation("SWR", favorites, emptyList(), emptyList(), directory, germany)
+        assertEquals("dir-swr", match?.station?.uuid)
+    }
+
+    @Test
+    fun `exact directory name beats a similar favourite - WDR`() {
+        val favorites = listOf(station("WDR 2"), station("WDR 4"))
+        val directory = listOf(station("WDR 2", uuid = "dir-wdr2", clicks = 40_000), station("WDR", uuid = "dir-wdr", clicks = 300))
+        val match = VoiceStationRanker.pickStation("WDR", favorites, emptyList(), emptyList(), directory, germany)
+        assertEquals("dir-wdr", match?.station?.uuid)
+    }
+
+    @Test
+    fun `without an exact name anywhere the similar favourite still wins over the directory`() {
+        val favorites = listOf(station("SWR3"))
+        val directory = listOf(station("SWR1 Baden-Württemberg", clicks = 90_000), station("SWR3", uuid = "dir-swr3", clicks = 50_000))
+        val match = VoiceStationRanker.pickStation("SWR", favorites, emptyList(), emptyList(), directory, germany)
+        assertEquals(Source.FAVORITE, match?.source)
+        assertEquals("SWR3", match?.station?.name)
+    }
+
+    @Test
+    fun `an exact favourite never waits for the directory decision`() {
+        val favorites = listOf(station("Deutschlandfunk", uuid = "fav-dlf"))
+        val directory = listOf(station("Deutschlandfunk", uuid = "dir-dlf", clicks = 100_000))
+        assertEquals("fav-dlf", VoiceStationRanker.pickStation("Deutschlandfunk", favorites, emptyList(), emptyList(), directory, germany)?.station?.uuid)
     }
 
     @Test

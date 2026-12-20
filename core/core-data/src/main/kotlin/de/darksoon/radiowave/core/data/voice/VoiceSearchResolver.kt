@@ -33,6 +33,8 @@ class VoiceSearchResolver internal constructor(
     private val sources: Sources,
     private val userContext: () -> UserContext,
     private val remoteTimeoutMs: Long = REMOTE_TIMEOUT_MS,
+    private val totalBudgetMs: Long = TOTAL_BUDGET_MS,
+    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
 
     /** Where the candidates come from; an interface so tests need no database or network. */
@@ -63,7 +65,12 @@ class VoiceSearchResolver internal constructor(
         userContext = { defaultUserContext() },
     )
 
+    /**
+     * The whole call — local lists, directory search and the genre fallback together — keeps
+     * to [totalBudgetMs]: each network step only gets what is left of it.
+     */
     suspend fun resolve(request: VoiceSearchRequest): Match? {
+        val deadline = nowMs() + totalBudgetMs
         val favorites = safely { sources.favorites() }
         val recents = safely { sources.recents() }
 
@@ -79,39 +86,47 @@ class VoiceSearchResolver internal constructor(
         }
 
         if (request.focus == VoiceSearchRequest.Focus.GENRE) {
-            return resolveGenre(request.genreText, favorites, recents)
+            return resolveGenre(request.genreText, favorites, recents, deadline)
         }
 
         val text = request.searchText
-        VoiceStationRanker.pickLocal(text, favorites, recents, safely { sources.custom() })
-            ?.let { return it }
+        val custom = safely { sources.custom() }
+        // 1. Exactly this name in the own lists: no need to ask the directory.
+        VoiceStationRanker.pickLocalExact(text, favorites, recents, custom)?.let { return it }
 
-        val user = userContext()
-        val results = searchDirectory(VoiceStationRanker.directoryQueries(text))
-        VoiceStationRanker.pickRemote(text, results, user)?.let { return it }
+        // 2.–4. An exact directory name beats a merely similar favourite
+        // ("Deutschlandfunk" is not the favourite "Deutschlandfunk Kultur").
+        val results = searchDirectory(VoiceStationRanker.directoryQueries(text), deadline)
+        VoiceStationRanker.pickStation(text, favorites, recents, custom, results, userContext())
+            ?.let { return it }
 
         // Free text that names no station may still be a genre ("Spiele Jazz").
         if (request.focus == VoiceSearchRequest.Focus.UNSTRUCTURED ||
             request.focus == VoiceSearchRequest.Focus.ARTIST
         ) {
             val genre = request.genre ?: text
-            return resolveGenre(genre, favorites, recents)
+            return resolveGenre(genre, favorites, recents, deadline)
         }
         return null
     }
 
-    private suspend fun resolveGenre(genre: String, favorites: List<Station>, recents: List<Station>): Match? {
+    private suspend fun resolveGenre(
+        genre: String,
+        favorites: List<Station>,
+        recents: List<Station>,
+        deadline: Long,
+    ): Match? {
         if (genre.isBlank()) return null
         VoiceStationRanker.pickLocalGenre(genre, favorites, recents)?.let { return it }
         val tag = genre.trim().lowercase(Locale.ROOT)
-        val results = latest(sources.byTag(tag))
+        val results = latest(sources.byTag(tag), deadline)
         return VoiceStationRanker.pickGenre(results, userContext())
     }
 
-    /** All query variants in parallel, each bounded by [remoteTimeoutMs]. */
-    private suspend fun searchDirectory(queries: List<String>): List<Station> = coroutineScope {
+    /** All query variants in parallel, each bounded by [remoteTimeoutMs] and the [deadline]. */
+    private suspend fun searchDirectory(queries: List<String>, deadline: Long): List<Station> = coroutineScope {
         queries
-            .map { query -> async { latest(sources.search(query)) } }
+            .map { query -> async { latest(sources.search(query), deadline) } }
             .awaitAll()
             .flatten()
             .distinctBy { it.uuid }
@@ -122,10 +137,12 @@ class VoiceSearchResolver internal constructor(
      * `first()` would stop at the (possibly incomplete) cache. Keeps the newest emission
      * until the flow completes or the time is up.
      */
-    private suspend fun latest(flow: Flow<List<Station>>): List<Station> {
+    private suspend fun latest(flow: Flow<List<Station>>, deadline: Long): List<Station> {
+        val timeoutMs = minOf(remoteTimeoutMs, deadline - nowMs())
+        if (timeoutMs <= 0) return emptyList()
         var latest: List<Station> = emptyList()
         try {
-            withTimeoutOrNull(remoteTimeoutMs) {
+            withTimeoutOrNull(timeoutMs) {
                 flow.collect { latest = it }
             }
         } catch (cancelled: CancellationException) {
@@ -174,6 +191,9 @@ class VoiceSearchResolver internal constructor(
     companion object {
         /** A voice answer must come quickly; Android Auto gives up after a few seconds. */
         const val REMOTE_TIMEOUT_MS = 4_500L
+
+        /** Upper limit for one [resolve] call, directory search and genre fallback together. */
+        const val TOTAL_BUDGET_MS = 5_000L
 
         /** Country and language of the device locale, in Radio Browser's spelling. */
         fun defaultUserContext(): UserContext = userContextFor(Locale.getDefault())

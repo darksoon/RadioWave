@@ -11,6 +11,8 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -30,6 +32,7 @@ class VoiceSearchResolverTest {
         var last: Station? = null,
         var searchResults: Map<String, Flow<List<Station>>> = emptyMap(),
         var tagResults: Map<String, List<Station>> = emptyMap(),
+        var tagFlows: Map<String, Flow<List<Station>>> = emptyMap(),
     ) : VoiceSearchResolver.Sources {
         val searchedFor = mutableListOf<String>()
         val tagsSearched = mutableListOf<String>()
@@ -44,14 +47,14 @@ class VoiceSearchResolverTest {
         }
         override fun byTag(tag: String): Flow<List<Station>> {
             tagsSearched += tag
-            return flowOf(tagResults[tag].orEmpty())
+            return tagFlows[tag] ?: flowOf(tagResults[tag].orEmpty())
         }
     }
 
     private val germany = UserContext(countryCode = "DE", languageNames = setOf("german"))
 
-    private fun resolver(sources: FakeSources, timeoutMs: Long = 1_000) =
-        VoiceSearchResolver(sources, { germany }, timeoutMs)
+    private fun TestScope.resolver(sources: FakeSources, timeoutMs: Long = 1_000, budgetMs: Long = 5_000) =
+        VoiceSearchResolver(sources, { germany }, timeoutMs, budgetMs, nowMs = { testScheduler.currentTime })
 
     private fun request(query: String, focus: Focus = Focus.UNSTRUCTURED, genre: String? = null) =
         VoiceSearchRequest(query = query, focus = focus, genre = genre)
@@ -180,6 +183,80 @@ class VoiceSearchResolverTest {
     fun `a station request does not turn into a genre`() = runTest {
         val sources = FakeSources(tagResults = mapOf("schlager" to listOf(station("Radio Schlagerparadies"))))
         assertNull(resolver(sources).resolve(request("Schlager", Focus.STATION)))
+    }
+
+    @Test
+    fun `an exact directory name beats a similar favourite`() = runTest {
+        val sources = FakeSources(
+            favorites = listOf(station("Deutschlandfunk Kultur", uuid = "fav-kultur")),
+            searchResults = mapOf(
+                "Deutschlandfunk" to flowOf(
+                    listOf(station("Deutschlandfunk Kultur", uuid = "dir-kultur"), station("Deutschlandfunk", uuid = "dir-dlf")),
+                ),
+            ),
+        )
+        val match = resolver(sources).resolve(request("Deutschlandfunk"))
+        assertEquals("dir-dlf", match?.station?.uuid)
+        assertEquals(Source.DIRECTORY, match?.source)
+    }
+
+    @Test
+    fun `SWR and WDR do not become the favourite SWR3 or WDR 2 when the directory knows them`() = runTest {
+        val sources = FakeSources(
+            favorites = listOf(station("SWR3"), station("WDR 2")),
+            searchResults = mapOf(
+                "SWR" to flowOf(listOf(station("SWR3", uuid = "dir-swr3"), station("SWR", uuid = "dir-swr"))),
+                "WDR" to flowOf(listOf(station("WDR", uuid = "dir-wdr"))),
+            ),
+        )
+        assertEquals("dir-swr", resolver(sources).resolve(request("SWR"))?.station?.uuid)
+        assertEquals("dir-wdr", resolver(sources).resolve(request("WDR"))?.station?.uuid)
+    }
+
+    @Test
+    fun `a similar favourite is used when the directory has no exact name or is offline`() = runTest {
+        val sources = FakeSources(
+            favorites = listOf(station("Deutschlandfunk Kultur", uuid = "fav-kultur")),
+            searchResults = mapOf("Deutschlandfunk" to flow { throw java.io.IOException("offline") }),
+        )
+        val match = resolver(sources).resolve(request("Deutschlandfunk"))
+        assertEquals("fav-kultur", match?.station?.uuid)
+        assertEquals(Source.FAVORITE, match?.source)
+        assertEquals(listOf("Deutschlandfunk"), sources.searchedFor)
+    }
+
+    @Test
+    fun `directory search and genre fallback share one time budget`() = runTest {
+        val sources = FakeSources(
+            searchResults = mapOf("Schlager" to flow { awaitCancellation() }),
+            tagFlows = mapOf(
+                "schlager" to flow {
+                    delay(1_000)
+                    emit(listOf(station("Radio Schlagerparadies", clicks = 5_000)))
+                },
+            ),
+        )
+        val started = testScheduler.currentTime
+        // The directory gets 4.5 s, leaving 0.5 s of the 5 s budget for the tag search.
+        val match = resolver(sources, timeoutMs = 4_500, budgetMs = 5_000).resolve(request("Schlager"))
+        assertNull(match)
+        assertEquals(listOf("schlager"), sources.tagsSearched)
+        assertTrue(testScheduler.currentTime - started <= 5_000)
+    }
+
+    @Test
+    fun `the genre fallback still runs when time is left`() = runTest {
+        val sources = FakeSources(
+            searchResults = mapOf("Schlager" to flow { awaitCancellation() }),
+            tagFlows = mapOf(
+                "schlager" to flow {
+                    delay(300)
+                    emit(listOf(station("Radio Schlagerparadies", clicks = 5_000)))
+                },
+            ),
+        )
+        val match = resolver(sources, timeoutMs = 4_500, budgetMs = 5_000).resolve(request("Schlager"))
+        assertEquals("Radio Schlagerparadies", match?.station?.name)
     }
 
     @Test

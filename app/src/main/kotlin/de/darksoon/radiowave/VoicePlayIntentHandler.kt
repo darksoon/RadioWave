@@ -3,10 +3,12 @@
 package de.darksoon.radiowave
 
 import android.content.Intent
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
 import de.darksoon.radiowave.core.data.repository.RecentRepository
 import de.darksoon.radiowave.core.data.voice.VoiceSearchResolver
+import de.darksoon.radiowave.core.model.PlayerState
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.model.voice.VoiceSearchRequest
 import de.darksoon.radiowave.core.player.RadioPlayerManager
@@ -36,8 +38,14 @@ class VoicePlayIntentHandler @Inject constructor(
     private val recentRepository: RecentRepository,
 ) {
     sealed interface Outcome {
-        data class Playing(val station: Station) : Outcome
-        data class NotFound(val spokenText: String) : Outcome
+        /** When it happened ([SystemClock.elapsedRealtime]); old results are not shown. */
+        val atMs: Long
+
+        data class Playing(val station: Station, override val atMs: Long) : Outcome
+        data class NotFound(val spokenText: String, override val atMs: Long) : Outcome
+
+        /** Still worth showing — not a leftover of an earlier, closed activity. */
+        fun isFresh(nowMs: Long): Boolean = nowMs - atMs in 0..MAX_OUTCOME_AGE_MS
     }
 
     // Outlives the activity on purpose: a rotation while the search runs must not drop it.
@@ -53,6 +61,14 @@ class VoicePlayIntentHandler @Inject constructor(
     val outcome: StateFlow<Outcome?> = _outcome.asStateFlow()
 
     fun consumeOutcome() {
+        _outcome.value = null
+    }
+
+    /**
+     * The activity is finishing: an unshown result is dropped. A request still running keeps
+     * going (the station should still start); its result expires ([Outcome.isFresh]).
+     */
+    fun onActivityFinishing() {
         _outcome.value = null
     }
 
@@ -72,16 +88,35 @@ class VoicePlayIntentHandler @Inject constructor(
                 null
             }
             if (match == null) {
-                _outcome.value = Outcome.NotFound(request.searchText.ifBlank { request.genreText })
+                _outcome.value = Outcome.NotFound(request.searchText.ifBlank { request.genreText }, SystemClock.elapsedRealtime())
                 return@launch
             }
-            recentRepository.addRecentStation(match.station)
             playerManager.playStation(match.station)
-            _outcome.value = Outcome.Playing(match.station)
+            // Only a start the player accepted goes into the history (not e.g. one blocked by
+            // "Wi-Fi only"); the player shows such a block itself.
+            if (startAccepted(match.station)) recentRepository.addRecentStation(match.station)
+            _outcome.value = Outcome.Playing(match.station, SystemClock.elapsedRealtime())
         }
     }
 
-    private companion object {
-        const val TAG = "RadioWaveVoice"
+    private fun startAccepted(station: Station): Boolean =
+        isStartAccepted(playerManager.playerState.value, station)
+
+    companion object {
+        private const val TAG = "RadioWaveVoice"
+
+        /** A result older than this (e.g. from before the activity was closed) is dropped. */
+        const val MAX_OUTCOME_AGE_MS = 15_000L
+
+        /**
+         * The player took [station] on: it is the current station and wasn't stopped with an
+         * error before it began to load (same check as the playback service).
+         */
+        internal fun isStartAccepted(state: PlayerState, station: Station): Boolean {
+            val current = state.currentStation ?: return false
+            if (current.uuid != station.uuid && current.streamUrl != station.streamUrl) return false
+            val blocked = state.error != null && !state.isLoading && !state.isBuffering && !state.isPlaying
+            return !blocked
+        }
     }
 }

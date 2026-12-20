@@ -178,6 +178,10 @@ class MainActivity : AppCompatActivity() {
             // Result of a voice request: open the player on the station, or say what wasn't found.
             LaunchedEffect(Unit) {
                 voicePlayIntentHandler.outcome.collect { outcome ->
+                    if (outcome != null && !outcome.isFresh(SystemClock.elapsedRealtime())) {
+                        voicePlayIntentHandler.consumeOutcome()
+                        return@collect
+                    }
                     when (outcome) {
                         null -> return@collect
                         is VoicePlayIntentHandler.Outcome.Playing -> {
@@ -228,6 +232,12 @@ class MainActivity : AppCompatActivity() {
         }
         shortcutTarget = intent.shortcutTarget
         shortcutRequestNonce++
+    }
+
+    override fun onDestroy() {
+        // Rotation keeps a running voice request; closing the app drops it and its result.
+        if (isFinishing) voicePlayIntentHandler.onActivityFinishing()
+        super.onDestroy()
     }
 }
 

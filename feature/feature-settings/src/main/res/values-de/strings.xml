@@ -85,7 +85,7 @@
     <string name="settings_outage_buffer_title">Kurze Verbindungsabbrüche überbrücken</string>
     <string name="settings_outage_buffer_subtitle">Erhöht den Puffer und wartet länger bei kurzen Verbindungsabbrüchen.</string>
     <string name="settings_preload_neighbors_title">Nachbarsender vorladen</string>
-    <string name="settings_preload_neighbors_subtitle">Bereitet beim Hören den nächsten und vorherigen Sender vor (Favoriten, in Android Auto die gerade gespielte Liste), damit der Senderwechsel schneller startet. Nur im WLAN, nie über mobile Daten, nicht im Energiesparmodus oder Hitzemodus. Es wird kein Audio vorgepuffert; pro Nachbarsender fallen einmalig bis etwa 100 KB an, danach alle paar Minuten nur wenige Kilobyte.</string>
+    <string name="settings_preload_neighbors_subtitle">Bereitet beim Hören den nächsten und vorherigen Sender vor (Favoriten, in Android Auto die gerade gespielte Liste), damit der Senderwechsel schneller startet. Nur im WLAN, nie über mobile Daten, nicht im Energiesparmodus oder Hitzemodus. RadioWave verbindet sich dafür kurz mit den Servern dieser Sender (sie sehen deine IP-Adresse). Es wird kein Audio vorgepuffert; pro Nachbarsender fallen einmalig (und etwa stündlich erneut) bis etwa 100 KB an, sonst alle paar Minuten nur wenige Kilobyte.</string>
     <string name="settings_thermal_mode_title">Hitzemodus (Auto/Laden)</string>
     <string name="settings_thermal_mode_subtitle">Nutzt das kleine Pufferprofil, um die Last zu begrenzen. Titel und Cover bleiben verfügbar.</string>
     <string name="settings_insecure_streams_title">Unsichere HTTP-Streams anzeigen</string>

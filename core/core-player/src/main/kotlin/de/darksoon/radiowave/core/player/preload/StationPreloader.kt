@@ -2,21 +2,27 @@
 
 package de.darksoon.radiowave.core.player.preload
 
+import android.os.SystemClock
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.player.StreamQualityResolver
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.resumeWithException
 
 /** What [NeighborPreloadPolicy]'s caller drives; an interface so the scheduler is testable. */
 interface NeighborWarmup {
@@ -49,6 +55,8 @@ class StationPreloader internal constructor(
     private val redirects: PreloadedRedirects,
     private val clientProvider: () -> OkHttpClient,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val nowMs: () -> Long = SystemClock::elapsedRealtime,
+    private val routeRecheckMs: Long = ROUTE_RECHECK_MS,
 ) : NeighborWarmup {
 
     @Inject
@@ -61,7 +69,12 @@ class StationPreloader internal constructor(
         clientProvider = { defaultClient },
     )
 
+    /**
+     * Cancellable at any point: a running request is aborted, and a result that arrives after
+     * [clear] (e.g. the phone just left Wi-Fi) is thrown away instead of stored.
+     */
     override suspend fun warmUp(stations: List<Station>) = withContext(ioDispatcher) {
+        val generation = redirects.generation()
         for (station in stations.take(NeighborPreloadPolicy.MAX_NEIGHBORS)) {
             ensureActive()
             // The phone (in-app skip) and the playback service (Android Auto, notification)
@@ -72,7 +85,8 @@ class StationPreloader internal constructor(
             for (url in urls) {
                 ensureActive()
                 val target = finalUrl(url) ?: continue
-                redirects.put(url, target)
+                ensureActive()
+                redirects.put(url, target, startedInGeneration = generation)
             }
         }
     }
@@ -90,13 +104,26 @@ class StationPreloader internal constructor(
             station
         }
 
+    private class Route(val streamUrl: String, val checkedAtMs: Long)
+
     /**
      * Where each prepared URL ended up last time: the final URL, or the URL itself for a
-     * direct stream. Lets a refresh skip the stream request (see [finalUrl]). Bounded.
+     * direct stream. Lets a refresh skip the stream request (see [finalUrl]). Bounded; an
+     * entry older than [routeRecheckMs] is checked with a full request again.
      */
-    private val knownRoutes = object : LinkedHashMap<String, String>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean =
+    private val knownRoutes = object : LinkedHashMap<String, Route>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Route>?): Boolean =
             size > MAX_KNOWN_ROUTES
+    }
+
+    private fun knownRoute(start: HttpUrl): String? = synchronized(knownRoutes) {
+        val route = knownRoutes[start.toString()] ?: return@synchronized null
+        if (nowMs() - route.checkedAtMs >= routeRecheckMs) {
+            knownRoutes.remove(start.toString())
+            null
+        } else {
+            route.streamUrl
+        }
     }
 
     /**
@@ -104,14 +131,15 @@ class StationPreloader internal constructor(
      * is — or null if there's nothing to shorten (no redirect, error, unsupported scheme).
      * Never stores a redirect from https to plain http.
      *
-     * Only the first visit of a URL requests the stream itself (its response is closed right
-     * after the headers). Later refreshes re-check the redirects, but when they lead to the
-     * already known stream address — or the URL is a known direct stream — they only look
-     * up its host name, which keeps the DNS answer fresh without any audio data.
+     * Only the first visit of a URL (and again after [routeRecheckMs]) requests the stream
+     * itself (its response is closed right after the headers). Refreshes in between re-check
+     * the redirects, but when they lead to the already known stream address — or the URL is
+     * a known direct stream — they only look up its host name, which keeps the DNS answer
+     * fresh without any audio data.
      */
-    internal fun finalUrl(url: String): String? {
+    internal suspend fun finalUrl(url: String): String? {
         val start = url.trim().toHttpUrlOrNull() ?: return null
-        val known = synchronized(knownRoutes) { knownRoutes[start.toString()] }
+        val known = knownRoute(start)
         if (known == start.toString()) {
             lookUpHost(start)
             return null
@@ -128,7 +156,7 @@ class StationPreloader internal constructor(
                 .header("Icy-MetaData", "1")
                 .build()
             val response = try {
-                clientProvider().newCall(request).execute()
+                clientProvider().newCall(request).await()
             } catch (_: IOException) {
                 return null
             } catch (_: IllegalArgumentException) {
@@ -146,7 +174,7 @@ class StationPreloader internal constructor(
                     }
                     it.isSuccessful -> {
                         val streamUrl = current.toString()
-                        synchronized(knownRoutes) { knownRoutes[start.toString()] = streamUrl }
+                        synchronized(knownRoutes) { knownRoutes[start.toString()] = Route(streamUrl, nowMs()) }
                         return streamUrl.takeIf { current != start }
                     }
                     else -> return null
@@ -154,6 +182,22 @@ class StationPreloader internal constructor(
             }
         }
         return null
+    }
+
+    /** Like `execute()`, but a cancelled coroutine aborts the request at once. */
+    private suspend fun Call.await(): Response = suspendCancellableCoroutine { continuation ->
+        continuation.invokeOnCancellation { cancel() }
+        enqueue(
+            object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    continuation.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    continuation.resume(response) { _, value, _ -> value.close() }
+                }
+            },
+        )
     }
 
     private fun lookUpHost(url: HttpUrl) {
@@ -167,6 +211,9 @@ class StationPreloader internal constructor(
     companion object {
         private const val MAX_REDIRECTS = 5
         private const val MAX_KNOWN_ROUTES = 16
+
+        /** A known direct stream / final address is requested again after this time. */
+        const val ROUTE_RECHECK_MS = 60 * 60_000L
         private const val USER_AGENT = "RadioWave/1.0"
 
         private val defaultClient: OkHttpClient by lazy {
