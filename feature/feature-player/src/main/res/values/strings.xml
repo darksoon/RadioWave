@@ -52,4 +52,9 @@
     <string name="audio_visualizer_hint">Live audio spectrum · active only while this player is visible</string>
     <string name="audio_visualizer_off">Disable spectrum</string>
     <string name="audio_visualizer_on">Enable spectrum</string>
+    <string name="player_sleep_timer_custom">Custom duration…</string>
+    <string name="player_sleep_timer_extend_15m">+15 minutes</string>
+    <string name="player_sleep_timer_minutes">%1$d minutes</string>
+    <string name="player_sleep_timer_start">Start</string>
+    <string name="player_sleep_timer_fade_hint">The volume fades out during the last minute.</string>
 </resources>

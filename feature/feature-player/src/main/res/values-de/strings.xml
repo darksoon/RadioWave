@@ -52,4 +52,9 @@
     <string name="audio_visualizer_hint">Live-Audiospektrum · nur bei sichtbarem Player aktiv</string>
     <string name="audio_visualizer_off">Spektrum ausschalten</string>
     <string name="audio_visualizer_on">Spektrum einschalten</string>
+    <string name="player_sleep_timer_custom">Eigene Dauer…</string>
+    <string name="player_sleep_timer_extend_15m">+15 Minuten</string>
+    <string name="player_sleep_timer_minutes">%1$d Minuten</string>
+    <string name="player_sleep_timer_start">Starten</string>
+    <string name="player_sleep_timer_fade_hint">In der letzten Minute wird die Lautstärke langsam leiser.</string>
 </resources>

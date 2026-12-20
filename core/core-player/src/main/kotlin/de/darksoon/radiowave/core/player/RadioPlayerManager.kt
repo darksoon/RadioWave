@@ -49,9 +49,52 @@ class RadioPlayerManager @Inject constructor(
         val endsAt = SystemClock.elapsedRealtime() + minutes * 60_000L
         _sleepTimerEndsAtElapsedMs.value = endsAt
         sleepTimerJob = managerScope.launch {
-            delay((endsAt - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
-            stop()
+            var fadeStarted = false
+            try {
+                val fadeAt = endsAt - SLEEP_FADE_MS
+                delay((fadeAt - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+                fadeStarted = true
+                fadeOutUntil(endsAt)
+                fadeStarted = false
+                stop()
+            } finally {
+                // Cancelled or extended during the fade: back to the user's volume.
+                if (fadeStarted) restoreVolumeAfterFade()
+            }
         }
+    }
+
+    /**
+     * Lowers the player volume to silence until [endsAt], so falling asleep isn't ended by a
+     * hard cut. Leaves the volume alone when the user muted or something else (navigation
+     * duck, audio focus) changed it meanwhile.
+     */
+    private suspend fun fadeOutUntil(endsAt: Long) {
+        val player = playerController.sessionPlayer() ?: return
+        if (playerController.playerState.value.isMuted) return
+        val startVolume = player.volume
+        if (startVolume <= 0f) return
+        var expected = startVolume
+        while (true) {
+            val remaining = endsAt - SystemClock.elapsedRealtime()
+            if (remaining <= 0L) break
+            if (player.volume != expected) return
+            expected = startVolume * (remaining.toFloat() / SLEEP_FADE_MS).coerceIn(0f, 1f)
+            player.volume = expected
+            delay(minOf(SLEEP_FADE_STEP_MS, remaining))
+        }
+    }
+
+    private fun restoreVolumeAfterFade() {
+        if (playerController.playerState.value.isMuted) return
+        playerController.sessionPlayer()?.volume = 1f
+    }
+
+    /** Remaining minutes of the active timer plus [minutes]; starts one when none runs. */
+    fun extendSleepTimer(minutes: Int) {
+        val endsAt = _sleepTimerEndsAtElapsedMs.value
+        val remainingMin = endsAt?.let { ((it - SystemClock.elapsedRealtime()).coerceAtLeast(0L) + 59_999L) / 60_000L } ?: 0L
+        setSleepTimer((remainingMin + minutes).toInt())
     }
 
     suspend fun playStation(
@@ -103,5 +146,11 @@ class RadioPlayerManager @Inject constructor(
     fun release() {
         managerScope.cancel()
         playerController.release()
+    }
+
+    private companion object {
+        /** Fade-out at the end of the sleep timer. */
+        const val SLEEP_FADE_MS = 60_000L
+        const val SLEEP_FADE_STEP_MS = 500L
     }
 }
