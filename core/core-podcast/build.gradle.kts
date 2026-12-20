@@ -17,6 +17,7 @@ ksp {
 }
 
 dependencies {
+    implementation(project(":core:core-model"))
     implementation(project(":core:core-data"))
     // Shared OkHttpClient and Json singletons.
     implementation(project(":core:core-network"))
