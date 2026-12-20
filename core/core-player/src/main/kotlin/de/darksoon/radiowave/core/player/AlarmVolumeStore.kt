@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-package de.darksoon.radiowave.auto
+package de.darksoon.radiowave.core.player
 
 import android.content.Context
 import android.media.AudioManager
@@ -12,7 +12,7 @@ import de.darksoon.radiowave.core.model.AlarmVolume
  * (rules in [AlarmVolume]). The record lives in SharedPreferences, so it survives a snooze
  * in which the process may be killed.
  */
-internal object AlarmVolumeStore {
+object AlarmVolumeStore {
     private const val LOG_TAG = "RadioWaveAlarm"
     private const val PREFS = "alarm_volume"
     private const val KEY_PREVIOUS = "previous"
@@ -30,21 +30,19 @@ internal object AlarmVolumeStore {
         }.onFailure { Log.w(LOG_TAG, "Could not set the alarm volume", it) }
     }
 
-    /** "Off": back to the user's volume unless they changed it meanwhile; forgets the record. */
+    /**
+     * The alarm is over ("Off", dismissed, timed out, snooze cancelled): back to the user's
+     * volume unless they changed it meanwhile ([AlarmVolume.restoreTo]); forgets the record.
+     */
     fun restore(context: Context) {
         val saved = load(context) ?: return
-        clear(context)
+        prefs(context).edit().clear().apply()
         val audio = context.getSystemService(AudioManager::class.java) ?: return
         runCatching {
             val stream = AudioManager.STREAM_MUSIC
             AlarmVolume.restoreTo(audio.getStreamVolume(stream), saved)
                 ?.let { audio.setStreamVolume(stream, it, 0) }
         }.onFailure { Log.w(LOG_TAG, "Could not restore the media volume", it) }
-    }
-
-    /** The alarm ended without "Off" (dismissed, radio stopped elsewhere): keep the volume. */
-    fun clear(context: Context) {
-        prefs(context).edit().clear().apply()
     }
 
     private fun load(context: Context): AlarmVolume.Saved? {

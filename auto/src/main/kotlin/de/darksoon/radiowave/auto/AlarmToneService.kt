@@ -2,13 +2,11 @@
 
 package de.darksoon.radiowave.auto
 
-import android.Manifest
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.Ringtone
@@ -18,56 +16,33 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
-import android.text.format.DateFormat
 import android.util.Log
-import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import dagger.hilt.android.AndroidEntryPoint
 import de.darksoon.radiowave.core.model.AlarmSchedule
-import de.darksoon.radiowave.core.player.AlarmScheduler
-import de.darksoon.radiowave.core.player.RadioPlayerManager
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
-import java.util.Date
-import javax.inject.Inject
 
 /**
- * Owns the radio alarm's own notification (ID 43), the fallback alarm tone and snoozing.
+ * Foreground part of the radio alarm: the notification while the station starts and the
+ * fallback alarm tone with "Snooze / Off" (notification ID 43).
  *
  * Deliberately separate from the Media3 playback service: Media3 moves that service in and out
  * of the foreground with its media notification (ID 42) on every player event, which would
- * take the buttons away (or the foreground state) while the alarm rings.
+ * take the buttons away (or the foreground state) while the tone rings.
  *
- * Lifecycle: ARM right when the alarm fires (still inside the alarm's foreground-start
- * exemption) shows "starting the station". Then either PLAYING (the station plays: "Snooze /
- * Off" for [PLAYING_NOTIFICATION_MS], while the radio keeps playing) or RING (the system alarm
- * tone with "Snooze / Off"), or DISARM (alarm skipped). SNOOZE stops radio/tone and registers
- * a one-time alarm via [AlarmScheduler.snooze]; a plain notification "Snoozing until …" stays
- * (its "Off" goes to [AlarmActionReceiver]). STOP ("Off") stops radio/tone and restores the
- * media volume ([AlarmVolumeStore]). A safety timeout ends the service in any case.
+ * Foreground only while it has something to do itself: ARM (right when the alarm fires,
+ * still inside the alarm's foreground-start exemption) until the station plays, and while the
+ * tone rings. When the station plays it detaches its notification, replaces it with the plain
+ * "Snooze / Off" one ([AlarmNotices.showPlaying], buttons go to [AlarmActionReceiver]) and
+ * stops. Transitions: [AlarmFlow]. A safety timeout ends the service in any case.
  */
-@AndroidEntryPoint
 class AlarmToneService : Service() {
-    @Inject
-    lateinit var radioPlayerManager: RadioPlayerManager
-
-    private enum class Mode { IDLE, ARMED, RINGING, PLAYING }
-
     private val handler = Handler(Looper.getMainLooper())
-    private val scope = MainScope()
-    private var mode = Mode.IDLE
+    private var phase = AlarmPhase.IDLE
     private var snoozeMinutes = AlarmSchedule.DEFAULT_SNOOZE_MINUTES
     private var tone: Ringtone? = null
     private var wakeLock: PowerManager.WakeLock? = null
-    private var radioWatch: Job? = null
-    private val safetyStop = Runnable { dismiss() }
+    private val safetyStop = Runnable { command(AlarmCommand.TIMEOUT, null) }
     private val keepRinging = object : Runnable {
         override fun run() {
             val current = tone ?: return
@@ -85,46 +60,65 @@ class AlarmToneService : Service() {
         }
         when (intent?.action) {
             ACTION_ARM -> arm()
-            ACTION_RING -> ring()
-            ACTION_PLAYING -> playing(intent.getStringExtra(EXTRA_STATION_NAME))
-            ACTION_SNOOZE -> snooze()
-            ACTION_STOP -> off()
-            ACTION_DISARM, ACTION_DISMISS -> dismiss()
-            else -> {
-                // Restarted by the system or unknown action: nothing to do.
-                if (mode == Mode.IDLE) stopSelf()
-            }
+            ACTION_RING -> command(AlarmCommand.RING, intent)
+            ACTION_PLAYING -> command(AlarmCommand.PLAYING, intent)
+            ACTION_DISARM -> command(AlarmCommand.DISARM, intent)
+            ACTION_SNOOZE -> command(AlarmCommand.SNOOZE, intent)
+            ACTION_STOP -> command(AlarmCommand.OFF, intent)
+            ACTION_DISMISS -> command(AlarmCommand.DISMISS, intent)
+            // Restarted by the system or unknown action: nothing to do.
+            else -> if (phase == AlarmPhase.IDLE) stopSelf()
         }
         return START_NOT_STICKY
     }
 
     private fun arm() {
-        val notification = notification(getString(R.string.alarm_notification_starting), withButtons = false)
-        if (!enterForeground(notification)) {
+        if (!enterForeground(notification(getString(R.string.alarm_notification_starting), withButtons = false))) {
             stopSelf()
             return
         }
         stopTone()
-        stopRadioWatch()
-        mode = Mode.ARMED
+        phase = AlarmPhase.ARMED
         acquireWakeLock()
         scheduleSafetyStop(ARMED_TIMEOUT_MS)
     }
 
-    private fun ring() {
-        // Only an armed (foreground) service may ring; never start the tone unannounced.
-        if (mode != Mode.ARMED) {
-            if (mode == Mode.IDLE) stopSelf()
+    private fun command(cmd: AlarmCommand, intent: Intent?) {
+        val step = AlarmFlow.step(phase, cmd)
+        phase = step.next
+        if (step.stopTone) stopTone()
+        if (step.startTone && !startTone()) {
+            // No alarm tone on this device: nothing left to wake with.
+            command(AlarmCommand.OFF, null)
             return
         }
+        // Radio, snooze registration, volume (the service never plays the radio itself).
+        AlarmActionReceiver.perform(this, step.copy(removeNotification = false), snoozeMinutes, stopRadio = {})
+        if (!step.endService) return
+        handler.removeCallbacks(keepRinging)
+        handler.removeCallbacks(safetyStop)
+        releaseWakeLock()
+        if (step.showPlaying) {
+            // Keep the notification (no remove/post race on ID 43), then swap its content for
+            // the plain "Snooze / Off" one. Leaving the foreground: the station plays in the
+            // Media3 service, nothing to do here any more.
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
+            val shown = AlarmNotices.showPlaying(this, intent?.getStringExtra(EXTRA_STATION_NAME), snoozeMinutes)
+            if (!shown) AlarmNotices.removeAlarmNotification(this)
+        } else {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        }
+        stopSelf()
+    }
+
+    private fun startTone(): Boolean {
         val uri = RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
         val ringtone = uri?.let { RingtoneManager.getRingtone(this, it) }
         if (ringtone == null) {
             Log.w(LOG_TAG, "No alarm tone available")
-            dismiss()
-            return
+            return false
         }
         ringtone.audioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
@@ -133,101 +127,13 @@ class AlarmToneService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) ringtone.isLooping = true
         tone?.stop()
         tone = ringtone
-        mode = Mode.RINGING
         // Already foreground (ARM); this only swaps in the text with the buttons.
         enterForeground(notification(getString(R.string.alarm_notification_fallback), withButtons = true))
         ringtone.play()
         handler.removeCallbacks(keepRinging)
         handler.postDelayed(keepRinging, TONE_CHECK_MS)
         scheduleSafetyStop(TONE_TIMEOUT_MS)
-    }
-
-    /** The station plays: keep "Snooze / Off" around for a few minutes. */
-    private fun playing(stationName: String?) {
-        if (mode != Mode.ARMED) {
-            if (mode == Mode.IDLE) stopSelf()
-            return
-        }
-        mode = Mode.PLAYING
-        val text = stationName?.takeIf { it.isNotBlank() }
-            ?.let { getString(R.string.alarm_notification_playing, it) }
-            ?: getString(R.string.alarm_notification_playing_generic)
-        enterForeground(notification(text, withButtons = true, swipeDismisses = true))
-        // ExoPlayer's own wake lock keeps the stream going from here.
-        releaseWakeLock()
-        scheduleSafetyStop(PLAYING_NOTIFICATION_MS)
-        watchRadio()
-    }
-
-    /** The radio was stopped or paused elsewhere (app, media notification): our buttons are moot. */
-    private fun watchRadio() {
-        stopRadioWatch()
-        radioWatch = scope.launch {
-            radioPlayerManager.playerState.collectLatest { state ->
-                if (state.isPlaying || state.isLoading || state.isBuffering) return@collectLatest
-                delay(RADIO_STOPPED_GRACE_MS)
-                dismiss()
-            }
-        }
-    }
-
-    private fun snooze() {
-        if (mode != Mode.RINGING && mode != Mode.PLAYING) {
-            if (mode == Mode.IDLE) stopSelf()
-            return
-        }
-        val wasPlaying = mode == Mode.PLAYING
-        stopTone()
-        stopRadioWatch()
-        if (wasPlaying) stopRadio()
-        val triggerAt = AlarmScheduler.snooze(this, snoozeMinutes)
-        if (triggerAt == null) {
-            // No exact-alarm access (anymore): a snooze that never rings would be worse
-            // than none, so this acts like "Off".
-            Log.w(LOG_TAG, "Snooze not possible, ending the alarm")
-            AlarmVolumeStore.restore(this)
-            end()
-            return
-        }
-        // The alarm volume record stays: the snoozed alarm sets it again, "Off" restores.
-        end()
-        postSnoozeNotice(triggerAt)
-    }
-
-    /** "Off": silence the alarm (tone or the alarm's radio) and give the volume back. */
-    private fun off() {
-        val wasPlaying = mode == Mode.PLAYING
-        stopTone()
-        stopRadioWatch()
-        if (wasPlaying) stopRadio()
-        AlarmScheduler.cancelSnooze(this)
-        AlarmVolumeStore.restore(this)
-        end()
-    }
-
-    /** Ends our part without touching the radio (timeout, swipe, radio stopped elsewhere). */
-    private fun dismiss() {
-        val endsAlarm = mode != Mode.IDLE
-        stopTone()
-        stopRadioWatch()
-        // A ringing tone that times out is the end of this alarm: keep the volume as is.
-        if (endsAlarm) AlarmVolumeStore.clear(this)
-        end()
-    }
-
-    private fun end() {
-        handler.removeCallbacks(keepRinging)
-        handler.removeCallbacks(safetyStop)
-        releaseWakeLock()
-        mode = Mode.IDLE
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
-    }
-
-    private fun stopRadio() {
-        // Only the radio: a podcast the user started meanwhile is left alone.
-        runCatching { radioPlayerManager.stop(pauseOtherPlayers = false) }
-            .onFailure { Log.w(LOG_TAG, "Could not stop the alarm stream", it) }
+        return true
     }
 
     private fun stopTone() {
@@ -236,14 +142,8 @@ class AlarmToneService : Service() {
         tone = null
     }
 
-    private fun stopRadioWatch() {
-        radioWatch?.cancel()
-        radioWatch = null
-    }
-
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        scope.cancel()
         tone?.stop()
         tone = null
         releaseWakeLock()
@@ -273,7 +173,7 @@ class AlarmToneService : Service() {
     private fun enterForeground(notification: Notification): Boolean = try {
         ServiceCompat.startForeground(
             this,
-            NOTIFICATION_ID,
+            AlarmNotices.ALARM_NOTIFICATION_ID,
             notification,
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
         )
@@ -283,65 +183,30 @@ class AlarmToneService : Service() {
         false
     }
 
-    private fun notification(
-        text: String,
-        withButtons: Boolean,
-        swipeDismisses: Boolean = false,
-    ): Notification {
-        val builder = baseNotification(this)
+    private fun notification(text: String, withButtons: Boolean): Notification {
+        val builder = AlarmNotices.builder(this)
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)
         if (withButtons) {
             val stopIntent = serviceIntent(this, ACTION_STOP, STOP_REQUEST_CODE)
-            val snoozeIntent = serviceIntent(this, ACTION_SNOOZE, SNOOZE_REQUEST_CODE)
-            // Swiping the tone away silences it; swiping the playing radio only hides the buttons.
-            builder.setDeleteIntent(
-                if (swipeDismisses) serviceIntent(this, ACTION_DISMISS, DISMISS_REQUEST_CODE) else stopIntent,
+            // Swiping the ringing tone away silences it.
+            builder.setDeleteIntent(serviceIntent(this, ACTION_DISMISS, DISMISS_REQUEST_CODE))
+            builder.addAction(
+                0,
+                getString(R.string.alarm_notification_snooze, snoozeMinutes),
+                serviceIntent(this, ACTION_SNOOZE, SNOOZE_REQUEST_CODE),
             )
-            builder.addAction(0, getString(R.string.alarm_notification_snooze, snoozeMinutes), snoozeIntent)
             builder.addAction(0, getString(R.string.alarm_notification_off), stopIntent)
         }
         return builder.build()
     }
 
-    /** Plain (not foreground) notification while snoozing; its "Off" ends the snooze. */
-    private fun postSnoozeNotice(triggerAt: Long) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
-        val time = DateFormat.getTimeFormat(this).format(Date(triggerAt))
-        val cancel = PendingIntent.getBroadcast(
-            this,
-            CANCEL_SNOOZE_REQUEST_CODE,
-            Intent(this, AlarmActionReceiver::class.java).setAction(AlarmActionReceiver.ACTION_CANCEL_SNOOZE),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val notification = baseNotification(this)
-            .setContentText(getString(R.string.alarm_notification_snoozed, time))
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setOngoing(false)
-            .setShowWhen(false)
-            .addAction(0, getString(R.string.alarm_notification_off), cancel)
-            .build()
-        try {
-            NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification)
-        } catch (e: SecurityException) {
-            Log.w(LOG_TAG, "Could not show the snooze notification", e)
-        }
-    }
-
     companion object {
         private const val LOG_TAG = "RadioWaveAlarm"
-        private const val CHANNEL_ID = "radiowave_alarm"
-        private const val NOTIFICATION_ID = 43
         private const val STOP_REQUEST_CODE = 0x4A1B
         private const val SNOOZE_REQUEST_CODE = 0x4A1D
         private const val DISMISS_REQUEST_CODE = 0x4A1E
-        private const val CANCEL_SNOOZE_REQUEST_CODE = 0x4A1F
         private const val ACTION_ARM = "de.darksoon.radiowave.alarm.ARM"
         private const val ACTION_RING = "de.darksoon.radiowave.alarm.RING"
         private const val ACTION_PLAYING = "de.darksoon.radiowave.alarm.PLAYING"
@@ -355,10 +220,6 @@ class AlarmToneService : Service() {
         /** Stream wait (30 s) + fade-in with generous headroom. */
         private const val ARMED_TIMEOUT_MS = 2 * 60_000L
         private const val TONE_TIMEOUT_MS = 5 * 60_000L
-        /** How long "Snooze / Off" stays while the station plays. */
-        private const val PLAYING_NOTIFICATION_MS = 10 * 60_000L
-        /** Paused/stopped radio for this long ends the playing notification. */
-        private const val RADIO_STOPPED_GRACE_MS = 5_000L
 
         /** Must be called while the alarm's foreground-start exemption still holds. */
         fun arm(context: Context): Boolean = try {
@@ -372,7 +233,7 @@ class AlarmToneService : Service() {
         /** The alarm is skipped (off, phone call): remove the alarm notification. */
         fun disarm(context: Context) = send(context, intent(context, ACTION_DISARM))
 
-        /** The station plays: show "Snooze / Off" for a while. */
+        /** The station plays: plain "Snooze / Off" notification, the service ends. */
         fun playing(context: Context, snoozeMinutes: Int, stationName: String?) = send(
             context,
             intent(context, ACTION_PLAYING)
@@ -385,11 +246,6 @@ class AlarmToneService : Service() {
             context,
             intent(context, ACTION_RING).putExtra(EXTRA_SNOOZE_MINUTES, snoozeMinutes),
         )
-
-        /** Removes the "Snoozing until …" notification (the snooze rings or was turned off). */
-        fun clearSnoozeNotice(context: Context) {
-            NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
-        }
 
         private fun send(context: Context, intent: Intent) {
             // The service runs in the foreground (armed), so a plain start is allowed.
@@ -407,19 +263,5 @@ class AlarmToneService : Service() {
                 intent(context, action),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-
-        private fun baseNotification(context: Context): NotificationCompat.Builder {
-            NotificationManagerCompat.from(context).createNotificationChannel(
-                NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_HIGH)
-                    .setName(context.getString(R.string.alarm_channel_name))
-                    .setSound(null, null)
-                    .build(),
-            )
-            return NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(androidx.media3.session.R.drawable.media3_notification_small_icon)
-                .setContentTitle(context.getString(R.string.alarm_notification_title))
-                .setCategory(NotificationCompat.CATEGORY_ALARM)
-                .setOnlyAlertOnce(true)
-        }
     }
 }

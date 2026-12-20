@@ -93,9 +93,7 @@ class SettingsViewModel @Inject constructor(
     val alarmStations: StateFlow<List<Station>> = favoriteRepository.getFavorites()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     fun setAlarmEnabled(v: Boolean) = viewModelScope.launch {
-        // Switching the alarm off also ends a pending snooze.
-        if (!v) AlarmScheduler.cancelSnooze(context)
-        settingsRepository.setAlarmEnabled(v)
+        switchAlarm(context, v, settingsRepository::setAlarmEnabled)
     }
     fun setAlarmTime(hour: Int, minute: Int) = viewModelScope.launch { settingsRepository.setAlarmTime(hour, minute) }
     fun setAlarmDays(mask: Int) = viewModelScope.launch { settingsRepository.setAlarmDays(mask) }

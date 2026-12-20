@@ -594,6 +594,7 @@ fun RadioWaveMainScreen(
     val favoriteAddedText = stringResource(R.string.toast_favorite_added)
     val favoriteRemovedText = stringResource(R.string.toast_favorite_removed)
     val castLoadFailedText = stringResource(R.string.cast_load_failed)
+    val sleepTrackEndUnavailableText = stringResource(R.string.sleep_timer_track_end_unavailable)
 
     // The receiver refused the stream; CastManager kept playback on the phone. Always
     // shown (not gated by showQuickToasts) — it explains why the TV stays silent.
@@ -951,7 +952,11 @@ fun RadioWaveMainScreen(
                         onSleepTimerExtend = { homeViewModel.extendSleepTimer(15) },
                         sleepTimerEndsAtElapsedMs = sleepTimerEndsAtElapsedMs,
                         sleepTimerMode = sleepTimerMode,
-                        onSleepTimerUntilTrackEnd = { homeViewModel.setSleepTimerUntilTrackEnd() },
+                        onSleepTimerUntilTrackEnd = {
+                            if (!homeViewModel.setSleepTimerUntilTrackEnd()) {
+                                Toast.makeText(context, sleepTrackEndUnavailableText, Toast.LENGTH_LONG).show()
+                            }
+                        },
                         onDismiss = { showFullscreenPlayer = false },
                         modifier = Modifier.fillMaxSize(),
                     )

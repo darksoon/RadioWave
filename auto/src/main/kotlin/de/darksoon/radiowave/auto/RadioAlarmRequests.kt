@@ -15,6 +15,7 @@ import de.darksoon.radiowave.core.model.AlarmSchedule
 import de.darksoon.radiowave.core.model.PlayerState
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.player.AlarmScheduler
+import de.darksoon.radiowave.core.player.AlarmVolumeStore
 import de.darksoon.radiowave.core.player.PlaybackServiceIntents
 import de.darksoon.radiowave.core.player.PlayerController
 import de.darksoon.radiowave.core.player.RadioPlayerManager
@@ -49,14 +50,15 @@ internal class RadioAlarmRequests(
     private val isAutomotiveSession: () -> Boolean,
 ) {
     private var ringJob: Job? = null
+    private var playingWatch: Job? = null
 
     fun isAlarmRequest(intent: Intent?): Boolean =
         intent?.action == PlaybackServiceIntents.ACTION_ALARM
 
     fun handle(intent: Intent, startId: Int) {
         val snooze = intent.getBooleanExtra(PlaybackServiceIntents.EXTRA_SNOOZE, false)
-        // A snooze rings once: it is used up now (also clears its stored time).
-        if (snooze) AlarmScheduler.cancelSnooze(service)
+        // A snooze rings once: it is used up now (time and "Snoozing until …" notification).
+        if (snooze) AlarmScheduler.consumeSnooze(service)
         // startForegroundService() obligation of this service: the media notification, as for
         // a widget tap.
         if (!widgetRequests.enterForeground()) {
@@ -69,10 +71,8 @@ internal class RadioAlarmRequests(
         if (state.isActive() && !asleepWithRadio) {
             // Radio already playing without a sleep timer: the user is awake (or listening).
             // Only plan the next alarm.
-            if (snooze) {
-                AlarmToneService.clearSnoozeNotice(service)
-                AlarmVolumeStore.clear(service)
-            }
+            // The snoozed alarm ends here: give the volume back (unless changed meanwhile).
+            if (snooze) AlarmVolumeStore.restore(service)
             ringJob?.cancel()
             ringJob = scope.launch {
                 if (!snooze) planNext(settingsRepository.data.first())
@@ -80,6 +80,10 @@ internal class RadioAlarmRequests(
             }
             return
         }
+        // A new alarm takes over notification 43 and the volume record: the watcher of an
+        // earlier playing alarm must not end anything any more.
+        stopPlayingWatch(endAlarm = false)
+        AlarmNotices.endPlaying(service)
         // Arm the tone service now, while the alarm's foreground-start exemption holds.
         val armed = AlarmToneService.arm(service)
         ringJob?.cancel()
@@ -97,6 +101,8 @@ internal class RadioAlarmRequests(
 
     fun release() {
         ringJob?.cancel()
+        // The playback service goes away, so the alarm's station is gone: end its notification.
+        stopPlayingWatch(endAlarm = true)
     }
 
     private suspend fun planNext(settings: AppSettingsState) {
@@ -122,8 +128,7 @@ internal class RadioAlarmRequests(
         if (isCallActive()) {
             // Never ring into a phone call.
             Log.i(LOG_TAG, "Alarm skipped: call active")
-            // A skipped snooze ends that alarm; nothing will offer "Off" for its volume.
-            if (snooze) AlarmVolumeStore.clear(service)
+            // Disarming also gives a snoozed alarm's volume back (AlarmFlow).
             AlarmToneService.disarm(service)
             leave(startId)
             return
@@ -152,6 +157,7 @@ internal class RadioAlarmRequests(
                 settings.alarmSnoozeMinutes,
                 playerController.playerState.value.currentStation?.name,
             )
+            watchPlaying()
             if (settings.alarmRampUp && !current.isActive()) fadeIn()
             return
         }
@@ -195,6 +201,43 @@ internal class RadioAlarmRequests(
             player.volume = volume.coerceAtMost(1f)
         }
         player.volume = 1f
+    }
+
+    /**
+     * Ends the "Snooze / Off" notification of the playing alarm after
+     * [AlarmNotices.PLAYING_NOTICE_MS], or earlier when the radio stays paused/stopped for
+     * [RADIO_STOPPED_GRACE_MS] (stopped in the app, the media notification, by "Off").
+     * Ending gives the media volume back, unless the user changed it.
+     */
+    private fun watchPlaying() {
+        stopPlayingWatch(endAlarm = false)
+        val job = scope.launch {
+            withTimeoutOrNull(AlarmNotices.PLAYING_NOTICE_MS) {
+                while (true) {
+                    playerController.playerState.first { !it.isActive() }
+                    val resumed = withTimeoutOrNull(RADIO_STOPPED_GRACE_MS) {
+                        playerController.playerState.first { it.isActive() }
+                    }
+                    if (resumed == null) break
+                }
+            }
+            playingWatch = null
+            endPlayingAlarm()
+        }
+        playingWatch = job
+    }
+
+    /** [endAlarm]: the alarm is over (service ends); false: a newer alarm takes over. */
+    private fun stopPlayingWatch(endAlarm: Boolean) {
+        val job = playingWatch ?: return
+        playingWatch = null
+        job.cancel()
+        if (endAlarm) endPlayingAlarm()
+    }
+
+    private fun endPlayingAlarm() {
+        // No-op when "Snooze"/"Off"/the swipe already ended it.
+        AlarmActionReceiver.playing(service, AlarmCommand.TIMEOUT, stopRadio = {})
     }
 
     /**
@@ -246,6 +289,8 @@ internal class RadioAlarmRequests(
         const val FADE_DURATION_MS = 30_000L
         const val FADE_STEP_MS = 1_000L
         const val MIN_VOLUME_FRACTION = 0.25f
+        /** Radio paused/stopped this long ends the alarm's playing notification. */
+        const val RADIO_STOPPED_GRACE_MS = 5_000L
         /** Stream wait + fade-in, with headroom. */
         const val WAKE_LOCK_TIMEOUT_MS = 2 * 60_000L
     }

@@ -65,7 +65,7 @@ class RadioPlayerManager @Inject constructor(
     val sleepTimerMode: StateFlow<SleepTimerMode?> = _sleepTimerMode.asStateFlow()
 
     init {
-        playbackCoordinator.setEpisodeEndListener(::onEpisodeEnded)
+        playbackCoordinator.setEpisodeListener(::onEpisodeEvent)
     }
 
     /** Pass `null` to cancel an active timer (of any mode). */
@@ -84,6 +84,9 @@ class RadioPlayerManager @Inject constructor(
      * Stops the radio at the next ICY title change, with a short fade-out. Stations whose
      * title never changes (or that stop sending it) are stopped normally after
      * [TRACK_END_CAP_MS]. Returns false (and changes nothing) when the station sends no title.
+     *
+     * Radio only: the timer ends at once when the radio is stopped, and at its end it never
+     * pauses another player (a podcast started meanwhile keeps playing).
      */
     fun setSleepTimerUntilTrackEnd(): Boolean {
         val state = playerState.value
@@ -97,12 +100,23 @@ class RadioPlayerManager @Inject constructor(
             var fadeStarted = false
             try {
                 val changed = withTimeoutOrNull(TRACK_END_CAP_MS - SLEEP_FADE_MS) {
-                    playerState.first { detector.hasChanged(it) }
+                    playerState.first { it.currentStation == null || detector.hasChanged(it) }
+                }
+                if (changed != null && changed.currentStation == null) {
+                    // Radio stopped: nothing left to wait for.
+                    setSleepTimer(null)
+                    return@launch
                 }
                 fadeStarted = true
                 if (changed != null) fadeOut(TRACK_END_FADE_MS) else fadeOutUntil(endsAt)
                 fadeStarted = false
-                stop()
+                val radio = playerState.value
+                if (radio.isPlaying || radio.isLoading || radio.isBuffering) {
+                    stop(pauseOtherPlayers = false)
+                } else {
+                    // Paused meanwhile (e.g. a podcast took over): just end the timer.
+                    setSleepTimer(null)
+                }
             } finally {
                 if (fadeStarted) restoreVolumeAfterFade()
             }
@@ -112,7 +126,9 @@ class RadioPlayerManager @Inject constructor(
 
     /**
      * Pauses at the end of the podcast episode that is playing: the podcast player reports
-     * the end through [PlaybackCoordinator.onEpisodeEnded]; nothing resumes afterwards.
+     * the end through [PlaybackCoordinator.onEpisodeEnded]; nothing resumes afterwards. Only
+     * meant while an episode plays: pausing it ([PlaybackCoordinator.onEpisodePaused]) or
+     * starting the radio drops the timer.
      */
     fun setSleepTimerUntilEpisodeEnd() {
         sleepTimerJob?.cancel()
@@ -121,11 +137,12 @@ class RadioPlayerManager @Inject constructor(
         _sleepTimerMode.value = SleepTimerMode.END_OF_EPISODE
     }
 
-    private fun onEpisodeEnded() {
+    private fun onEpisodeEvent(ended: Boolean) {
         if (_sleepTimerMode.value != SleepTimerMode.END_OF_EPISODE) return
         setSleepTimer(null)
-        // The ended episode is already stopped; make sure nothing else keeps playing.
-        playbackCoordinator.pauseAll(except = PlaybackSource.RADIO)
+        // Ended: the episode is already stopped; make sure it stays paused. Paused by the
+        // user: the timer simply no longer applies.
+        if (ended) playbackCoordinator.pauseAll(except = PlaybackSource.RADIO)
     }
 
     private fun startSleepTimer(endsAt: Long) {

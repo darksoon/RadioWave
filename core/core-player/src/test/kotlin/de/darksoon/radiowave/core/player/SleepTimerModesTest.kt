@@ -81,6 +81,59 @@ class SleepTimerModesTest {
         } finally { manager.release() }
     }
 
+    @Test fun `track end ends at once when the radio is stopped and never pauses a podcast`() = runTest {
+        val manager = manager()
+        val paused = mutableListOf<PlaybackSource>()
+        coordinator.registerPauser(PlaybackSource.PODCAST) { paused += PlaybackSource.PODCAST }
+        try {
+            controller.testSetPlayerState(playing(title = "Song 1"))
+            assertTrue(manager.setSleepTimerUntilTrackEnd())
+            runCurrent()
+
+            controller.testSetPlayerState(PlayerState())
+            runCurrent()
+            assertNull(manager.sleepTimerMode.value)
+            assertNull(manager.sleepTimerEndsAtElapsedMs.value)
+
+            advance(RadioPlayerManager.TRACK_END_CAP_MS + 60_000L)
+            assertTrue(paused.isEmpty())
+        } finally { manager.release() }
+    }
+
+    @Test fun `track end stops only the radio, not a podcast`() = runTest {
+        val manager = manager()
+        val paused = mutableListOf<PlaybackSource>()
+        coordinator.registerPauser(PlaybackSource.PODCAST) { paused += PlaybackSource.PODCAST }
+        try {
+            controller.testSetPlayerState(playing(title = "Song 1"))
+            assertTrue(manager.setSleepTimerUntilTrackEnd())
+            runCurrent()
+            controller.testSetPlayerState(playing(title = "Song 2"))
+            advance(RadioPlayerManager.TRACK_END_FADE_MS + 1_000)
+
+            assertNull(manager.playerState.value.currentStation)
+            assertTrue(paused.isEmpty())
+        } finally { manager.release() }
+    }
+
+    @Test fun `track end cap with the radio paused only ends the timer`() = runTest {
+        val manager = manager()
+        val paused = mutableListOf<PlaybackSource>()
+        coordinator.registerPauser(PlaybackSource.PODCAST) { paused += PlaybackSource.PODCAST }
+        try {
+            controller.testSetPlayerState(playing(title = "Song 1"))
+            assertTrue(manager.setSleepTimerUntilTrackEnd())
+            runCurrent()
+            // A podcast took over: the radio is paused, its station stays loaded.
+            controller.testSetPlayerState(playing(title = "Song 1").copy(isPlaying = false))
+            advance(RadioPlayerManager.TRACK_END_CAP_MS + 1_000)
+
+            assertNull(manager.sleepTimerMode.value)
+            assertEquals(station, manager.playerState.value.currentStation)
+            assertTrue(paused.isEmpty())
+        } finally { manager.release() }
+    }
+
     @Test fun `track end is refused without a stream title`() = runTest {
         val manager = manager()
         try {
@@ -237,6 +290,31 @@ class SleepTimerModesTest {
             coordinator.onEpisodeEnded()
             assertNull(manager.sleepTimerMode.value)
             assertTrue(paused.isEmpty())
+        } finally { manager.release() }
+    }
+
+    @Test fun `pausing the episode drops the episode end timer`() = runTest {
+        val manager = manager()
+        val paused = mutableListOf<PlaybackSource>()
+        coordinator.registerPauser(PlaybackSource.PODCAST) { paused += PlaybackSource.PODCAST }
+        try {
+            manager.setSleepTimerUntilEpisodeEnd()
+            coordinator.onEpisodePaused()
+            assertNull(manager.sleepTimerMode.value)
+            assertTrue(paused.isEmpty())
+
+            // A later end of the (resumed) episode does nothing any more.
+            coordinator.onEpisodeEnded()
+            assertTrue(paused.isEmpty())
+        } finally { manager.release() }
+    }
+
+    @Test fun `episode pause does not touch other timers`() = runTest {
+        val manager = manager()
+        try {
+            manager.setSleepTimer(30)
+            coordinator.onEpisodePaused()
+            assertEquals(SleepTimerMode.DURATION, manager.sleepTimerMode.value)
         } finally { manager.release() }
     }
 

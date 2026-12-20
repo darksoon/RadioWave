@@ -2,7 +2,10 @@
 package de.darksoon.radiowave.core.player
 
 import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.Context
+import android.media.AudioManager
 import androidx.test.core.app.ApplicationProvider
 import de.darksoon.radiowave.core.data.repository.AppSettingsState
 import de.darksoon.radiowave.core.model.AlarmSchedule
@@ -129,5 +132,48 @@ class AlarmSchedulerSnoozeTest {
         AlarmScheduler.restoreSnooze(context, nowMs = triggerAt + 1)
         assertTrue(shadowAlarms.scheduledAlarms.isEmpty())
         assertNull(AlarmScheduler.snoozedUntil(context))
+    }
+
+    @Test fun `cancelling a snooze removes its notification and restores the volume`() {
+        val audio = context.getSystemService(AudioManager::class.java)
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, 2, 0)
+        AlarmVolumeStore.apply(context, 100)
+        AlarmScheduler.snooze(context, minutes = 9, nowMs = now)
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        notifications.notify(AlarmScheduler.SNOOZE_NOTIFICATION_ID, Notification())
+
+        AlarmScheduler.cancelSnooze(context)
+
+        assertTrue(shadowOf(notifications).allNotifications.isEmpty())
+        assertEquals(2, audio.getStreamVolume(AudioManager.STREAM_MUSIC))
+        assertNull(AlarmScheduler.snoozedUntil(context))
+    }
+
+    @Test fun `a ringing snooze is consumed but keeps the volume record`() {
+        val audio = context.getSystemService(AudioManager::class.java)
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, 2, 0)
+        AlarmVolumeStore.apply(context, 100)
+        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        AlarmScheduler.snooze(context, minutes = 9, nowMs = now)
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        notifications.notify(AlarmScheduler.SNOOZE_NOTIFICATION_ID, Notification())
+
+        AlarmScheduler.consumeSnooze(context)
+
+        assertTrue(shadowOf(notifications).allNotifications.isEmpty())
+        assertNull(AlarmScheduler.snoozedUntil(context))
+        assertEquals(max, audio.getStreamVolume(AudioManager.STREAM_MUSIC))
+        // The later "Off" still restores.
+        AlarmVolumeStore.restore(context)
+        assertEquals(2, audio.getStreamVolume(AudioManager.STREAM_MUSIC))
+    }
+
+    @Test fun `an expired snooze is cleaned up on restore including its volume`() {
+        val audio = context.getSystemService(AudioManager::class.java)
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, 2, 0)
+        AlarmVolumeStore.apply(context, 100)
+        val triggerAt = AlarmScheduler.snooze(context, minutes = 9, nowMs = now)!!
+        AlarmScheduler.restoreSnooze(context, nowMs = triggerAt + 1)
+        assertEquals(2, audio.getStreamVolume(AudioManager.STREAM_MUSIC))
     }
 }

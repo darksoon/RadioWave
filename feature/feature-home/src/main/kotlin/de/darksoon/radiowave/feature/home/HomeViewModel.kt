@@ -91,10 +91,11 @@ class HomeViewModel @Inject constructor(
         playerManager.extendSleepTimer(minutes)
     }
 
-    /** Stop at the next title change of the station (see RadioPlayerManager). */
-    fun setSleepTimerUntilTrackEnd() {
-        playerManager.setSleepTimerUntilTrackEnd()
-    }
+    /**
+     * Stop at the next title change of the station (see RadioPlayerManager). False when the
+     * station sends no title (any more), so the UI can say why nothing happened.
+     */
+    fun setSleepTimerUntilTrackEnd(): Boolean = playerManager.setSleepTimerUntilTrackEnd()
 
     // Derive favorite IDs directly from the favorites repository.
     val favoriteStationIds: StateFlow<Set<String>> = favoriteRepository.getFavorites()

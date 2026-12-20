@@ -353,6 +353,9 @@ class PodcastPlayer @Inject constructor(
                 registerNetworkCallback()
             } else {
                 unregisterNetworkCallback()
+                // Paused before the end (user, focus loss, "played", Wi-Fi rule): a sleep
+                // timer "until the end of the episode" no longer applies.
+                if (exoPlayer?.playbackState != Player.STATE_ENDED) coordinator.onEpisodePaused()
             }
         }
 

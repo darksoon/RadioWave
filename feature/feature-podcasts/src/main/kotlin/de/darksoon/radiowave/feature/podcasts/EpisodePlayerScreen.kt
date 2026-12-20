@@ -186,6 +186,7 @@ private fun EpisodePlayerContent(
             SleepTimerButton(
                 mode = sleepTimerMode,
                 endsAtElapsedMs = sleepTimerEndsAt,
+                episodePlaying = state.isPlaying || state.isBuffering,
                 onMinutes = viewModel::setSleepTimer,
                 onEpisodeEnd = viewModel::setSleepTimerUntilEpisodeEnd,
                 onOff = { viewModel.setSleepTimer(null) },
@@ -265,6 +266,7 @@ private fun SpeedSelector(speed: Float, onSpeed: (Float) -> Unit) {
 private fun SleepTimerButton(
     mode: SleepTimerMode?,
     endsAtElapsedMs: Long?,
+    episodePlaying: Boolean,
     onMinutes: (Int) -> Unit,
     onEpisodeEnd: () -> Unit,
     onOff: () -> Unit,
@@ -307,8 +309,11 @@ private fun SleepTimerButton(
                         )
                     }
                 }
-                TextButton(onClick = { choose(onEpisodeEnd) }, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.podcasts_sleep_episode_end), modifier = Modifier.fillMaxWidth())
+                // Only offered while the episode plays; pausing it drops this timer.
+                if (episodePlaying) {
+                    TextButton(onClick = { choose(onEpisodeEnd) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.podcasts_sleep_episode_end), modifier = Modifier.fillMaxWidth())
+                    }
                 }
                 if (mode != null) {
                     TextButton(onClick = { choose(onOff) }, modifier = Modifier.fillMaxWidth()) {

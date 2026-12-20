@@ -16,4 +16,9 @@ dependencies {
     implementation(project(":feature:feature-player"))
     // OPML export/import of the podcast list (entry in Storage & Data).
     implementation(project(":feature:feature-podcasts"))
+
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }

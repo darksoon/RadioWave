@@ -55,7 +55,11 @@ class PodcastPlaybackViewModel @Inject constructor(
 
     /** Pass `null` to cancel the timer. */
     fun setSleepTimer(minutes: Int?) = playerManager.setSleepTimer(minutes)
-    fun setSleepTimerUntilEpisodeEnd() = playerManager.setSleepTimerUntilEpisodeEnd()
+    /** Only while an episode plays (pausing it drops the timer again). */
+    fun setSleepTimerUntilEpisodeEnd() {
+        val current = player.state.value
+        if (current.isPlaying || current.isBuffering) playerManager.setSleepTimerUntilEpisodeEnd()
+    }
 
     fun play(episodeId: Long) = player.play(episodeId)
     fun togglePlayPause() = player.togglePlayPause()

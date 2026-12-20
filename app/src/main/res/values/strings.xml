@@ -48,4 +48,5 @@
     <string name="car_mode_title">Car mode</string>
     <string name="car_mode_wifi_required">Wi-Fi required</string>
     <string name="car_recent">Recently played</string>
+    <string name="sleep_timer_track_end_unavailable">The station sends no track titles right now, so the sleep timer can\'t wait for the end of the track.</string>
 </resources>

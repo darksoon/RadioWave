@@ -9,6 +9,7 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
+import androidx.core.app.NotificationManagerCompat
 import de.darksoon.radiowave.core.data.repository.AppSettingsState
 import de.darksoon.radiowave.core.model.AlarmSchedule
 import java.time.ZonedDateTime
@@ -29,6 +30,12 @@ object AlarmScheduler {
     /** Snooze: its own PendingIntent, so it never replaces or cancels the regular alarm. */
     internal const val SNOOZE_REQUEST_CODE = 0x4A1C
     private const val SNOOZE_PREFS = "alarm_snooze"
+
+    /**
+     * "Snoozing until …" notification (posted by the alarm service in the auto module). Its own
+     * ID, apart from the alarm notification 43, so removing one never races with the other.
+     */
+    const val SNOOZE_NOTIFICATION_ID = 45
     private const val KEY_SNOOZE_AT = "trigger_at"
 
     fun canScheduleExact(context: Context): Boolean {
@@ -90,10 +97,23 @@ object AlarmScheduler {
         }
     }
 
-    /** Ends a pending snooze (the user turned it off, or it is ringing now). */
+    /**
+     * Ends a pending snooze for good (its "Off", the alarm switched off in the settings, or
+     * expired while the phone was off): no alarm, no notification, media volume back.
+     */
     fun cancelSnooze(context: Context) {
         context.getSystemService(AlarmManager::class.java)?.cancel(snoozeOperation(context))
+        consumeSnooze(context)
+        AlarmVolumeStore.restore(context)
+    }
+
+    /**
+     * The snooze rings now: forget its time and notification. The volume record stays, the
+     * ringing alarm sets the volume again and its "Off" restores it.
+     */
+    fun consumeSnooze(context: Context) {
         snoozePrefs(context).edit().remove(KEY_SNOOZE_AT).apply()
+        NotificationManagerCompat.from(context).cancel(SNOOZE_NOTIFICATION_ID)
     }
 
     /** Trigger time of the pending snooze in epoch millis, or null. */
