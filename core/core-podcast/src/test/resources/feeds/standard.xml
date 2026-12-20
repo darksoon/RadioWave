@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"
+     xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"
+     xmlns:content="http://purl.org/rss/1.0/modules/content/"
+     xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Test &amp; Friends</title>
+    <link>https://example.com/show</link>
+    <atom:link href="https://example.com/feed.xml" rel="self" type="application/rss+xml"/>
+    <description><![CDATA[<p>A <b>weekly</b> show about tests.</p>]]></description>
+    <itunes:author>Jane Doe</itunes:author>
+    <itunes:image href="https://example.com/cover.jpg"/>
+    <image>
+      <url>https://example.com/rss-cover.png</url>
+      <title>Image title must not replace the channel title</title>
+      <link>https://example.com/show</link>
+    </image>
+    <item>
+      <title>Episode 3: Seconds</title>
+      <guid isPermaLink="false">ep-3</guid>
+      <pubDate>Wed, 02 Oct 2024 13:00:00 GMT</pubDate>
+      <enclosure url="https://cdn.example.com/ep3.mp3" length="1234" type="audio/mpeg"/>
+      <itunes:duration>3600</itunes:duration>
+      <itunes:image href="https://example.com/ep3.jpg"/>
+      <description>Plain description</description>
+    </item>
+    <item>
+      <title>Episode 2: Clock</title>
+      <guid>ep-2</guid>
+      <pubDate>Tue, 1 Oct 2024 08:30:00 +0200</pubDate>
+      <enclosure url="https://cdn.example.com/ep2.m4a" length="1" type="audio/x-m4a"/>
+      <itunes:duration>1:02:03</itunes:duration>
+      <content:encoded><![CDATA[<p>Show notes with a <a href="https://example.com">link</a>.</p>]]></content:encoded>
+    </item>
+    <item>
+      <title>Episode 1: Minutes</title>
+      <guid>ep-1</guid>
+      <pubDate>Mon, 30 Sep 2024 08:00 EST</pubDate>
+      <enclosure url="https://cdn.example.com/ep1.mp3" type="audio/mpeg"/>
+      <itunes:duration>45:30</itunes:duration>
+    </item>
+  </channel>
+</rss>

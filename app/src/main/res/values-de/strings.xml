@@ -4,6 +4,7 @@
     <string name="nav_home">Start</string>
     <string name="nav_browse">Suchen</string>
     <string name="nav_favorites">Favoriten</string>
+    <string name="nav_podcasts">Podcasts</string>
     <string name="nav_settings">Einstellungen</string>
     <string name="toast_favorite_added">Zu Favoriten hinzugefuegt</string>
     <string name="toast_favorite_removed">Aus Favoriten entfernt</string>

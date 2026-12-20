@@ -25,6 +25,8 @@ include(":core:core-data")
 include(":core:core-player")
 include(":core:core-cast")
 include(":core:core-ui")
+// Podcasts: own database, RSS/OPML/iTunes and a separate playback service.
+include(":core:core-podcast")
 
 // Feature modules
 include(":feature:feature-home")
@@ -35,6 +37,7 @@ include(":feature:feature-settings")
 // Saved tracks ("Gemerkte Titel"), shared by home and player.
 include(":feature:feature-savedtracks")
 include(":feature:feature-widget")
+include(":feature:feature-podcasts")
 
 // Android Auto
 include(":auto")

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="podcasts_title">Podcasts</string>
+    <string name="podcasts_search_action">Podcasts suchen</string>
+    <string name="podcasts_add_rss_action">RSS-Link hinzufügen</string>
+    <string name="podcasts_refresh_all">Alle aktualisieren</string>
+    <string name="podcasts_empty_title">Noch keine Podcasts</string>
+    <string name="podcasts_empty_body">Durchsuche das Podcast-Verzeichnis oder füge den RSS-Link einer Sendung ein. Eine OPML-Datei aus einer anderen Podcast-App kannst du in den Einstellungen importieren.</string>
+    <string name="podcasts_privacy_note">Feeds und Folgen werden direkt vom Server des Podcasts geladen; der sieht deine IP-Adresse. RadioWave hat kein Konto und kein Tracking.</string>
+    <plurals name="podcasts_unplayed_count">
+        <item quantity="one">%d neue Folge</item>
+        <item quantity="other">%d neue Folgen</item>
+    </plurals>
+    <string name="podcasts_all_played">Alles gehört</string>
+
+    <string name="podcasts_add_rss_title">RSS-Link hinzufügen</string>
+    <string name="podcasts_add_rss_hint">https://example.com/feed.xml</string>
+    <string name="podcasts_add_rss_confirm">Hinzufügen</string>
+    <string name="podcasts_cancel">Abbrechen</string>
+    <string name="podcasts_adding">Feed wird geladen …</string>
+
+    <string name="podcasts_error_invalid_url">Das sieht nicht nach einer Webadresse aus.</string>
+    <string name="podcasts_error_network">Keine Verbindung zum Podcast-Server. Prüfe deine Internetverbindung.</string>
+    <string name="podcasts_error_http">Der Podcast-Server meldet einen Fehler (%1$s).</string>
+    <string name="podcasts_error_not_a_feed">Unter dieser Adresse liegt kein Podcast-RSS-Feed.</string>
+    <string name="podcasts_error_too_large">Der Feed ist zu groß.</string>
+    <string name="podcasts_already_subscribed">Diesem Podcast folgst du bereits.</string>
+    <string name="podcasts_refresh_result">%1$d Podcasts aktualisiert, %2$d fehlgeschlagen.</string>
+
+    <string name="podcasts_search_hint">Name oder Thema des Podcasts</string>
+    <string name="podcasts_search_note">Die Suche nutzt Apples öffentliches Podcast-Verzeichnis (iTunes). Übertragen wird nur dein Suchbegriff.</string>
+    <string name="podcasts_search_error">Suche fehlgeschlagen. Prüfe deine Internetverbindung.</string>
+    <string name="podcasts_search_no_results">Keine Podcasts gefunden.</string>
+    <string name="podcasts_subscribe">Folgen</string>
+    <string name="podcasts_subscribed">Gefolgt</string>
+
+    <string name="podcasts_back">Zurück</string>
+    <string name="podcasts_refresh">Aktualisieren</string>
+    <string name="podcasts_unsubscribe">Nicht mehr folgen</string>
+    <string name="podcasts_unsubscribe_title">Diesem Podcast nicht mehr folgen?</string>
+    <string name="podcasts_unsubscribe_body">Die Folgen und dein Hörfortschritt werden von diesem Gerät entfernt.</string>
+    <string name="podcasts_more">Mehr</string>
+    <string name="podcasts_no_episodes">Dieser Feed enthält keine abspielbaren Folgen.</string>
+    <string name="podcasts_episode_new">Neu</string>
+    <string name="podcasts_episode_played">Gehört</string>
+    <string name="podcasts_episode_remaining">noch %1$s</string>
+    <string name="podcasts_mark_played">Als gehört markieren</string>
+    <string name="podcasts_mark_unplayed">Als ungehört markieren</string>
+    <string name="podcasts_play_episode">%1$s abspielen</string>
+    <string name="podcasts_show_more">Mehr anzeigen</string>
+    <string name="podcasts_show_less">Weniger anzeigen</string>
+    <string name="podcasts_last_updated">Aktualisiert %1$s</string>
+
+    <string name="podcasts_play">Abspielen</string>
+    <string name="podcasts_pause">Pause</string>
+    <string name="podcasts_skip_back">15 Sekunden zurück</string>
+    <string name="podcasts_skip_forward">30 Sekunden vor</string>
+    <string name="podcasts_speed">Wiedergabegeschwindigkeit</string>
+    <string name="podcasts_speed_value">%1$s×</string>
+    <string name="podcasts_open_player">Player öffnen</string>
+    <string name="podcasts_nothing_playing">Keine Wiedergabe</string>
+    <string name="podcasts_error_mobile_data">„Mobile Daten erlauben“ ist in den Einstellungen aus, deshalb wird die Folge nicht über mobile Daten abgespielt.</string>
+    <string name="podcasts_error_playback">Die Folge konnte nicht geladen werden.</string>
+    <string name="podcasts_duration_hours_minutes">%1$d Std. %2$d Min.</string>
+    <string name="podcasts_duration_minutes">%1$d Min.</string>
+
+    <string name="podcasts_opml_export_success">Podcast-Liste exportiert.</string>
+    <string name="podcasts_opml_export_failed">Export fehlgeschlagen.</string>
+    <string name="podcasts_opml_import_running">Podcasts werden importiert …</string>
+    <string name="podcasts_opml_import_result">%1$d Podcasts importiert (%2$d bereits gefolgt, %3$d fehlgeschlagen).</string>
+    <string name="podcasts_opml_import_invalid">Diese Datei ist keine OPML-Podcast-Liste.</string>
+    <string name="podcasts_opml_read_failed">Die Datei konnte nicht gelesen werden.</string>
+</resources>

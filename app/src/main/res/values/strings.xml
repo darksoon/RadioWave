@@ -4,6 +4,7 @@
     <string name="nav_home">Home</string>
     <string name="nav_browse">Browse</string>
     <string name="nav_favorites">Favorites</string>
+    <string name="nav_podcasts">Podcasts</string>
     <string name="nav_settings">Settings</string>
     <string name="toast_favorite_added">Added to favorites</string>
     <string name="toast_favorite_removed">Removed from favorites</string>

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="podcasts_title">Podcasts</string>
+    <string name="podcasts_search_action">Search podcasts</string>
+    <string name="podcasts_add_rss_action">Add RSS link</string>
+    <string name="podcasts_refresh_all">Refresh all</string>
+    <string name="podcasts_empty_title">No podcasts yet</string>
+    <string name="podcasts_empty_body">Search the podcast directory or paste the RSS link of a show. You can also import an OPML file from another podcast app in Settings.</string>
+    <string name="podcasts_privacy_note">Feeds and episodes are loaded directly from the podcast’s host, which sees your IP address. RadioWave has no account and no tracking.</string>
+    <plurals name="podcasts_unplayed_count">
+        <item quantity="one">%d new episode</item>
+        <item quantity="other">%d new episodes</item>
+    </plurals>
+    <string name="podcasts_all_played">All played</string>
+
+    <string name="podcasts_add_rss_title">Add RSS link</string>
+    <string name="podcasts_add_rss_hint">https://example.com/feed.xml</string>
+    <string name="podcasts_add_rss_confirm">Add</string>
+    <string name="podcasts_cancel">Cancel</string>
+    <string name="podcasts_adding">Loading feed…</string>
+
+    <string name="podcasts_error_invalid_url">That doesn’t look like a web address.</string>
+    <string name="podcasts_error_network">No connection to the podcast host. Check your internet connection.</string>
+    <string name="podcasts_error_http">The podcast host answered with an error (%1$s).</string>
+    <string name="podcasts_error_not_a_feed">This address is not a podcast RSS feed.</string>
+    <string name="podcasts_error_too_large">The feed is too large.</string>
+    <string name="podcasts_already_subscribed">You already follow this podcast.</string>
+    <string name="podcasts_refresh_result">Updated %1$d podcasts, %2$d failed.</string>
+
+    <string name="podcasts_search_hint">Podcast name or topic</string>
+    <string name="podcasts_search_note">The search uses Apple’s public podcast directory (iTunes). Only your search term is sent.</string>
+    <string name="podcasts_search_error">Search failed. Check your internet connection.</string>
+    <string name="podcasts_search_no_results">No podcasts found.</string>
+    <string name="podcasts_subscribe">Follow</string>
+    <string name="podcasts_subscribed">Following</string>
+
+    <string name="podcasts_back">Back</string>
+    <string name="podcasts_refresh">Refresh</string>
+    <string name="podcasts_unsubscribe">Unfollow</string>
+    <string name="podcasts_unsubscribe_title">Unfollow this podcast?</string>
+    <string name="podcasts_unsubscribe_body">Its episodes and your listening progress are removed from this device.</string>
+    <string name="podcasts_more">More</string>
+    <string name="podcasts_no_episodes">This feed has no playable episodes.</string>
+    <string name="podcasts_episode_new">New</string>
+    <string name="podcasts_episode_played">Played</string>
+    <string name="podcasts_episode_remaining">%1$s left</string>
+    <string name="podcasts_mark_played">Mark as played</string>
+    <string name="podcasts_mark_unplayed">Mark as unplayed</string>
+    <string name="podcasts_play_episode">Play %1$s</string>
+    <string name="podcasts_show_more">Show more</string>
+    <string name="podcasts_show_less">Show less</string>
+    <string name="podcasts_last_updated">Updated %1$s</string>
+
+    <string name="podcasts_play">Play</string>
+    <string name="podcasts_pause">Pause</string>
+    <string name="podcasts_skip_back">Back 15 seconds</string>
+    <string name="podcasts_skip_forward">Forward 30 seconds</string>
+    <string name="podcasts_speed">Playback speed</string>
+    <string name="podcasts_speed_value">%1$s×</string>
+    <string name="podcasts_open_player">Open player</string>
+    <string name="podcasts_nothing_playing">Nothing playing</string>
+    <string name="podcasts_error_mobile_data">“Allow mobile data” is off in Settings, so the episode won’t play on mobile data.</string>
+    <string name="podcasts_error_playback">The episode could not be loaded.</string>
+    <string name="podcasts_duration_hours_minutes">%1$d h %2$d min</string>
+    <string name="podcasts_duration_minutes">%1$d min</string>
+
+    <string name="podcasts_opml_export_success">Podcast list exported.</string>
+    <string name="podcasts_opml_export_failed">Export failed.</string>
+    <string name="podcasts_opml_import_running">Importing podcasts…</string>
+    <string name="podcasts_opml_import_result">Imported %1$d podcasts (%2$d already followed, %3$d failed).</string>
+    <string name="podcasts_opml_import_invalid">This file is not an OPML podcast list.</string>
+    <string name="podcasts_opml_read_failed">The file could not be read.</string>
+</resources>

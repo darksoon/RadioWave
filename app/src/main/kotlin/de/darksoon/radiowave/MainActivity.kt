@@ -46,11 +46,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Podcasts
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
@@ -112,6 +114,8 @@ import de.darksoon.radiowave.feature.home.HomeScreen
 import de.darksoon.radiowave.feature.home.HomeViewModel
 import de.darksoon.radiowave.feature.player.FloatingPlayerBar
 import de.darksoon.radiowave.feature.player.PlayerScreen
+import de.darksoon.radiowave.feature.podcasts.PODCASTS_ROUTE
+import de.darksoon.radiowave.feature.podcasts.podcastsGraph
 import de.darksoon.radiowave.feature.settings.SettingsScreen
 import de.darksoon.radiowave.R
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -220,6 +224,13 @@ sealed class BottomNavItem(
         unselectedIcon = Icons.Outlined.FavoriteBorder,
     )
 
+    object Podcasts : BottomNavItem(
+        route = PODCASTS_ROUTE,
+        titleRes = R.string.nav_podcasts,
+        selectedIcon = Icons.Filled.Podcasts,
+        unselectedIcon = Icons.Outlined.Podcasts,
+    )
+
     object Settings : BottomNavItem(
         route = "settings",
         titleRes = R.string.nav_settings,
@@ -239,6 +250,7 @@ val bottomNavItems = listOf(
     BottomNavItem.Home,
     BottomNavItem.Browse,
     BottomNavItem.Favorites,
+    BottomNavItem.Podcasts,
     BottomNavItem.Settings,
 )
 
@@ -609,9 +621,13 @@ fun RadioWaveMainScreen(
         ?.any { destination -> destination.route == BottomNavItem.Settings.route } == true
     // In the car mode the bottom bar and the mini player are hidden.
     val isCarRoute = currentDestination?.route == CAR_MODE_ROUTE
+    // The podcasts tab shows its own mini player instead of the radio's.
+    val isPodcastRoute = currentDestination
+        ?.hierarchy
+        ?.any { destination -> destination.route == PODCASTS_ROUTE } == true
 
     val currentStation = playerState.currentStation
-    val showPlayerBar = currentStation != null && !isSettingsRoute
+    val showPlayerBar = currentStation != null && !isSettingsRoute && !isPodcastRoute
     val isCurrentFavorite = currentStation?.uuid?.let { stationUuid ->
         stationUuid in favoriteStationIds
     } ?: false
@@ -832,6 +848,7 @@ fun RadioWaveMainScreen(
                             onOpenCarMode = { navController.navigate(CAR_MODE_ROUTE) },
                         )
                     }
+                    podcastsGraph(navController)
                     composable(CAR_MODE_ROUTE) {
                         CarModeScreen(
                             homeViewModel = homeViewModel,

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application>
+        <!--
+            Podcast playback (Media3 MediaSessionService). Not exported: only the app itself
+            starts and binds it; System UI and Bluetooth reach the session through the
+            platform media session. No MEDIA_BUTTON intent filter, see PodcastPlaybackService.
+        -->
+        <service
+            android:name="de.darksoon.radiowave.core.podcast.playback.PodcastPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback"
+            tools:ignore="Instantiatable">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+    </application>
+
+</manifest>

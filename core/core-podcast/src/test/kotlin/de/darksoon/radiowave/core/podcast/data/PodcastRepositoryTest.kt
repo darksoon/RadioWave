@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package de.darksoon.radiowave.core.podcast.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import de.darksoon.radiowave.core.podcast.TestResources
+import de.darksoon.radiowave.core.podcast.db.PodcastDatabase
+import de.darksoon.radiowave.core.podcast.feed.FeedFetchResult
+import de.darksoon.radiowave.core.podcast.feed.FeedFetcher
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.IOException
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class PodcastRepositoryTest {
+
+    private class FakeFetcher : FeedFetcher {
+        val responses = ArrayDeque<FeedFetchResult>()
+        // Per-URL answers for parallel fetches (OPML import), where the order is not fixed.
+        val byUrl = mutableMapOf<String, FeedFetchResult>()
+        val requests = mutableListOf<Triple<String, String?, String?>>()
+        override suspend fun fetch(url: String, etag: String?, lastModified: String?): FeedFetchResult {
+            requests += Triple(url, etag, lastModified)
+            return byUrl.remove(url) ?: responses.removeFirstOrNull() ?: FeedFetchResult.NetworkError(IOException("no response queued"))
+        }
+    }
+
+    private lateinit var db: PodcastDatabase
+    private val fetcher = FakeFetcher()
+    private lateinit var repository: PodcastRepository
+
+    private fun success(resource: String, url: String, moved: Boolean = false, etag: String? = null) =
+        FeedFetchResult.Success(TestResources.bytes(resource), url, moved, etag, null)
+
+    @Before fun setUp() {
+        db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), PodcastDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        repository = PodcastRepository(db.podcastDao(), fetcher, clock = { 1_000L })
+    }
+
+    @After fun tearDown() = db.close()
+
+    @Test fun `subscribe stores podcast and episodes, second subscribe is detected`() = runTest {
+        fetcher.responses += success("feeds/standard.xml", "https://example.com/feed.xml", etag = "\"v1\"")
+        val result = repository.subscribe("example.com/feed.xml") as SubscribeResult.Subscribed
+
+        val podcast = repository.observePodcasts().first().single()
+        assertEquals(result.podcastId, podcast.id)
+        assertEquals("https://example.com/feed.xml", podcast.feedUrl)
+        assertEquals("Test & Friends", podcast.title)
+        assertEquals(3, podcast.unplayedCount)
+        assertEquals(3, repository.observeEpisodes(podcast.id).first().size)
+
+        val again = repository.subscribe("https://example.com/feed.xml")
+        assertEquals(SubscribeResult.AlreadySubscribed(podcast.id), again)
+        assertEquals(1, fetcher.requests.size)
+    }
+
+    @Test fun `refresh deduplicates by guid and keeps listening progress`() = runTest {
+        fetcher.responses += success("feeds/standard.xml", "https://example.com/feed.xml", etag = "\"v1\"")
+        val id = (repository.subscribe("https://example.com/feed.xml") as SubscribeResult.Subscribed).podcastId
+        val before = repository.observeEpisodes(id).first()
+        val ep3 = before.first { it.guid == "ep-3" }
+        val ep2 = before.first { it.guid == "ep-2" }
+        repository.savePosition(ep3.id, positionMs = 120_000L, durationMs = 3_600_000L)
+        repository.setPlayed(ep2.id, true)
+
+        fetcher.responses += success("feeds/standard_updated.xml", "https://example.com/feed.xml", etag = "\"v2\"")
+        assertNull(repository.refresh(id))
+        // the stored validators were sent
+        assertEquals("\"v1\"", fetcher.requests.last().second)
+
+        val after = repository.observeEpisodes(id).first()
+        // ep-4 is new; ep-2 changed its guid but kept its audio URL: no duplicate
+        assertEquals(listOf("ep-4", "ep-3", "ep-2", "ep-1"), after.map { it.guid })
+        val ep3After = after.first { it.guid == "ep-3" }
+        assertEquals(ep3.id, ep3After.id)
+        assertEquals("Episode 3: Seconds (fixed title)", ep3After.title)
+        assertEquals(120_000L, ep3After.positionMs)
+        assertTrue(after.first { it.guid == "ep-2" }.played)
+        assertFalse(after.first { it.guid == "ep-4" }.played)
+
+        // a second identical refresh adds nothing
+        fetcher.responses += success("feeds/standard_updated.xml", "https://example.com/feed.xml", etag = "\"v2\"")
+        assertNull(repository.refresh(id))
+        assertEquals(4, repository.observeEpisodes(id).first().size)
+    }
+
+    @Test fun `not modified keeps episodes, permanent redirect updates the feed url`() = runTest {
+        fetcher.responses += success("feeds/standard.xml", "https://example.com/feed.xml")
+        val id = (repository.subscribe("https://example.com/feed.xml") as SubscribeResult.Subscribed).podcastId
+
+        fetcher.responses += FeedFetchResult.NotModified("https://example.com/feed.xml", permanentlyMoved = false)
+        assertNull(repository.refresh(id))
+        assertEquals(3, repository.observeEpisodes(id).first().size)
+
+        fetcher.responses += success("feeds/standard.xml", "https://cdn.example.com/new-feed.xml", moved = true)
+        assertNull(repository.refresh(id))
+        assertEquals("https://cdn.example.com/new-feed.xml", repository.getPodcast(id)?.feedUrl)
+    }
+
+    @Test fun `itunes new-feed-url is followed on subscribe`() = runTest {
+        fetcher.responses += success("feeds/messy.xml", "https://old.example.com/feed.xml")
+        val id = (repository.subscribe("https://old.example.com/feed.xml") as SubscribeResult.Subscribed).podcastId
+        assertEquals("https://new.example.com/feed.rss", repository.getPodcast(id)?.feedUrl)
+        assertEquals(4, repository.observeEpisodes(id).first().size)
+    }
+
+    @Test fun `failures are reported`() = runTest {
+        assertEquals(SubscribeResult.Failed(FeedError.INVALID_URL), repository.subscribe("not a url"))
+
+        fetcher.responses += FeedFetchResult.HttpError(404)
+        assertEquals(SubscribeResult.Failed(FeedError.HTTP, 404), repository.subscribe("https://example.com/404"))
+
+        fetcher.responses += success("feeds/not_a_feed.html", "https://example.com/page")
+        assertEquals(SubscribeResult.Failed(FeedError.NOT_A_FEED), repository.subscribe("https://example.com/page"))
+
+        assertTrue(repository.observePodcasts().first().isEmpty())
+    }
+
+    @Test fun `near the end counts as played, unsubscribe removes everything`() = runTest {
+        fetcher.responses += success("feeds/standard.xml", "https://example.com/feed.xml")
+        val id = (repository.subscribe("https://example.com/feed.xml") as SubscribeResult.Subscribed).podcastId
+        val episode = repository.observeEpisodes(id).first().first()
+
+        repository.savePosition(episode.id, positionMs = 3_590_000L, durationMs = 3_600_000L)
+        val saved = repository.getEpisode(episode.id)!!
+        assertTrue(saved.played)
+        assertEquals(0L, saved.positionMs)
+        assertEquals(2, repository.observePodcasts().first().single().unplayedCount)
+
+        repository.unsubscribe(id)
+        assertTrue(repository.observePodcasts().first().isEmpty())
+        assertNull(repository.getEpisode(episode.id))
+    }
+
+    @Test fun `opml import subscribes to every feed`() = runTest {
+        fetcher.byUrl["https://example.com/daily.xml"] = success("feeds/standard.xml", "https://example.com/daily.xml")
+        fetcher.byUrl["http://tech.example.org/rss"] = FeedFetchResult.NetworkError(IOException("offline"))
+        val result = repository.importOpml(TestResources.bytes("opml/subscriptions.opml"))
+        assertEquals(OpmlImportResult(added = 1, alreadySubscribed = 0, failed = 1), result)
+        assertTrue(repository.exportOpml().contains("xmlUrl=\"https://example.com/daily.xml\""))
+    }
+
+    @Test fun `https feeds are never moved to plain http`() = runTest {
+        fetcher.responses += success("feeds/standard.xml", "http://example.com/feed.xml", moved = true)
+        val id = (repository.subscribe("https://example.com/feed.xml") as SubscribeResult.Subscribed).podcastId
+        assertEquals("https://example.com/feed.xml", repository.getPodcast(id)?.feedUrl)
+
+        fetcher.responses += success("feeds/standard.xml", "http://cdn.example.com/feed.xml", moved = true)
+        assertNull(repository.refresh(id))
+        assertEquals("https://example.com/feed.xml", repository.getPodcast(id)?.feedUrl)
+        assertTrue(PodcastRepository.isSchemeDowngrade("https://a/feed", "http://a/feed"))
+        assertFalse(PodcastRepository.isSchemeDowngrade("http://a/feed", "https://a/feed"))
+    }
+}

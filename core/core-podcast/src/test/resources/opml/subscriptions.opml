@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="1.0">
+  <head><title>Exported from another app</title></head>
+  <body>
+    <outline text="News">
+      <outline type="rss" text="Daily &amp; News" xmlUrl="https://example.com/daily.xml" htmlUrl="https://example.com/daily"/>
+      <outline type="rss" title="Tech" XMLURL="http://tech.example.org/rss"/>
+    </outline>
+    <outline type="rss" text="Duplicate" xmlUrl="https://example.com/daily.xml"/>
+    <outline type="rss" text="Broken" xmlUrl="javascript:alert(1)"/>
+    <outline type="link" text="Just a link" url="https://example.com"/>
+  </body>
+</opml>

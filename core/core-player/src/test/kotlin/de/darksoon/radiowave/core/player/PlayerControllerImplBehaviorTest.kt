@@ -2,6 +2,7 @@
 
 package de.darksoon.radiowave.core.player
 
+import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
 import de.darksoon.radiowave.core.player.visualizer.AudioVisualizerTap
 import android.media.AudioManager
 import androidx.test.core.app.ApplicationProvider
@@ -244,6 +245,7 @@ class PlayerControllerImplBehaviorTest {
             settingsRepository = settings,
             coverArtRepository = FakeCoverArtRepository(),
             visualizerTap = AudioVisualizerTap(),
+            playbackCoordinator = PlaybackCoordinator(),
         ).also(controllers::add)
     }
 }

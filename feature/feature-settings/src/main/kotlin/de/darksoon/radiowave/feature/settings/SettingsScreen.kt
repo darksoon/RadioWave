@@ -8,6 +8,7 @@ package de.darksoon.radiowave.feature.settings
 // enthalten (kategorieübergreifend, mit Kategorie-Label über jeder Karte).
 // Farben überall aus MaterialTheme.colorScheme, damit das helle Theme funktioniert.
 
+import de.darksoon.radiowave.feature.podcasts.rememberPodcastOpmlActions
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -280,6 +281,8 @@ fun SettingsScreen(
             }
         }
     }
+    // Podcast list backup; launchers and result toasts live in feature-podcasts.
+    val podcastOpmlActions = rememberPodcastOpmlActions()
     val importPlaylistLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -822,6 +825,25 @@ fun SettingsScreen(
                 subtitle = stringResource(R.string.settings_import_playlist_subtitle),
                 actionLabel = stringResource(R.string.settings_import_playlist_action),
                 onActionClick = { importPlaylistLauncher.launch(arrayOf("*/*")) },
+            )
+        },
+        SettingsEntry(
+            key = "podcast_opml",
+            category = SettingsCategory.PRIVACY,
+            searchTerms = listOf(
+                R.string.settings_podcast_opml_title,
+                R.string.settings_podcast_opml_subtitle,
+                R.string.settings_podcast_opml_export,
+                R.string.settings_podcast_opml_import,
+            ),
+        ) {
+            SettingActionRow(
+                title = stringResource(R.string.settings_podcast_opml_title),
+                subtitle = stringResource(R.string.settings_podcast_opml_subtitle),
+                actionLabel = stringResource(R.string.settings_podcast_opml_export),
+                onActionClick = podcastOpmlActions.exportOpml,
+                secondaryActionLabel = stringResource(R.string.settings_podcast_opml_import),
+                onSecondaryActionClick = podcastOpmlActions.importOpml,
             )
         },
         SettingsEntry(
