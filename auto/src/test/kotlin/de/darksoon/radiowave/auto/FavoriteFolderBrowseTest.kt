@@ -9,7 +9,8 @@ import org.junit.Test
 
 class FavoriteFolderBrowseTest {
 
-    private fun station(id: String) = Station(uuid = id, name = id, streamUrl = "https://stream.example/$id")
+    // Fixed addedAt: the default is the current time, which made equal stations differ by a millisecond.
+    private fun station(id: String) = Station(uuid = id, name = id, streamUrl = "https://stream.example/$id", addedAt = 0L)
 
     private val favorites = listOf(station("a"), station("b"), station("c"), station("d"))
     private val car = FavoriteFolder(id = 1, name = "Auto", sortOrder = 0)
