@@ -54,7 +54,7 @@ The public roadmap is available in [ROADMAP.md](./ROADMAP.md).
 - Album art lookup via the iTunes Search API
 - Launcher quick actions for `Search`, `Favorites`, `Player`, and `Settings`
 - Home-screen widget with all favorites (list or logo grid), tap to play, play/pause
-- Android Auto support with favorites, quick access, search, and previous/next in the car player
+- Android Auto support with favorites, quick access, podcasts, search, and previous/next in the car player
 - Chromecast / Google Cast support with direct route selection from the player
 - Sleep timer and direct share action in the fullscreen player
 - Free EQ presets (Bass Boost, Treble Boost, Vocal) — no paywall

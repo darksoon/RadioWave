@@ -54,7 +54,7 @@ Die oeffentliche Roadmap liegt in [ROADMAP.de.md](./ROADMAP.de.md).
 - Album-Cover ueber die iTunes Search API
 - Launcher Quick Actions fuer `Suche`, `Favoriten`, `Player` und `Settings`
 - Startbildschirm-Widget mit allen Favoriten (Liste oder Logo-Raster), Antippen startet, Play/Pause
-- Android Auto mit Favoriten, Quick Access, Suche und Vor/Zurueck im Car-Player
+- Android Auto mit Favoriten, Quick Access, Podcasts, Suche und Vor/Zurueck im Car-Player
 - Chromecast / Google Cast mit direkter Geräteauswahl aus dem Player
 - Sleep Timer und direkte Teilen-Aktion im Fullscreen-Player
 - Kostenlose EQ-Presets (Bass-Boost, Höhen-Boost, Stimme) — keine Paywall

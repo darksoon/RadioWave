@@ -24,4 +24,12 @@
     <string name="alarm_notification_fallback">The station could not be reached, playing the alarm tone instead.</string>
     <string name="alarm_notification_stop">Stop</string>
     <string name="alarm_notification_starting">Starting the station…</string>
+    <string name="auto_podcasts">Podcasts</string>
+    <string name="auto_podcasts_continue">Continue listening</string>
+    <string name="auto_podcast_no_episodes">No episodes</string>
+    <string name="auto_podcast_skip_back">Back 15 seconds</string>
+    <string name="auto_podcast_skip_forward">Forward 30 seconds</string>
+    <string name="auto_podcast_minutes_left">%1$d min left</string>
+    <string name="auto_podcast_error_wifi_only">Wi-Fi only – mobile data is off. Download the episode or allow mobile data in the settings.</string>
+    <string name="auto_podcast_error_source">This episode can\'t be played right now.</string>
 </resources>

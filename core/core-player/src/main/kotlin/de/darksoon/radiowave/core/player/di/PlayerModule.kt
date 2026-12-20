@@ -12,7 +12,11 @@ import de.darksoon.radiowave.core.player.PlayerController
 import de.darksoon.radiowave.core.player.PlayerControllerImpl
 import de.darksoon.radiowave.core.player.RadioPlayerManager
 import de.darksoon.radiowave.core.player.StreamQualityResolver
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
 import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
+import de.darksoon.radiowave.core.player.coordination.PlaybackSourceMemory
+import de.darksoon.radiowave.core.player.coordination.SharedPreferencesPlaybackSourceMemory
 import javax.inject.Singleton
 
 @Module
@@ -26,6 +30,11 @@ abstract class PlayerModule {
     ): PlayerController
 
     companion object {
+        @Provides
+        @Singleton
+        fun providePlaybackSourceMemory(@ApplicationContext context: Context): PlaybackSourceMemory =
+            SharedPreferencesPlaybackSourceMemory(context)
+
         @Provides
         @Singleton
         fun provideRadioPlayerManager(

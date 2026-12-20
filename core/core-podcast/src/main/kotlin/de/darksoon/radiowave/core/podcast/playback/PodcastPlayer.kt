@@ -67,6 +67,8 @@ data class PodcastPlaybackState(
     val durationMs: Long? = null,
     val speed: Float = 1f,
     val error: PodcastPlaybackError? = null,
+    /** The loaded episode played to its end (until another episode is loaded or it restarts). */
+    val ended: Boolean = false,
 )
 
 /**
@@ -134,6 +136,37 @@ class PodcastPlayer @Inject constructor(
 
     /** The player for the media session; created on first use. Main thread only. */
     fun sessionPlayer(): Player = ensurePlayer()
+
+    private val _hostedExternally = MutableStateFlow(false)
+
+    /**
+     * True while the app's main media session (RadioWaveAutoService: Android Auto, resume with
+     * a media button) shows this player instead of [PodcastPlaybackService]. Android Auto only
+     * connects to that service, so an episode started from the car — or resumed by a headset
+     * key after the process was gone — must play in its session. Meanwhile
+     * [PodcastPlaybackService] is not started and hands its session over if it runs.
+     */
+    val hostedExternally: StateFlow<Boolean> = _hostedExternally.asStateFlow()
+
+    /** The main session now shows [sessionPlayer]. Main thread only. */
+    fun attachToExternalSession() {
+        _hostedExternally.value = true
+    }
+
+    /**
+     * The main session shows the radio again (or goes away). An idle player is released, as
+     * when [PodcastPlaybackService] ends; one that still plays moves back to that service.
+     */
+    fun detachFromExternalSession() {
+        if (!_hostedExternally.value) return
+        _hostedExternally.value = false
+        val player = exoPlayer ?: return
+        if (player.playWhenReady) {
+            startPodcastService()
+        } else {
+            releasePlayer()
+        }
+    }
 
     /** Plays [episodeId] from its saved position, or resumes it when it is already loaded. */
     fun play(episodeId: Long) {
@@ -211,6 +244,7 @@ class PodcastPlayer @Inject constructor(
                 durationMs = episode.durationMs,
                 isBuffering = true,
                 error = null,
+                ended = false,
             )
         }
         rememberLastEpisode(episode.id)
@@ -237,17 +271,41 @@ class PodcastPlayer @Inject constructor(
         return PreparedEpisode(item, startMs)
     }
 
+    /**
+     * [episodeId] as it is loaded in the player right now (item and current position), or null
+     * when another episode, nothing, a finished episode or a vanished download is loaded.
+     */
+    fun loadedEpisode(episodeId: Long): PreparedEpisode? {
+        val player = exoPlayer ?: return null
+        val item = player.currentMediaItem?.takeIf { it.mediaId == episodeId.toString() } ?: return null
+        if (player.playbackState == Player.STATE_ENDED) return null
+        val uri = item.localConfiguration?.uri?.toString()
+        if (EpisodeSource.isLocalUri(uri) && !EpisodeSource.localFileExists(uri)) return null
+        return PreparedEpisode(item, player.currentPosition)
+    }
+
     /** Episode last loaded into the player (for "resume with media buttons"), or null. */
     fun lastEpisodeId(): Long? = prefs.getLong(KEY_LAST_EPISODE, 0L).takeIf { it > 0L }
+
+    /** The episode [lastEpisodeId] points to, if it still exists. */
+    suspend fun lastEpisode(): Episode? = lastEpisodeId()?.let { repository.getEpisode(it) }
+
+    /** Episodes started but not finished, most recent first (Android Auto "Continue listening"). */
+    suspend fun inProgressEpisodes(limit: Int): List<Episode> = repository.getInProgressEpisodes(limit)
 
     private fun rememberLastEpisode(episodeId: Long) {
         prefs.edit { putLong(KEY_LAST_EPISODE, episodeId) }
     }
 
     private fun startPlayback(player: ExoPlayer) {
-        _state.update { it.copy(error = null) }
+        _state.update { it.copy(error = null, ended = false) }
         player.playWhenReady = true
         player.play()
+        // The main session already shows this player: no second session/notification.
+        if (!_hostedExternally.value) startPodcastService()
+    }
+
+    private fun startPodcastService() {
         // The service owns the media session + notification; app is in the foreground here.
         runCatching { context.startService(Intent(context, PodcastPlaybackService::class.java)) }
             .onFailure { Log.w(LOG_TAG, "Could not start podcast service", it) }
@@ -330,6 +388,13 @@ class PodcastPlayer @Inject constructor(
     /** Called by the service when it is destroyed: save, free the decoder and the connection. */
     internal fun onServiceDestroyed() {
         saveProgress()
+        // Handed over to the main session: the player lives on there.
+        if (_hostedExternally.value) return
+        releasePlayer()
+    }
+
+    private fun releasePlayer() {
+        saveProgress()
         stopProgressUpdates()
         unregisterNetworkCallback()
         exoPlayer?.let { player ->
@@ -410,12 +475,14 @@ class PodcastPlayer @Inject constructor(
                 it.copy(
                     isBuffering = playbackState == Player.STATE_BUFFERING,
                     durationMs = player.duration.takeIf { d -> d != C.TIME_UNSET && d > 0 } ?: it.durationMs,
+                    // Played again after the end (seek back, play): no longer ended.
+                    ended = it.ended && playbackState == Player.STATE_ENDED,
                 )
             }
             if (playbackState == Player.STATE_ENDED) {
                 val episodeId = player.currentMediaItem?.mediaId?.toLongOrNull() ?: return
                 scope.launch { safeWrite { repository.setPlayed(episodeId, true) } }
-                _state.update { it.copy(isPlaying = false, positionMs = 0L) }
+                _state.update { it.copy(isPlaying = false, positionMs = 0L, ended = true) }
             }
         }
 
