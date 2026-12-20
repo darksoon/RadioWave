@@ -17,4 +17,9 @@ dependencies {
     
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.hilt.android)
+
+    // Migration tests open a real SQLite database through Robolectric's framework shadow.
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }

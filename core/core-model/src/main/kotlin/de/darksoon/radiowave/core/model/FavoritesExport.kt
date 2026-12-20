@@ -15,11 +15,28 @@ data class FavoritesExport(
     val version: Int = CURRENT_VERSION,
     val exportedAt: Long,
     val stations: List<Station>,
+    /**
+     * Favorite folders in display order. Optional, added without bumping [version]: older
+     * app versions ignore the unknown key and still import the stations, older backups
+     * simply have no folders.
+     */
+    val folders: List<FavoritesExportFolder> = emptyList(),
+    /** Station uuid → folder name (see [FavoritesExportFolder.name]); unfiled stations are absent. */
+    val stationFolders: Map<String, String> = emptyMap(),
 ) {
     companion object {
         const val CURRENT_VERSION = 1
     }
 }
+
+/**
+ * A favorite folder inside a [FavoritesExport]. Folders are matched by name on import
+ * (database ids are device-local and meaningless in a backup).
+ */
+@Serializable
+data class FavoritesExportFolder(
+    val name: String,
+)
 
 /**
  * Result of merging an imported [FavoritesExport] into the local favorites — reported back
@@ -33,6 +50,8 @@ sealed interface FavoritesImportOutcome {
         val skippedInvalid: Int,
         /** Subset of [skippedInvalid] rejected by the content-policy blocklist. */
         val skippedBlocked: Int = 0,
+        /** Folders from the backup that did not exist yet and were created. */
+        val foldersCreated: Int = 0,
     ) : FavoritesImportOutcome
 
     /** The file didn't parse as a [FavoritesExport] at all (corrupt/foreign JSON). */

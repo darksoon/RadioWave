@@ -34,6 +34,8 @@ import de.darksoon.radiowave.core.data.repository.FavoriteRepository
 import de.darksoon.radiowave.core.data.repository.RecentRepository
 import de.darksoon.radiowave.core.data.repository.StationRepository
 import de.darksoon.radiowave.core.model.Station
+import de.darksoon.radiowave.core.model.FavoriteFolder
+import de.darksoon.radiowave.core.model.GroupedFavorites
 import de.darksoon.radiowave.core.model.Genre
 import de.darksoon.radiowave.core.player.PlayerController
 import de.darksoon.radiowave.core.player.RadioPlayerManager
@@ -479,7 +481,9 @@ class RadioWaveAutoService : MediaLibraryService() {
             mediaId: String,
         ): ListenableFuture<LibraryResult<MediaItem>> {
             return serviceFuture {
-                val item = resolveBrowsableItem(mediaId) ?: resolvePlayableItem(mediaId)
+                val item = resolveBrowsableItem(mediaId)
+                    ?: resolveFavoriteFolderItem(mediaId)
+                    ?: resolvePlayableItem(mediaId)
                     ?: return@serviceFuture LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
                 LibraryResult.ofItem(item, null)
             }
@@ -497,11 +501,13 @@ class RadioWaveAutoService : MediaLibraryService() {
                 val children = when (parentId) {
                     ROOT_ID -> buildRootChildren()
 
-                    FAVORITES_ID -> asStationChildren(loadFavorites())
+                    FAVORITES_ID -> buildFavoritesChildren()
                     RECENTS_ID -> asStationChildren(loadQuickAccess())
                     TOP_STATIONS_ID -> asStationChildren(loadTopStationsResult())
                     GENRES_ID -> asGenreChildren(loadGenresResult())
-                    else -> {
+                    else -> FavoriteFolderBrowse.parseFolderId(parentId)?.let { folderId ->
+                        buildFavoriteFolderChildren(folderId)
+                    } ?: run {
                         val genreTag = parentId
                             .removePrefix(GENRE_PREFIX)
                             .trim()
@@ -909,7 +915,13 @@ class RadioWaveAutoService : MediaLibraryService() {
         val favorites = loadFavorites()
         val quickAccess = loadQuickAccess()
         val source = when {
-            favorites.any { it.uuid == selectedStation.uuid || it.streamUrl == selectedStation.streamUrl } -> favorites
+            favorites.any { it.uuid == selectedStation.uuid || it.streamUrl == selectedStation.streamUrl } ->
+                // With folders, prev/next stays inside the folder (or the unfiled favorites)
+                // the station is listed in, matching what the driver sees in the browse tree.
+                loadGroupedFavorites()
+                    ?.let { grouped -> FavoriteFolderBrowse.queueFor(grouped, selectedStation) }
+                    ?.take(MAX_CHILDREN)
+                    ?: favorites
             quickAccess.any { it.uuid == selectedStation.uuid || it.streamUrl == selectedStation.streamUrl } -> quickAccess
             else -> listOf(selectedStation)
         }
@@ -949,6 +961,50 @@ class RadioWaveAutoService : MediaLibraryService() {
     }
 
     private suspend fun loadFavorites(): List<Station> = loadFavoritesResult().getOrDefault(emptyList())
+
+    private suspend fun loadGroupedFavoritesResult(): Result<GroupedFavorites> = withContext(Dispatchers.IO) {
+        runCatching { favoriteRepository.getGroupedFavorites().first() }
+    }
+
+    private suspend fun loadGroupedFavorites(): GroupedFavorites? = loadGroupedFavoritesResult().getOrNull()
+
+    /**
+     * "Favorites" node: a flat list as before, or — once a folder holds stations — the
+     * non-empty folders first, then the favorites without a folder (see [FavoriteFolderBrowse]).
+     */
+    private suspend fun buildFavoritesChildren(): List<MediaItem> {
+        val grouped = loadGroupedFavoritesResult().getOrElse {
+            // Folder data unavailable: fall back to the plain list rather than an error.
+            return asStationChildren(loadFavorites())
+        }
+        val entries = FavoriteFolderBrowse.favoritesEntries(grouped, MAX_CHILDREN)
+        if (entries.isEmpty()) return asStationChildren(emptyList())
+        return entries.map { entry ->
+            when (entry) {
+                is FavoriteFolderBrowse.Entry.Folder -> favoriteFolderItem(entry.folder, entry.stationCount)
+                is FavoriteFolderBrowse.Entry.StationEntry -> stationItem(entry.station)
+            }
+        }
+    }
+
+    private suspend fun buildFavoriteFolderChildren(folderId: Long): List<MediaItem> {
+        val stations = loadGroupedFavorites()
+            ?.let { grouped -> FavoriteFolderBrowse.folderStations(grouped, folderId, MAX_CHILDREN) }
+            .orEmpty()
+        return asStationChildren(stations)
+    }
+
+    private suspend fun resolveFavoriteFolderItem(mediaId: String): MediaItem? {
+        val folderId = FavoriteFolderBrowse.parseFolderId(mediaId) ?: return null
+        val group = loadGroupedFavorites()?.folders?.firstOrNull { it.folder.id == folderId } ?: return null
+        return favoriteFolderItem(group.folder, group.stations.size)
+    }
+
+    private fun favoriteFolderItem(folder: FavoriteFolder, stationCount: Int): MediaItem =
+        browsableItem(
+            id = FavoriteFolderBrowse.folderMediaId(folder.id),
+            title = "📁 ${sanitizeAutoDisplayText(folder.name)} ($stationCount)",
+        )
 
     private suspend fun loadRecentsResult(): Result<List<Station>> = withContext(Dispatchers.IO) {
         runCatching { recentRepository.getRecentStations(limit = MAX_CHILDREN).first() }

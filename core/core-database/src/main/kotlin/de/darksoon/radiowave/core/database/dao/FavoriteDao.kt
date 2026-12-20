@@ -35,6 +35,17 @@ interface FavoriteDao {
     @Query("DELETE FROM favorites WHERE stationUuid = :uuid")
     suspend fun deleteByUuid(uuid: String)
 
+    /** Moves the favorite [uuid] into [folderId] (null = no folder). No-op for non-favorites. */
+    @Query("UPDATE favorites SET folderId = :folderId WHERE stationUuid = :uuid")
+    suspend fun setFolder(uuid: String, folderId: Long?)
+
+    /**
+     * Like [setFolder], but only for a favorite that has no folder yet — used by the import so
+     * a backup never moves a favorite the user already filed somewhere else.
+     */
+    @Query("UPDATE favorites SET folderId = :folderId WHERE stationUuid = :uuid AND folderId IS NULL")
+    suspend fun setFolderIfUnfiled(uuid: String, folderId: Long)
+
     /** Returns the current maximum sortOrder, or null if no favorites exist. */
     @Query("SELECT MAX(sortOrder) FROM favorites")
     suspend fun getMaxSortOrder(): Int?

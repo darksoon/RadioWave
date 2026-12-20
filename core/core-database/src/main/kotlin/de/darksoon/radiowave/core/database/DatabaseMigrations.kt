@@ -93,5 +93,25 @@ object DatabaseMigrations {
             db.execSQL("DELETE FROM recent_stations WHERE stationName = '' OR streamUrl = ''")
         }
     }
-}
 
+    /**
+     * Favorite folders: a new `favorite_folders` table plus a nullable `favorites.folderId`.
+     * Purely additive — every existing favorite keeps all its data and simply starts
+     * without a folder (`folderId` NULL).
+     */
+    val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `favorite_folders` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `name` TEXT NOT NULL,
+                    `sortOrder` INTEGER NOT NULL,
+                    `createdAt` INTEGER NOT NULL
+                )
+                """.trimIndent(),
+            )
+            db.execSQL("ALTER TABLE favorites ADD COLUMN folderId INTEGER")
+        }
+    }
+}

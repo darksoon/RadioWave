@@ -24,5 +24,7 @@ data class FavoriteEntity(
     val bitrate: Int? = null,
     val addedAt: Long = System.currentTimeMillis(),
     val sortOrder: Int = 0,
+    /** Folder this favorite belongs to ([FavoriteFolderEntity.id]), null = no folder. */
+    val folderId: Long? = null,
 )
 
