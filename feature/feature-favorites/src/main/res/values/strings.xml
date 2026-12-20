@@ -28,4 +28,26 @@
     <string name="favorites_add_custom_blocked">This station can\'t be added</string>
 
     <string name="favorites_more_actions">More actions</string>
+
+    <!-- Favorite folders -->
+    <string name="favorites_folder_all">All</string>
+    <string name="favorites_folder_new">New folder</string>
+    <string name="favorites_folder_rename">Rename</string>
+    <string name="favorites_folder_rename_dialog_title">Rename folder</string>
+    <string name="favorites_folder_name_hint">Folder name, e.g. Car</string>
+    <string name="favorites_folder_name_taken">A folder with this name already exists</string>
+    <string name="favorites_folder_create">Create</string>
+    <string name="favorites_folder_save">Save</string>
+    <string name="favorites_folder_move_left">Move left</string>
+    <string name="favorites_folder_move_right">Move right</string>
+    <string name="favorites_folder_delete">Delete folder</string>
+    <string name="favorites_folder_delete_title">Delete folder?</string>
+    <string name="favorites_folder_delete_message">Delete the folder %1$s? Its stations stay in your favorites.</string>
+    <string name="favorites_folder_delete_yes">Delete</string>
+    <string name="favorites_folder_options">Folder options</string>
+    <string name="favorites_folder_assign">Move to folder</string>
+    <string name="favorites_folder_assign_title">Folder for %1$s</string>
+    <string name="favorites_folder_none">No folder</string>
+    <string name="favorites_folder_empty_title">This folder is empty</string>
+    <string name="favorites_folder_empty_message">Tap ⋮ on a favorite (or long-press it) and choose “Move to folder”.</string>
 </resources>

@@ -5,17 +5,23 @@ package de.darksoon.radiowave.core.data.repository
 import de.darksoon.radiowave.core.data.policy.StationInputValidator
 import de.darksoon.radiowave.core.database.dao.CustomStationDao
 import de.darksoon.radiowave.core.database.dao.FavoriteDao
+import de.darksoon.radiowave.core.database.dao.FavoriteFolderDao
 import de.darksoon.radiowave.core.database.entity.CustomStationEntity
 import de.darksoon.radiowave.core.database.entity.FavoriteEntity
+import de.darksoon.radiowave.core.database.entity.FavoriteFolderEntity
 import de.darksoon.radiowave.core.model.FavoritesExport
+import de.darksoon.radiowave.core.model.FavoritesExportFolder
 import de.darksoon.radiowave.core.model.FavoritesImportOutcome
 import de.darksoon.radiowave.core.model.Station
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -45,7 +51,7 @@ class FavoriteRepositoryImplTest {
                 ),
             ),
         )
-        val repository = FavoriteRepositoryImpl(favoriteDao, customStationDao, testJson)
+        val repository = FavoriteRepositoryImpl(favoriteDao, customStationDao, FakeFavoriteFolderDao(), testJson)
 
         val favorites = repository.getFavorites().first()
 
@@ -68,7 +74,7 @@ class FavoriteRepositoryImplTest {
                 ),
             ),
         )
-        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), testJson)
+        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson)
 
         val station = repository.getFavorites().first().first()
 
@@ -80,7 +86,7 @@ class FavoriteRepositoryImplTest {
     @Test
     fun `toggleFavorite adds and removes station`() = runBlocking {
         val favoriteDao = FakeFavoriteDao()
-        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), testJson)
+        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson)
         val station = Station(
             uuid = "uuid-toggle",
             name = "Toggle",
@@ -103,7 +109,7 @@ class FavoriteRepositoryImplTest {
                 FavoriteEntity(stationUuid = "b", stationName = "B", streamUrl = "https://b", sortOrder = 1),
             ),
         )
-        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), testJson)
+        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson)
 
         repository.reorderFavorites(listOf("b", "a"))
 
@@ -120,7 +126,7 @@ class FavoriteRepositoryImplTest {
                 FavoriteEntity(stationUuid = "b", stationName = "B", streamUrl = "https://b", sortOrder = 1),
             ),
         )
-        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), testJson)
+        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson)
 
         val exportedJson = repository.exportFavoritesJson()
         val export = testJson.decodeFromString(FavoritesExport.serializer(), exportedJson)
@@ -136,7 +142,7 @@ class FavoriteRepositoryImplTest {
                 FavoriteEntity(stationUuid = "existing", stationName = "Existing", streamUrl = "https://existing"),
             ),
         )
-        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), testJson)
+        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson)
         val export = FavoritesExport(
             exportedAt = 0L,
             stations = listOf(
@@ -160,7 +166,7 @@ class FavoriteRepositoryImplTest {
     @Test
     fun `importFavoritesJson skips stations with blank streamUrl`() = runBlocking {
         val favoriteDao = FakeFavoriteDao()
-        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), testJson)
+        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson)
         val export = FavoritesExport(
             exportedAt = 0L,
             stations = listOf(
@@ -182,7 +188,7 @@ class FavoriteRepositoryImplTest {
     @Test
     fun `importFavoritesJson applies the shared url validation and the blocklist`() = runBlocking {
         val favoriteDao = FakeFavoriteDao()
-        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), testJson)
+        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson)
         val export = FavoritesExport(
             exportedAt = 0L,
             stations = listOf(
@@ -207,7 +213,7 @@ class FavoriteRepositoryImplTest {
     @Test
     fun `importFavoritesJson caps the number of imported entries`() = runBlocking {
         val favoriteDao = FakeFavoriteDao()
-        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), testJson)
+        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson)
         val total = StationInputValidator.MAX_IMPORT_ENTRIES + 3
         val export = FavoritesExport(
             exportedAt = 0L,
@@ -224,7 +230,7 @@ class FavoriteRepositoryImplTest {
 
     @Test
     fun `importFavoritesJson rejects oversized input without parsing`() = runBlocking {
-        val repository = FavoriteRepositoryImpl(FakeFavoriteDao(), FakeCustomStationDao(), testJson)
+        val repository = FavoriteRepositoryImpl(FakeFavoriteDao(), FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson)
         val oversized = """{"version":1,"exportedAt":0,"stations":[]}""" +
             " ".repeat(StationInputValidator.MAX_IMPORT_BYTES)
 
@@ -233,7 +239,7 @@ class FavoriteRepositoryImplTest {
 
     @Test
     fun `importFavoritesJson returns ParseError for malformed json`() = runBlocking {
-        val repository = FavoriteRepositoryImpl(FakeFavoriteDao(), FakeCustomStationDao(), testJson)
+        val repository = FavoriteRepositoryImpl(FakeFavoriteDao(), FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson)
 
         val outcome = repository.importFavoritesJson("{ not valid json ")
 
@@ -242,12 +248,227 @@ class FavoriteRepositoryImplTest {
 
     @Test
     fun `importFavoritesJson returns UnsupportedVersion for a newer format`() = runBlocking {
-        val repository = FavoriteRepositoryImpl(FakeFavoriteDao(), FakeCustomStationDao(), testJson)
+        val repository = FavoriteRepositoryImpl(FakeFavoriteDao(), FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson)
         val futureJson = """{"version":999,"exportedAt":0,"stations":[]}"""
 
         val outcome = repository.importFavoritesJson(futureJson)
 
         assertEquals(FavoritesImportOutcome.UnsupportedVersion(999), outcome)
+    }
+
+    // --- Favorite folders ---------------------------------------------------------------
+
+    private fun folderFixture(
+        favorites: List<FavoriteEntity> = listOf(
+            FavoriteEntity(stationUuid = "a", stationName = "A", streamUrl = "https://a", sortOrder = 0),
+            FavoriteEntity(stationUuid = "b", stationName = "B", streamUrl = "https://b", sortOrder = 1),
+            FavoriteEntity(stationUuid = "c", stationName = "C", streamUrl = "https://c", sortOrder = 2),
+        ),
+    ): Triple<FakeFavoriteDao, FakeFavoriteFolderDao, FavoriteRepositoryImpl> {
+        val favoriteDao = FakeFavoriteDao(initialFavorites = favorites)
+        val folderDao = FakeFavoriteFolderDao(favoriteDao)
+        return Triple(favoriteDao, folderDao, FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), folderDao, testJson))
+    }
+
+    @Test
+    fun `createFolder appends folders in order and normalizes the name`() = runBlocking {
+        val (_, _, repository) = folderFixture()
+
+        val car = repository.createFolder("  Auto \n ")
+        val work = repository.createFolder("Arbeit")
+
+        val folders = repository.getFolders().first()
+        assertEquals(listOf("Auto", "Arbeit"), folders.map { it.name })
+        assertEquals(listOf(car, work), folders.map { it.id })
+        assertEquals(listOf(0, 1), folders.map { it.sortOrder })
+    }
+
+    @Test
+    fun `createFolder rejects blank names and reuses an existing folder with the same name`() = runBlocking {
+        val (_, folderDao, repository) = folderFixture()
+
+        assertNull(repository.createFolder("   "))
+        val first = repository.createFolder("Auto")
+        val again = repository.createFolder("auto")
+
+        assertEquals(first, again)
+        assertEquals(1, folderDao.current().size)
+    }
+
+    @Test
+    fun `renameFolder refuses blank names and names used by another folder`() = runBlocking {
+        val (_, _, repository) = folderFixture()
+        val car = repository.createFolder("Auto")!!
+        repository.createFolder("Arbeit")
+
+        assertFalse(repository.renameFolder(car, " "))
+        assertFalse(repository.renameFolder(car, "ARBEIT"))
+        assertTrue(repository.renameFolder(car, "Auto (lang)"))
+        // Changing only the case of its own name is fine.
+        assertTrue(repository.renameFolder(car, "auto (lang)"))
+
+        assertEquals(listOf("auto (lang)", "Arbeit"), repository.getFolders().first().map { it.name })
+    }
+
+    @Test
+    fun `setFavoriteFolder assigns, moves and clears the folder of a favorite`() = runBlocking {
+        val (favoriteDao, _, repository) = folderFixture()
+        val car = repository.createFolder("Auto")!!
+        val work = repository.createFolder("Arbeit")!!
+
+        repository.setFavoriteFolder("a", car)
+        assertEquals(car, favoriteDao.folderOf("a"))
+
+        // One folder per favorite: assigning another folder moves it.
+        repository.setFavoriteFolder("a", work)
+        assertEquals(work, favoriteDao.folderOf("a"))
+
+        repository.setFavoriteFolder("a", null)
+        assertNull(favoriteDao.folderOf("a"))
+    }
+
+    @Test
+    fun `setFavoriteFolder ignores folders that do not exist`() = runBlocking {
+        val (favoriteDao, _, repository) = folderFixture()
+        val car = repository.createFolder("Auto")!!
+        repository.setFavoriteFolder("a", car)
+
+        repository.setFavoriteFolder("a", 4711L)
+        repository.setFavoriteFolder("b", 4711L)
+
+        assertEquals(car, favoriteDao.folderOf("a"))
+        assertNull(favoriteDao.folderOf("b"))
+    }
+
+    @Test
+    fun `deleteFolder keeps its favorites without a folder`() = runBlocking {
+        val (favoriteDao, _, repository) = folderFixture()
+        val car = repository.createFolder("Auto")!!
+        repository.setFavoriteFolder("a", car)
+        repository.setFavoriteFolder("b", car)
+
+        repository.deleteFolder(car)
+
+        assertTrue(repository.getFolders().first().isEmpty())
+        assertEquals(3, favoriteDao.currentFavorites().size)
+        assertTrue(favoriteDao.currentFavorites().all { it.folderId == null })
+    }
+
+    @Test
+    fun `reorderFolders stores the given order`() = runBlocking {
+        val (_, _, repository) = folderFixture()
+        val car = repository.createFolder("Auto")!!
+        val work = repository.createFolder("Arbeit")!!
+        val sleep = repository.createFolder("Einschlafen")!!
+
+        repository.reorderFolders(listOf(sleep, car, work))
+
+        assertEquals(listOf("Einschlafen", "Auto", "Arbeit"), repository.getFolders().first().map { it.name })
+    }
+
+    @Test
+    fun `getGroupedFavorites groups by folder and keeps the favorites order`() = runBlocking {
+        val (_, _, repository) = folderFixture()
+        val car = repository.createFolder("Auto")!!
+        val empty = repository.createFolder("Leer")!!
+        repository.setFavoriteFolder("c", car)
+        repository.setFavoriteFolder("a", car)
+
+        val grouped = repository.getGroupedFavorites().first()
+
+        assertTrue(grouped.hasFolders)
+        assertEquals(listOf(car, empty), grouped.folders.map { it.folder.id })
+        assertEquals(listOf("a", "c"), grouped.folders[0].stations.map { it.uuid })
+        assertTrue(grouped.folders[1].stations.isEmpty())
+        assertEquals(listOf("b"), grouped.unfiled.map { it.uuid })
+    }
+
+    @Test
+    fun `reorderFavorites keeps the folder of every favorite`() = runBlocking {
+        val (favoriteDao, _, repository) = folderFixture()
+        val car = repository.createFolder("Auto")!!
+        repository.setFavoriteFolder("b", car)
+
+        repository.reorderFavorites(listOf("c", "b", "a"))
+
+        assertEquals(car, favoriteDao.folderOf("b"))
+        assertEquals(listOf("c", "b", "a"), favoriteDao.currentFavorites().sortedBy { it.sortOrder }.map { it.stationUuid })
+    }
+
+    @Test
+    fun `exportFavoritesJson includes folders and station assignments`() = runBlocking {
+        val (_, _, repository) = folderFixture()
+        val car = repository.createFolder("Auto")!!
+        repository.createFolder("Arbeit")
+        repository.setFavoriteFolder("b", car)
+
+        val export = testJson.decodeFromString(FavoritesExport.serializer(), repository.exportFavoritesJson())
+
+        assertEquals(FavoritesExport.CURRENT_VERSION, export.version)
+        assertEquals(listOf("Auto", "Arbeit"), export.folders.map { it.name })
+        assertEquals(mapOf("b" to "Auto"), export.stationFolders)
+    }
+
+    @Test
+    fun `importFavoritesJson restores folders and assigns new favorites`() = runBlocking {
+        val (favoriteDao, _, repository) = folderFixture(favorites = emptyList())
+        val export = FavoritesExport(
+            exportedAt = 0L,
+            stations = listOf(
+                Station(uuid = "a", name = "A", streamUrl = "https://a"),
+                Station(uuid = "b", name = "B", streamUrl = "https://b"),
+            ),
+            folders = listOf(FavoritesExportFolder("Auto"), FavoritesExportFolder("Leer")),
+            stationFolders = mapOf("a" to "Auto"),
+        )
+
+        val outcome = repository.importFavoritesJson(testJson.encodeToString(FavoritesExport.serializer(), export))
+
+        assertEquals(2, (outcome as FavoritesImportOutcome.Success).foldersCreated)
+        val folders = repository.getFolders().first()
+        assertEquals(listOf("Auto", "Leer"), folders.map { it.name })
+        assertEquals(folders.first().id, favoriteDao.folderOf("a"))
+        assertNull(favoriteDao.folderOf("b"))
+    }
+
+    @Test
+    fun `importFavoritesJson reuses existing folders and never moves a filed favorite`() = runBlocking {
+        val (favoriteDao, _, repository) = folderFixture()
+        val car = repository.createFolder("auto")!!
+        val work = repository.createFolder("Arbeit")!!
+        repository.setFavoriteFolder("a", work)
+        val export = FavoritesExport(
+            exportedAt = 0L,
+            stations = listOf(
+                Station(uuid = "a", name = "A", streamUrl = "https://a"),
+                Station(uuid = "b", name = "B", streamUrl = "https://b"),
+            ),
+            folders = listOf(FavoritesExportFolder("Auto")),
+            stationFolders = mapOf("a" to "Auto", "b" to "Auto"),
+        )
+
+        val outcome = repository.importFavoritesJson(testJson.encodeToString(FavoritesExport.serializer(), export))
+
+        assertEquals(0, (outcome as FavoritesImportOutcome.Success).foldersCreated)
+        assertEquals(2, repository.getFolders().first().size)
+        // "a" was already in "Arbeit" and stays there; unfiled "b" joins the matching folder.
+        assertEquals(work, favoriteDao.folderOf("a"))
+        assertEquals(car, favoriteDao.folderOf("b"))
+    }
+
+    @Test
+    fun `importFavoritesJson accepts backups from before folders existed`() = runBlocking {
+        val (favoriteDao, _, repository) = folderFixture(favorites = emptyList())
+        val legacyJson = """{"version":1,"exportedAt":0,"stations":[{"uuid":"x","name":"X","streamUrl":"https://x"}]}"""
+
+        val outcome = repository.importFavoritesJson(legacyJson)
+
+        assertEquals(
+            FavoritesImportOutcome.Success(imported = 1, skippedExisting = 0, skippedInvalid = 0),
+            outcome,
+        )
+        assertTrue(repository.getFolders().first().isEmpty())
+        assertNull(favoriteDao.folderOf("x"))
     }
 }
 
@@ -283,7 +504,72 @@ private class FakeFavoriteDao(
         return favoritesFlow.value.maxOfOrNull { it.sortOrder }
     }
 
+    override suspend fun updateSortOrder(uuid: String, sortOrder: Int) {
+        favoritesFlow.value = favoritesFlow.value.map {
+            if (it.stationUuid == uuid) it.copy(sortOrder = sortOrder) else it
+        }
+    }
+
+    override suspend fun setFolder(uuid: String, folderId: Long?) {
+        favoritesFlow.value = favoritesFlow.value.map {
+            if (it.stationUuid == uuid) it.copy(folderId = folderId) else it
+        }
+    }
+
+    override suspend fun setFolderIfUnfiled(uuid: String, folderId: Long) {
+        favoritesFlow.value = favoritesFlow.value.map {
+            if (it.stationUuid == uuid && it.folderId == null) it.copy(folderId = folderId) else it
+        }
+    }
+
+    fun clearFolder(folderId: Long) {
+        favoritesFlow.value = favoritesFlow.value.map {
+            if (it.folderId == folderId) it.copy(folderId = null) else it
+        }
+    }
+
+    fun folderOf(uuid: String): Long? = favoritesFlow.value.first { it.stationUuid == uuid }.folderId
+
     fun currentFavorites(): List<FavoriteEntity> = favoritesFlow.value
+}
+
+private class FakeFavoriteFolderDao(
+    private val favoriteDao: FakeFavoriteDao? = null,
+) : FavoriteFolderDao {
+    private val foldersFlow = MutableStateFlow<List<FavoriteFolderEntity>>(emptyList())
+    private var nextId = 1L
+
+    private fun sorted() = foldersFlow.value.sortedWith(compareBy({ it.sortOrder }, { it.id }))
+
+    override fun getAllFolders(): Flow<List<FavoriteFolderEntity>> = foldersFlow.map { sorted() }
+
+    override suspend fun getAllFoldersOnce(): List<FavoriteFolderEntity> = sorted()
+
+    override suspend fun insertFolder(folder: FavoriteFolderEntity): Long {
+        val id = nextId++
+        foldersFlow.value = foldersFlow.value + folder.copy(id = id)
+        return id
+    }
+
+    override suspend fun renameFolder(id: Long, name: String) {
+        foldersFlow.value = foldersFlow.value.map { if (it.id == id) it.copy(name = name) else it }
+    }
+
+    override suspend fun updateSortOrder(id: Long, sortOrder: Int) {
+        foldersFlow.value = foldersFlow.value.map { if (it.id == id) it.copy(sortOrder = sortOrder) else it }
+    }
+
+    override suspend fun getMaxSortOrder(): Int? = foldersFlow.value.maxOfOrNull { it.sortOrder }
+
+    override suspend fun deleteFolderRow(id: Long) {
+        foldersFlow.value = foldersFlow.value.filterNot { it.id == id }
+    }
+
+    override suspend fun clearFolderFromFavorites(folderId: Long) {
+        favoriteDao?.clearFolder(folderId)
+    }
+
+    fun current(): List<FavoriteFolderEntity> = sorted()
 }
 
 private class FakeCustomStationDao(

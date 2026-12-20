@@ -9,6 +9,7 @@ import de.darksoon.radiowave.core.data.policy.StationInputValidator
 import de.darksoon.radiowave.core.data.repository.CustomStationRepository
 import de.darksoon.radiowave.core.data.repository.FavoriteRepository
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
+import de.darksoon.radiowave.core.model.FavoriteFolder
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.player.RadioPlayerManager
 import java.util.UUID
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -29,7 +31,27 @@ data class FavoritesUiState(
     val customStations: List<Station> = emptyList(),
     val isLoading: Boolean = false,
     val error: String? = null,
-)
+    /** Favorite folders in chip order. */
+    val folders: List<FavoriteFolder> = emptyList(),
+    /** Station uuid → folder id for every filed favorite. */
+    val folderAssignments: Map<String, Long> = emptyMap(),
+    /** Folder filter chosen in the chip row; null = "All". */
+    val selectedFolderId: Long? = null,
+) {
+    /** The selected folder, or null for "All" (also when the selected folder was deleted). */
+    val selectedFolder: FavoriteFolder?
+        get() = selectedFolderId?.let { id -> folders.firstOrNull { it.id == id } }
+
+    /** Favorites shown in the grid: all of them, or only those of [selectedFolder]. */
+    val visibleStations: List<Station>
+        get() {
+            val folder = selectedFolder ?: return stations
+            return stations.filter { folderAssignments[it.uuid] == folder.id }
+        }
+
+    fun folderOf(station: Station): FavoriteFolder? =
+        folderAssignments[station.uuid]?.let { id -> folders.firstOrNull { it.id == id } }
+}
 
 @HiltViewModel
 class FavoritesViewModel @Inject constructor(
@@ -53,10 +75,12 @@ class FavoritesViewModel @Inject constructor(
     // produce duplicate UI updates + redundant DB work.
     private var favoritesJob: Job? = null
     private var customStationsJob: Job? = null
+    private var foldersJob: Job? = null
 
     init {
         observeFavorites()
         observeCustomStations()
+        observeFolders()
     }
 
     /** Re-subscribe to favorites + custom stations. Used as retry callback in the UI. */
@@ -64,6 +88,7 @@ class FavoritesViewModel @Inject constructor(
         _uiState.update { it.copy(error = null, isLoading = true) }
         observeFavorites()
         observeCustomStations()
+        observeFolders()
     }
 
     private fun observeFavorites() {
@@ -93,6 +118,74 @@ class FavoritesViewModel @Inject constructor(
         }
     }
 
+    private fun observeFolders() {
+        foldersJob?.cancel()
+        foldersJob = viewModelScope.launch {
+            // Folders are an add-on: if they fail to load, the favorites still show under "All".
+            combine(
+                favoriteRepository.getFolders(),
+                favoriteRepository.getFolderAssignments(),
+            ) { folders, assignments -> folders to assignments }
+                .catch { }
+                .collect { (folders, assignments) ->
+                    _uiState.update { state ->
+                        state.copy(
+                            folders = folders,
+                            folderAssignments = assignments,
+                            // Drop a filter whose folder was deleted (here or on another screen).
+                            selectedFolderId = state.selectedFolderId?.takeIf { id -> folders.any { it.id == id } },
+                        )
+                    }
+                }
+        }
+    }
+
+    /** Selects the folder filter; null shows all favorites. */
+    fun selectFolder(folderId: Long?) {
+        _uiState.update { it.copy(selectedFolderId = folderId) }
+    }
+
+    /**
+     * Creates a folder. With [assignStation] the station is moved into it right away (the
+     * "New folder" entry of the assign dialog); otherwise the new folder is selected.
+     */
+    fun createFolder(name: String, assignStation: Station? = null) {
+        viewModelScope.launch {
+            val folderId = favoriteRepository.createFolder(name) ?: return@launch
+            if (assignStation != null) {
+                favoriteRepository.setFavoriteFolder(assignStation.uuid, folderId)
+            } else {
+                _uiState.update { it.copy(selectedFolderId = folderId) }
+            }
+        }
+    }
+
+    fun renameFolder(folder: FavoriteFolder, name: String) {
+        viewModelScope.launch { favoriteRepository.renameFolder(folder.id, name) }
+    }
+
+    fun deleteFolder(folder: FavoriteFolder) {
+        _uiState.update { state ->
+            state.copy(selectedFolderId = state.selectedFolderId?.takeUnless { it == folder.id })
+        }
+        viewModelScope.launch { favoriteRepository.deleteFolder(folder.id) }
+    }
+
+    /** Moves [folder] one position left (`-1`) or right (`+1`) in the chip row. */
+    fun moveFolder(folder: FavoriteFolder, offset: Int) {
+        val current = _uiState.value.folders
+        val index = current.indexOfFirst { it.id == folder.id }
+        val target = index + offset
+        if (index < 0 || target !in current.indices) return
+        val reordered = current.toMutableList().apply { add(target, removeAt(index)) }
+        viewModelScope.launch { favoriteRepository.reorderFolders(reordered.map { it.id }) }
+    }
+
+    /** Files [station] into [folderId], or takes it out of its folder (null). */
+    fun setFavoriteFolder(station: Station, folderId: Long?) {
+        viewModelScope.launch { favoriteRepository.setFavoriteFolder(station.uuid, folderId) }
+    }
+
     fun playStation(station: Station) {
         viewModelScope.launch { playerManager.playStation(station) }
     }
@@ -101,19 +194,33 @@ class FavoritesViewModel @Inject constructor(
         viewModelScope.launch { favoriteRepository.toggleFavorite(station) }
     }
 
+    /**
+     * Moves [station] one place up among the favorites currently shown (all, or the selected
+     * folder): it is put right before its visible predecessor in the overall order.
+     */
     fun moveFavoriteUp(station: Station) {
-        val current = _uiState.value.stations
-        val index = current.indexOfFirst { it.uuid == station.uuid }
-        if (index <= 0) return
-        val reordered = current.toMutableList().apply { add(index - 1, removeAt(index)) }
-        viewModelScope.launch { favoriteRepository.reorderFavorites(reordered.map { it.uuid }) }
+        val state = _uiState.value
+        val visible = state.visibleStations
+        val visibleIndex = visible.indexOfFirst { it.uuid == station.uuid }
+        if (visibleIndex <= 0) return
+        reorderBefore(state.stations, station, visible[visibleIndex - 1])
     }
 
+    /** Moves [station] to the top of the favorites currently shown (all, or the selected folder). */
     fun moveFavoriteToTop(station: Station) {
-        val current = _uiState.value.stations
-        val index = current.indexOfFirst { it.uuid == station.uuid }
-        if (index <= 0) return
-        val reordered = current.toMutableList().apply { add(0, removeAt(index)) }
+        val state = _uiState.value
+        val visible = state.visibleStations
+        val visibleIndex = visible.indexOfFirst { it.uuid == station.uuid }
+        if (visibleIndex <= 0) return
+        reorderBefore(state.stations, station, visible.first())
+    }
+
+    private fun reorderBefore(all: List<Station>, station: Station, anchor: Station) {
+        val reordered = all.toMutableList()
+        if (!reordered.removeAll { it.uuid == station.uuid }) return
+        val anchorIndex = reordered.indexOfFirst { it.uuid == anchor.uuid }
+        if (anchorIndex < 0) return
+        reordered.add(anchorIndex, station)
         viewModelScope.launch { favoriteRepository.reorderFavorites(reordered.map { it.uuid }) }
     }
 

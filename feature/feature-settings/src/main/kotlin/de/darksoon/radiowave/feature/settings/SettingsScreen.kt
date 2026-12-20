@@ -251,12 +251,26 @@ fun SettingsScreen(
             }
             viewModel.importFavorites(fileContent) { outcome ->
                 val message = when (outcome) {
-                    is FavoritesImportOutcome.Success -> resources.getString(
-                        R.string.settings_import_favorites_result,
-                        outcome.imported,
-                        outcome.skippedExisting,
-                        outcome.skippedInvalid,
-                    )
+                    is FavoritesImportOutcome.Success -> buildString {
+                        append(
+                            resources.getString(
+                                R.string.settings_import_favorites_result,
+                                outcome.imported,
+                                outcome.skippedExisting,
+                                outcome.skippedInvalid,
+                            ),
+                        )
+                        if (outcome.foldersCreated > 0) {
+                            append(" · ")
+                            append(
+                                resources.getQuantityString(
+                                    R.plurals.settings_import_favorites_folders_created,
+                                    outcome.foldersCreated,
+                                    outcome.foldersCreated,
+                                ),
+                            )
+                        }
+                    }
                     FavoritesImportOutcome.ParseError ->
                         resources.getString(R.string.settings_import_favorites_parse_error)
                     is FavoritesImportOutcome.UnsupportedVersion ->

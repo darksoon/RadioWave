@@ -28,4 +28,26 @@
     <string name="favorites_add_custom_blocked">Dieser Sender kann nicht hinzugefügt werden</string>
 
     <string name="favorites_more_actions">Weitere Aktionen</string>
+
+    <!-- Favoriten-Ordner -->
+    <string name="favorites_folder_all">Alle</string>
+    <string name="favorites_folder_new">Neuer Ordner</string>
+    <string name="favorites_folder_rename">Umbenennen</string>
+    <string name="favorites_folder_rename_dialog_title">Ordner umbenennen</string>
+    <string name="favorites_folder_name_hint">Ordnername, z. B. Auto</string>
+    <string name="favorites_folder_name_taken">Es gibt schon einen Ordner mit diesem Namen</string>
+    <string name="favorites_folder_create">Anlegen</string>
+    <string name="favorites_folder_save">Speichern</string>
+    <string name="favorites_folder_move_left">Nach links</string>
+    <string name="favorites_folder_move_right">Nach rechts</string>
+    <string name="favorites_folder_delete">Ordner löschen</string>
+    <string name="favorites_folder_delete_title">Ordner löschen?</string>
+    <string name="favorites_folder_delete_message">Ordner %1$s löschen? Die Sender darin bleiben in deinen Favoriten.</string>
+    <string name="favorites_folder_delete_yes">Löschen</string>
+    <string name="favorites_folder_options">Ordneroptionen</string>
+    <string name="favorites_folder_assign">In Ordner verschieben</string>
+    <string name="favorites_folder_assign_title">Ordner für %1$s</string>
+    <string name="favorites_folder_none">Kein Ordner</string>
+    <string name="favorites_folder_empty_title">Dieser Ordner ist leer</string>
+    <string name="favorites_folder_empty_message">Tippe bei einem Favoriten auf ⋮ (oder halte ihn gedrückt) und wähle „In Ordner verschieben“.</string>
 </resources>

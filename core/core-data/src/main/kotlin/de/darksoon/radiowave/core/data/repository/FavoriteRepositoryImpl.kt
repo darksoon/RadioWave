@@ -8,13 +8,20 @@ import de.darksoon.radiowave.core.data.mapper.toFavoriteEntity
 import de.darksoon.radiowave.core.data.policy.StationInputValidator
 import de.darksoon.radiowave.core.database.dao.CustomStationDao
 import de.darksoon.radiowave.core.database.dao.FavoriteDao
+import de.darksoon.radiowave.core.database.dao.FavoriteFolderDao
+import de.darksoon.radiowave.core.database.entity.CustomStationEntity
 import de.darksoon.radiowave.core.database.entity.FavoriteEntity
+import de.darksoon.radiowave.core.database.entity.FavoriteFolderEntity
+import de.darksoon.radiowave.core.model.FavoriteFolder
 import de.darksoon.radiowave.core.model.FavoritesExport
+import de.darksoon.radiowave.core.model.FavoritesExportFolder
 import de.darksoon.radiowave.core.model.FavoritesImportOutcome
+import de.darksoon.radiowave.core.model.GroupedFavorites
 import de.darksoon.radiowave.core.model.Station
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
@@ -24,6 +31,7 @@ import javax.inject.Singleton
 class FavoriteRepositoryImpl @Inject constructor(
     private val favoriteDao: FavoriteDao,
     private val customStationDao: CustomStationDao,
+    private val favoriteFolderDao: FavoriteFolderDao,
     private val json: Json,
 ) : FavoriteRepository {
 
@@ -32,33 +40,95 @@ class FavoriteRepositoryImpl @Inject constructor(
             favoriteDao.getAllFavorites(),
             customStationDao.getAllCustomStations(),
         ) { favorites, customStations ->
-            favorites.mapNotNull { favorite ->
-                // Try to find in custom stations first
-                customStations.find { it.uuid == favorite.stationUuid }
-                    ?.toDomain()
-                    ?.copy(isFavorite = true)
-                    ?: run {
-                        Station(
-                            uuid = favorite.stationUuid,
-                            name = cleanStationName(favorite.stationName),
-                            streamUrl = favorite.streamUrl,
-                            homepageUrl = favorite.homepageUrl,
-                            faviconUrl = favorite.faviconUrl,
-                            country = favorite.country,
-                            countryCode = favorite.countryCode,
-                            language = favorite.language,
-                            tags = favorite.tags
-                                ?.split(",")
-                                ?.map { tag -> tag.trim() }
-                                ?.filter { tag -> tag.isNotEmpty() }
-                                ?: emptyList(),
-                            codec = favorite.codec,
-                            bitrate = favorite.bitrate,
-                            isFavorite = true,
-                            addedAt = favorite.addedAt,
-                        )
-                    }
-            }
+            favoritesToStations(favorites, customStations)
+        }
+    }
+
+    override fun getFolders(): Flow<List<FavoriteFolder>> {
+        return favoriteFolderDao.getAllFolders().map { folders -> folders.map { it.toFolderModel() } }
+    }
+
+    override fun getFolderAssignments(): Flow<Map<String, Long>> {
+        return favoriteDao.getAllFavorites().map { favorites -> favorites.folderAssignments() }
+    }
+
+    override fun getGroupedFavorites(): Flow<GroupedFavorites> {
+        return combine(
+            favoriteDao.getAllFavorites(),
+            customStationDao.getAllCustomStations(),
+            favoriteFolderDao.getAllFolders(),
+        ) { favorites, customStations, folders ->
+            GroupedFavorites.from(
+                favorites = favoritesToStations(favorites, customStations),
+                folders = folders.map { it.toFolderModel() },
+                assignments = favorites.folderAssignments(),
+            )
+        }
+    }
+
+    override suspend fun createFolder(name: String): Long? {
+        val normalized = FavoriteFolder.normalizeName(name) ?: return null
+        favoriteFolderDao.getAllFoldersOnce()
+            .firstOrNull { FavoriteFolder.nameKey(it.name) == FavoriteFolder.nameKey(normalized) }
+            ?.let { return it.id }
+        return favoriteFolderDao.createFolder(normalized)
+    }
+
+    override suspend fun renameFolder(folderId: Long, name: String): Boolean {
+        val normalized = FavoriteFolder.normalizeName(name) ?: return false
+        val folders = favoriteFolderDao.getAllFoldersOnce()
+        if (folders.none { it.id == folderId }) return false
+        val clash = folders.any { it.id != folderId && FavoriteFolder.nameKey(it.name) == FavoriteFolder.nameKey(normalized) }
+        if (clash) return false
+        favoriteFolderDao.renameFolder(folderId, normalized)
+        return true
+    }
+
+    override suspend fun deleteFolder(folderId: Long) {
+        favoriteFolderDao.deleteFolder(folderId)
+    }
+
+    override suspend fun reorderFolders(folderIds: List<Long>) {
+        favoriteFolderDao.reorderFolders(folderIds.distinct())
+    }
+
+    override suspend fun setFavoriteFolder(uuid: String, folderId: Long?) {
+        // A folder deleted meanwhile (e.g. a dialog left open while it was removed): keep the
+        // favorite where it is rather than storing a dangling id.
+        if (folderId != null && favoriteFolderDao.getAllFoldersOnce().none { it.id == folderId }) return
+        favoriteDao.setFolder(uuid, folderId)
+    }
+
+    private fun favoritesToStations(
+        favorites: List<FavoriteEntity>,
+        customStations: List<CustomStationEntity>,
+    ): List<Station> {
+        return favorites.mapNotNull { favorite ->
+            // Try to find in custom stations first
+            customStations.find { it.uuid == favorite.stationUuid }
+                ?.toDomain()
+                ?.copy(isFavorite = true)
+                ?: run {
+                    Station(
+                        uuid = favorite.stationUuid,
+                        name = cleanStationName(favorite.stationName),
+                        streamUrl = favorite.streamUrl,
+                        homepageUrl = favorite.homepageUrl,
+                        faviconUrl = favorite.faviconUrl,
+                        country = favorite.country,
+                        countryCode = favorite.countryCode,
+                        language = favorite.language,
+                        tags = favorite.tags
+                            ?.split(",")
+                            ?.map { tag -> tag.trim() }
+                            ?.filter { tag -> tag.isNotEmpty() }
+                            ?: emptyList(),
+                        codec = favorite.codec,
+                        bitrate = favorite.bitrate,
+                        isFavorite = true,
+                        addedAt = favorite.addedAt,
+                    )
+                }
         }
     }
 
@@ -77,35 +147,27 @@ class FavoriteRepositoryImpl @Inject constructor(
     }
 
     override suspend fun reorderFavorites(stationIds: List<String>) {
-        val currentFavorites = favoriteDao.getAllFavorites().firstOrNull().orEmpty()
-        val favoriteByUuid = currentFavorites.associateBy { favorite -> favorite.stationUuid }
-        stationIds.forEachIndexed { index, uuid ->
-            val currentFavorite = favoriteByUuid[uuid] ?: return@forEachIndexed
-            favoriteDao.addFavorite(
-                FavoriteEntity(
-                    stationUuid = uuid,
-                    stationName = currentFavorite.stationName,
-                    streamUrl = currentFavorite.streamUrl,
-                    homepageUrl = currentFavorite.homepageUrl,
-                    faviconUrl = currentFavorite.faviconUrl,
-                    country = currentFavorite.country,
-                    countryCode = currentFavorite.countryCode,
-                    language = currentFavorite.language,
-                    tags = currentFavorite.tags,
-                    codec = currentFavorite.codec,
-                    bitrate = currentFavorite.bitrate,
-                    addedAt = currentFavorite.addedAt,
-                    sortOrder = index,
-                ),
-            )
-        }
+        // Only the sortOrder column, in one transaction: a folder change (or removal) racing
+        // with the reorder is never overwritten by a stale copy of the row.
+        favoriteDao.updateSortOrders(stationIds)
     }
 
     override suspend fun exportFavoritesJson(): String {
-        val favorites = getFavorites().firstOrNull().orEmpty()
+        val favoriteEntities = favoriteDao.getAllFavorites().firstOrNull().orEmpty()
+        val customStations = customStationDao.getAllCustomStations().firstOrNull().orEmpty()
+        val folders = favoriteFolderDao.getAllFoldersOnce()
+        val folderNameById = folders.associate { it.id to it.name }
         val export = FavoritesExport(
             exportedAt = System.currentTimeMillis(),
-            stations = favorites,
+            stations = favoritesToStations(favoriteEntities, customStations),
+            folders = folders.map { FavoritesExportFolder(name = it.name) },
+            stationFolders = favoriteEntities
+                .mapNotNull { favorite ->
+                    favorite.folderId
+                        ?.let(folderNameById::get)
+                        ?.let { name -> favorite.stationUuid to name }
+                }
+                .toMap(),
         )
         return json.encodeToString(FavoritesExport.serializer(), export)
     }
@@ -126,6 +188,22 @@ class FavoriteRepositoryImpl @Inject constructor(
 
         if (export.version > FavoritesExport.CURRENT_VERSION) {
             return FavoritesImportOutcome.UnsupportedVersion(export.version)
+        }
+
+        val folderIdsByName = favoriteFolderDao.getAllFoldersOnce()
+            .associateTo(HashMap<String, Long>()) { FavoriteFolder.nameKey(it.name) to it.id }
+        var foldersCreated = 0
+        // Folder list first (keeps the backup's folder order, includes empty folders), then
+        // any name only referenced by a station. Capped like the station list.
+        val folderNames = (export.folders.map { it.name } + export.stationFolders.values)
+            .mapNotNull { FavoriteFolder.normalizeName(it) }
+            .distinctBy { FavoriteFolder.nameKey(it) }
+            .take(MAX_IMPORT_FOLDERS)
+        for (name in folderNames) {
+            if (FavoriteFolder.nameKey(name) !in folderIdsByName) {
+                folderIdsByName[FavoriteFolder.nameKey(name)] = favoriteFolderDao.createFolder(name)
+                foldersCreated++
+            }
         }
 
         var imported = 0
@@ -151,12 +229,36 @@ class FavoriteRepositoryImpl @Inject constructor(
             }
             val added = favoriteDao.addFavoriteIfAbsent(valid.toFavoriteEntity())
             if (added) imported++ else skippedExisting++
+            val folderId = export.stationFolders[station.uuid]
+                ?.let { FavoriteFolder.normalizeName(it) }
+                ?.let { folderIdsByName[FavoriteFolder.nameKey(it)] }
+            if (folderId != null) {
+                // A new favorite goes into its folder; an existing one only if the user
+                // hasn't filed it somewhere already (a restore never moves favorites).
+                if (added) {
+                    favoriteDao.setFolder(valid.uuid, folderId)
+                } else {
+                    favoriteDao.setFolderIfUnfiled(valid.uuid, folderId)
+                }
+            }
         }
         return FavoritesImportOutcome.Success(
             imported = imported,
             skippedExisting = skippedExisting,
             skippedInvalid = skippedInvalid,
             skippedBlocked = skippedBlocked,
+            foldersCreated = foldersCreated,
         )
     }
+
+    private companion object {
+        /** Upper bound for folders created by one import (a real backup has a handful). */
+        const val MAX_IMPORT_FOLDERS = 100
+    }
 }
+
+private fun FavoriteFolderEntity.toFolderModel(): FavoriteFolder =
+    FavoriteFolder(id = id, name = name, sortOrder = sortOrder)
+
+private fun List<FavoriteEntity>.folderAssignments(): Map<String, Long> =
+    mapNotNull { favorite -> favorite.folderId?.let { favorite.stationUuid to it } }.toMap()
