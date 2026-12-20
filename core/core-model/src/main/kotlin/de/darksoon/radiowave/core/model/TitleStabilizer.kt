@@ -13,13 +13,13 @@ import java.util.Locale
  * whitespace, a typo fixed), a short empty value between two frames, or a slogan/ad text that
  * interrupts the song for a few seconds. The rules:
  *
- * - **Same title** (after [comparisonKey], normalized Levenshtein distance ≤
- *   [Config.similarityThreshold], and no differing numbers): nothing changes, the shown text
- *   stays as it is.
- * - **Weak value** (empty, very short, the station name, a text containing the station name,
- *   or a text without "Artist - Title" separator while the shown title has one): held for
- *   [Config.holdMs] and only shown when nothing else arrives meanwhile. If the previous song
- *   comes back during the hold the interruption is simply dropped.
+ * - **Same title** (see [isSameTitle]): nothing changes, the shown text stays as it is.
+ * - **Filler** (empty or just the station name): the song title is only cleared after
+ *   [Config.clearHoldMs] — many stations send these between frames of a running song.
+ * - **Weak value** (very short, a text naming the station, or a text without "Artist - Title"
+ *   separator while the shown title has one): held for [Config.holdMs] and only shown when
+ *   nothing else arrives meanwhile.
+ * - If the previous song or a new title comes back during a hold, the interruption is dropped.
  * - **Real change**: shown immediately, no delay.
  *
  * Pure functions over immutable values: the caller keeps the [Pending] value, passes the text
@@ -30,6 +30,8 @@ object TitleStabilizer {
 
     data class Config(
         val holdMs: Long = DEFAULT_HOLD_MS,
+        /** Hold for fillers (empty / station name) before the song title is cleared. */
+        val clearHoldMs: Long = DEFAULT_CLEAR_HOLD_MS,
         val similarityThreshold: Double = DEFAULT_SIMILARITY_THRESHOLD,
         val minLettersOrDigits: Int = DEFAULT_MIN_LETTERS_OR_DIGITS,
     )
@@ -98,9 +100,9 @@ object TitleStabilizer {
         }
 
         // The same weak value repeated keeps its original start time (no endless hold).
-        val nextPending = activePending?.takeIf { isSamePendingText(it.text, text, config) }
+        val nextPending = activePending?.takeIf { isSamePendingText(it.text, text, stationName, config) }
             ?: Pending(stationKey, text, nowMs)
-        return Result(pending = nextPending, action = Action.HoldUntil(nextPending.sinceMs + config.holdMs))
+        return Result(pending = nextPending, action = Action.HoldUntil(dueAt(nextPending, stationName, config)))
     }
 
     /**
@@ -115,16 +117,22 @@ object TitleStabilizer {
         config: Config = Config(),
     ): Result {
         val active = pending?.takeIf { it.stationKey == stationKey } ?: return Result(null, Action.Keep)
-        val dueAt = active.sinceMs + config.holdMs
+        val dueAt = dueAt(active, stationName, config)
         if (nowMs < dueAt) return Result(active, Action.HoldUntil(dueAt))
         val text = active.text.takeUnless { it.isEmpty() || isStationName(it, stationName) }
         return Result(pending = null, action = Action.Show(text))
     }
 
     /**
-     * True when [a] and [b] name the same song: equal after [comparisonKey], or a normalized
-     * Levenshtein distance ≤ the threshold — unless the numbers in them differ ("Part 1" vs.
-     * "Part 2" is a real change even though only one character differs).
+     * True when [a] and [b] name the same song. Equal after [comparisonKey] always counts.
+     * Otherwise numbers must match ("Part 1" vs. "Part 2" is a real change) and:
+     *
+     * - with an "Artist - Title" separator in both, artist and title are compared separately:
+     *   the artists within the normalized Levenshtein threshold, the titles equal or — only
+     *   for titles of at least [MIN_FUZZY_TITLE_LENGTH] characters — one edit apart. So
+     *   "Michael Jackson - Bad" → "Michael Jackson - Ben" is a change, a fixed typo in a long
+     *   title is not;
+     * - otherwise the whole text within the normalized Levenshtein threshold.
      */
     fun isSameTitle(a: String, b: String, config: Config = Config()): Boolean {
         val keyA = comparisonKey(a)
@@ -132,6 +140,20 @@ object TitleStabilizer {
         if (keyA == keyB) return true
         if (keyA.isEmpty() || keyB.isEmpty()) return false
         if (numbersIn(keyA) != numbersIn(keyB)) return false
+        val partsA = StreamTitleParser.split(keyA)
+        val partsB = StreamTitleParser.split(keyB)
+        val artistA = partsA?.artist
+        val artistB = partsB?.artist
+        if (partsA != null && partsB != null && artistA != null && artistB != null) {
+            val titleA = partsA.title
+            val titleB = partsB.title
+            val titlesMatch = titleA == titleB || (
+                minOf(titleA.length, titleB.length) >= MIN_FUZZY_TITLE_LENGTH &&
+                    editDistance(titleA, titleB) <= 1
+                )
+            return titlesMatch &&
+                (artistA == artistB || normalizedDistance(artistA, artistB) <= config.similarityThreshold)
+        }
         return normalizedDistance(keyA, keyB) <= config.similarityThreshold
     }
 
@@ -145,7 +167,17 @@ object TitleStabilizer {
         return cleanForDisplay(nfkc)
             .replace(DASH_VARIANTS, "-")
             .lowercase(Locale.ROOT)
+            // Turkish dotless/dotted i: "ŞIMARIK" and "Şımarık" are the same word.
+            .replace('ı', 'i')
+            .replace("\u0307", "")
     }
+
+    /** Levenshtein distance in code points. */
+    fun editDistance(a: String, b: String): Int =
+        levenshtein(
+            a.codePoints().limit(MAX_COMPARE_CODE_POINTS).toArray(),
+            b.codePoints().limit(MAX_COMPARE_CODE_POINTS).toArray(),
+        )
 
     /**
      * Display form: tabs and line breaks become spaces, other control characters and
@@ -158,18 +190,20 @@ object TitleStabilizer {
             .trim()
 
     /** True when [text] has an "Artist - Title" style separator. */
-    fun hasArtistSeparator(text: String): Boolean = ARTIST_SEPARATOR.containsMatchIn(text)
+    fun hasArtistSeparator(text: String): Boolean = StreamTitleParser.hasSeparator(text)
 
     /**
-     * True when [text] is or contains the station name — a slogan like "Radio XY – die besten
-     * Hits" rather than a song. Station names shorter than four characters are not matched
-     * inside other text (too many false hits).
+     * True when [text] is the station name or contains it as whole words — a slogan like
+     * "Radio XY – die besten Hits" rather than a song. Inside other text only station names
+     * of at least [MIN_STATION_NAME_IN_TEXT] characters count, and only at word boundaries
+     * ("Radio" does not match "Radioactive").
      */
     fun mentionsStationName(text: String, stationName: String?): Boolean {
         val station = stationName?.let(::comparisonKey)?.takeIf { it.isNotEmpty() } ?: return false
         val key = comparisonKey(text)
         if (key == station) return true
-        return station.length >= MIN_STATION_NAME_IN_TEXT && key.contains(station)
+        if (station.length < MIN_STATION_NAME_IN_TEXT) return false
+        return Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(station) + "(?![\\p{L}\\p{N}])").containsMatchIn(key)
     }
 
     /** Levenshtein distance divided by the longer length (0.0 = equal, 1.0 = nothing alike). */
@@ -190,12 +224,18 @@ object TitleStabilizer {
         return shownText != null && hasArtistSeparator(shownText) && !hasArtistSeparator(text)
     }
 
-    private fun isSamePendingText(pendingText: String, text: String, config: Config): Boolean =
-        if (pendingText.isEmpty() || text.isEmpty()) {
-            pendingText.isEmpty() && text.isEmpty()
-        } else {
-            isSameTitle(pendingText, text, config)
-        }
+    private fun isSamePendingText(pendingText: String, text: String, stationName: String?, config: Config): Boolean {
+        val pendingFiller = isFiller(pendingText, stationName)
+        val filler = isFiller(text, stationName)
+        return if (pendingFiller || filler) pendingFiller && filler else isSameTitle(pendingText, text, config)
+    }
+
+    /** Empty or just the station name: no song information at all. */
+    private fun isFiller(text: String, stationName: String?): Boolean =
+        text.isEmpty() || isStationName(text, stationName)
+
+    private fun dueAt(pending: Pending, stationName: String?, config: Config): Long =
+        pending.sinceMs + if (isFiller(pending.text, stationName)) config.clearHoldMs else config.holdMs
 
     private fun isStationName(text: String, stationName: String?): Boolean {
         val station = stationName?.let(::comparisonKey)?.takeIf { it.isNotEmpty() } ?: return false
@@ -223,9 +263,11 @@ object TitleStabilizer {
     }
 
     const val DEFAULT_HOLD_MS = 5_000L
+    const val DEFAULT_CLEAR_HOLD_MS = 45_000L
     const val DEFAULT_SIMILARITY_THRESHOLD = 0.15
     const val DEFAULT_MIN_LETTERS_OR_DIGITS = 3
-    private const val MIN_STATION_NAME_IN_TEXT = 4
+    private const val MIN_STATION_NAME_IN_TEXT = 5
+    private const val MIN_FUZZY_TITLE_LENGTH = 8
     private const val MAX_COMPARE_CODE_POINTS = 300L
 
     private val WHITESPACE = Regex("[\\s\\u00A0\\u2000-\\u200A\\u202F\\u205F\\u3000]+")
@@ -233,7 +275,4 @@ object TitleStabilizer {
     private val DIGITS = Regex("\\d+")
     // Not ZWJ/ZWNJ: they carry meaning in emoji sequences and some scripts.
     private const val ZERO_WIDTH = "\u200B\u2060\uFEFF"
-
-    // Same separators the player uses to split artist and title.
-    private val ARTIST_SEPARATOR = Regex("\\s[-–|]\\s")
 }

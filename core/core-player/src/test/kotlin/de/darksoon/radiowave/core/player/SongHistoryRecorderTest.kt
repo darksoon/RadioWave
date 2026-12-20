@@ -17,9 +17,17 @@ class SongHistoryRecorderTest {
     private val bob = Station(uuid = "s1", name = "Radio Bob", streamUrl = "https://bob.example/live")
     private val rock = Station(uuid = "s2", name = "Rock Antenne", streamUrl = "https://rock.example/live")
 
-    private fun state(station: Station?, title: String?, artist: String? = null, raw: String? = null, art: String? = null) =
+    private fun state(
+        station: Station?,
+        title: String?,
+        artist: String? = null,
+        raw: String? = null,
+        art: String? = null,
+        playing: Boolean = true,
+    ) =
         PlayerState(
             currentStation = station,
+            isPlaying = playing,
             metadata = if (title == null && artist == null) null else StreamMetadata(title, artist, art, raw),
         )
 
@@ -54,6 +62,20 @@ class SongHistoryRecorderTest {
     }
 
     @Test
+    fun `nothing is recorded while paused or buffering`() {
+        assertNull(SongHistoryRecorder.songOf(state(bob, "Bohemian Rhapsody", "Queen", playing = false)))
+    }
+
+    @Test
+    fun `station name must be a whole word of at least five characters`() {
+        val radio = Station(uuid = "s3", name = "Radio", streamUrl = "https://radio.example/live")
+        assertEquals("Radioactive", SongHistoryRecorder.songOf(state(radio, "Radioactive"))?.title)
+        assertNull(SongHistoryRecorder.songOf(state(radio, "Radio - immer gute Musik", "Radio")))
+        val short = Station(uuid = "s4", name = "Rock", streamUrl = "https://rock4.example/live")
+        assertEquals("Rock Me", SongHistoryRecorder.songOf(state(short, "Rock Me"))?.title)
+    }
+
+    @Test
     fun `title without artist is a song`() {
         val song = SongHistoryRecorder.songOf(state(bob, "Waterloo"))
         assertEquals("Waterloo", song?.title)
@@ -64,6 +86,7 @@ class SongHistoryRecorderTest {
     fun `changes are collapsed - cover updates and repeats are not new songs`() = runBlocking {
         val states = flowOf(
             PlayerState(currentStation = bob),
+            state(bob, "Bohemian Rhapsody", "Queen", playing = false),
             state(bob, "Bohemian Rhapsody", "Queen"),
             state(bob, "Bohemian Rhapsody", "Queen", art = "https://cover.example/1.jpg"),
             state(bob, "Waterloo", "ABBA"),

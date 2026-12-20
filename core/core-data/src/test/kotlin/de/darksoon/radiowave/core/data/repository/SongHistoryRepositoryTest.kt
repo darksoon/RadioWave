@@ -82,6 +82,59 @@ class SongHistoryRepositoryTest {
     }
 
     @Test
+    fun `same song again after the duplicate window is a new entry`() = runTest {
+        repository.record("s1", "Radio Bob", "Queen - Bohemian Rhapsody", "Queen", "Bohemian Rhapsody")
+        now += TimeUnit.MINUTES.toMillis(14)
+        assertFalse(repository.record("s1", "Radio Bob", "Queen - Bohemian Rhapsody", "Queen", "Bohemian Rhapsody"))
+        now += TimeUnit.MINUTES.toMillis(2)
+        assertTrue(repository.record("s1", "Radio Bob", "Queen - Bohemian Rhapsody", "Queen", "Bohemian Rhapsody"))
+
+        assertEquals(2, dao.countForStation("s1"))
+    }
+
+    @Test
+    fun `same artist with another short title is stored`() = runTest {
+        repository.record("s1", "Radio Bob", "Michael Jackson - Bad", "Michael Jackson", "Bad")
+        assertTrue(repository.record("s1", "Radio Bob", "Michael Jackson - Ben", "Michael Jackson", "Ben"))
+    }
+
+    @Test
+    fun `age clean-up runs at most hourly on writes`() = runTest {
+        repository.record("s1", "Radio Bob", "A - First", "A", "First")
+        // an expired row that appears after the first clean-up
+        dao.insert(
+            SongHistoryEntity(
+                stationUuid = "s2",
+                stationName = "Other",
+                rawTitle = "Old - Song",
+                artist = "Old",
+                title = "Song",
+                playedAt = now - TimeUnit.DAYS.toMillis(31),
+            ),
+        )
+        now += TimeUnit.MINUTES.toMillis(30)
+        repository.record("s1", "Radio Bob", "B - Second", "B", "Second")
+        assertEquals(1, dao.countForStation("s2"))
+        // reads never show it
+        assertTrue(repository.observeStation("s2").first().isEmpty())
+
+        now += TimeUnit.MINUTES.toMillis(31)
+        repository.record("s1", "Radio Bob", "C - Third", "C", "Third")
+        assertEquals(0, dao.countForStation("s2"))
+    }
+
+    @Test
+    fun `deleteStation removes only that station`() = runTest {
+        repository.record("s1", "Radio Bob", "A - B", "A", "B")
+        repository.record("s2", "Other", "C - D", "C", "D")
+
+        repository.deleteStation("s1")
+
+        assertEquals(0, dao.countForStation("s1"))
+        assertEquals(1, dao.countForStation("s2"))
+    }
+
+    @Test
     fun `same song on another station or after another song is stored`() = runTest {
         repository.record("s1", "Radio Bob", "Queen - Bohemian Rhapsody", "Queen", "Bohemian Rhapsody")
         repository.record("s2", "Rock Antenne", "Queen - Bohemian Rhapsody", "Queen", "Bohemian Rhapsody")
@@ -212,6 +265,10 @@ private class FakeSongHistoryDao : SongHistoryDao() {
 
     override suspend fun clearAll() {
         rows.value = emptyList()
+    }
+
+    override suspend fun deleteStation(stationUuid: String) {
+        rows.value = rows.value.filterNot { it.stationUuid == stationUuid }
     }
 }
 

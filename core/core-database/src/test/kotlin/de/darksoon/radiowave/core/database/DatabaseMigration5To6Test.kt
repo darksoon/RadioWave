@@ -88,18 +88,18 @@ class DatabaseMigration5To6Test {
     }
 
     @Test
-    fun `insertAndTrim keeps the newest entries per station and drops expired ones`() = runBlocking {
+    fun `insertAndTrim keeps the newest entries per station only`() = runBlocking {
         createVersion5Database()
         val dao = openMigratedDatabase().songHistoryDao()
 
-        // Another station's old entry: removed by the age cutoff, not by the per-station limit.
+        // Another station's entry is not touched by this station's limit.
         dao.insert(entry("uuid-2", "Old - Song", playedAt = 10))
         for (index in 1..5) {
-            dao.insertAndTrim(entry("uuid-1", "Artist - Song $index", playedAt = 1_000L + index), keepPerStation = 3, cutoff = 100)
+            dao.insertAndTrim(entry("uuid-1", "Artist - Song $index", playedAt = 1_000L + index), keepPerStation = 3)
         }
 
         assertEquals(3, dao.countForStation("uuid-1"))
-        assertEquals(0, dao.countForStation("uuid-2"))
+        assertEquals(1, dao.countForStation("uuid-2"))
         assertEquals(
             listOf("Artist - Song 5", "Artist - Song 4", "Artist - Song 3"),
             dao.observeForStation("uuid-1", 10).first().map { it.rawTitle },
@@ -127,6 +127,11 @@ class DatabaseMigration5To6Test {
         dao.insert(entry("uuid-1", "New", playedAt = 300))
         dao.deleteOlderThan(200)
         assertEquals(listOf("New"), dao.observeForStation("uuid-1", 10).first().map { it.rawTitle })
+
+        dao.insert(entry("uuid-2", "Other", playedAt = 300))
+        dao.deleteStation("uuid-1")
+        assertEquals(0, dao.countForStation("uuid-1"))
+        assertEquals(1, dao.countForStation("uuid-2"))
 
         dao.clearAll()
         assertEquals(0, dao.countAll())

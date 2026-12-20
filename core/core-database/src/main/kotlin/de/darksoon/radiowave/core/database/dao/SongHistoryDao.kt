@@ -50,11 +50,16 @@ abstract class SongHistoryDao {
     @Query("DELETE FROM song_history")
     abstract suspend fun clearAll()
 
-    /** Insert plus both clean-ups in one transaction, so the limits hold after every write. */
+    @Query("DELETE FROM song_history WHERE stationUuid = :stationUuid")
+    abstract suspend fun deleteStation(stationUuid: String)
+
+    /**
+     * Insert plus the per-station limit in one transaction (uses the stationUuid index). The
+     * age clean-up ([deleteOlderThan]) runs separately and rarely — it scans the table.
+     */
     @Transaction
-    open suspend fun insertAndTrim(entry: SongHistoryEntity, keepPerStation: Int, cutoff: Long) {
+    open suspend fun insertAndTrim(entry: SongHistoryEntity, keepPerStation: Int) {
         insert(entry)
         trimStation(entry.stationUuid, keepPerStation)
-        deleteOlderThan(cutoff)
     }
 }

@@ -65,8 +65,10 @@ class SongHistoryRecorder @Inject constructor(
         private const val TAG = "SongHistory"
 
         /**
-         * The songs worth recording, one per change: only real songs ([TrackInfo] drops bare
-         * station names), no slogans naming the station, consecutive repeats collapsed.
+         * The songs worth recording, one per change: only while playing, only real songs
+         * ([TrackInfo] drops bare station names), no slogans naming the station, consecutive
+         * repeats collapsed (pause/resume of the same song is caught by the repository's
+         * duplicate check).
          */
         fun songChanges(states: Flow<PlayerState>): Flow<SongChange> =
             states
@@ -79,6 +81,8 @@ class SongHistoryRecorder @Inject constructor(
                 .filterNotNull()
 
         internal fun songOf(state: PlayerState): SongChange? {
+            // Only what the user actually heard: nothing while paused, buffering or stopped.
+            if (!state.isPlaying) return null
             val station = state.currentStation ?: return null
             val meta = state.metadata ?: return null
             val track = TrackInfo.fromMetadata(meta, station.name) ?: return null

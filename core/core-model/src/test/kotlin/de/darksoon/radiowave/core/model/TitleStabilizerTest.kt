@@ -75,6 +75,26 @@ class TitleStabilizerTest {
     }
 
     @Test
+    fun `short titles of the same artist are real changes`() {
+        assertFalse(TitleStabilizer.isSameTitle("Michael Jackson - Bad", "Michael Jackson - Ben"))
+        assertFalse(TitleStabilizer.isSameTitle("Scooter - Fire", "Scooter - Fade"))
+        val result = TitleStabilizer.offer("Michael Jackson - Bad", null, "Michael Jackson - Ben", 0, station, stationName)
+        assertEquals(Action.Show("Michael Jackson - Ben"), result.action)
+    }
+
+    @Test
+    fun `long title with one edit is the same, with two edits it is not`() {
+        assertTrue(TitleStabilizer.isSameTitle("Toto - Africa Remastered", "Toto - Africa Remasterd"))
+        assertFalse(TitleStabilizer.isSameTitle("Toto - Hold the Line", "Toto - Hold the Lime!"))
+    }
+
+    @Test
+    fun `typo in the artist keeps the title`() {
+        assertTrue(TitleStabilizer.isSameTitle("Michael Jackson - Bad", "Micheal Jackson - Bad"))
+        assertFalse(TitleStabilizer.isSameTitle("Michael Jackson - Bad", "Run DMC - Bad"))
+    }
+
+    @Test
     fun `remix of the same song is a real change`() {
         assertFalse(TitleStabilizer.isSameTitle("Rihanna - Umbrella", "Rihanna - Umbrella (Remix)"))
     }
@@ -95,7 +115,7 @@ class TitleStabilizerTest {
         val sim = Simulator()
         sim.offer("Queen - Bohemian Rhapsody", 0)
         sim.offer("", 1_000)
-        assertEquals(6_000L, sim.holdUntil)
+        assertEquals(46_000L, sim.holdUntil)
         sim.offer("ABBA - Waterloo", 2_000)
         assertEquals("ABBA - Waterloo", sim.shown)
         assertNull(sim.pending)
@@ -167,14 +187,43 @@ class TitleStabilizerTest {
     }
 
     @Test
-    fun `empty value that stays clears the title after the hold time`() {
+    fun `empty value that stays clears the title only after the long hold time`() {
         val sim = Simulator()
         sim.offer("Queen - Bohemian Rhapsody", 0)
         sim.offer("", 1_000)
-        sim.advanceTo(5_999)
-        assertEquals("Queen - Bohemian Rhapsody", sim.shown)
         sim.advanceTo(6_000)
+        assertEquals("Queen - Bohemian Rhapsody", sim.shown)
+        sim.advanceTo(45_999)
+        assertEquals("Queen - Bohemian Rhapsody", sim.shown)
+        sim.advanceTo(46_000)
         assertNull(sim.shown)
+    }
+
+    @Test
+    fun `filler sent again and again in the middle of a song never clears it`() {
+        val sim = Simulator()
+        sim.offer("Queen - Bohemian Rhapsody", 0)
+        var now = 0L
+        repeat(10) {
+            now += 10_000
+            sim.offer("", now)
+            sim.advanceTo(now + 5_000)
+            sim.offer("Radio Bob", now + 6_000)
+            sim.advanceTo(now + 8_000)
+            sim.offer("Queen - Bohemian Rhapsody", now + 9_000)
+        }
+        sim.advanceTo(now + 100_000)
+        assertEquals(listOf<String?>("Queen - Bohemian Rhapsody"), sim.shownHistory)
+    }
+
+    @Test
+    fun `new title during the filler hold is shown at once`() {
+        val sim = Simulator()
+        sim.offer("Queen - Bohemian Rhapsody", 0)
+        sim.offer("", 1_000)
+        sim.offer("ABBA - Waterloo", 20_000)
+        sim.advanceTo(100_000)
+        assertEquals(listOf<String?>("Queen - Bohemian Rhapsody", "ABBA - Waterloo"), sim.shownHistory)
     }
 
     @Test
@@ -183,9 +232,9 @@ class TitleStabilizerTest {
         sim.offer("Queen - Bohemian Rhapsody", 0)
         sim.offer("", 1_000)
         sim.offer("   ", 3_000)
-        sim.offer("", 5_000)
-        assertEquals(6_000L, sim.holdUntil)
-        sim.advanceTo(6_000)
+        sim.offer("Radio Bob", 5_000)
+        assertEquals(46_000L, sim.holdUntil)
+        sim.advanceTo(46_000)
         assertNull(sim.shown)
     }
 
@@ -229,6 +278,8 @@ class TitleStabilizerTest {
         sim.offer("Queen - Bohemian Rhapsody", 0)
         sim.offer("Radio Bob", 1_000)
         sim.advanceTo(6_000)
+        assertEquals("Queen - Bohemian Rhapsody", sim.shown)
+        sim.advanceTo(46_000)
         assertNull(sim.shown)
     }
 
@@ -291,6 +342,11 @@ class TitleStabilizerTest {
         assertTrue(TitleStabilizer.mentionsStationName("GA", "Ga"))
         assertTrue(TitleStabilizer.mentionsStationName("Hits auf RADIO BOB!", "Radio Bob"))
         assertFalse(TitleStabilizer.mentionsStationName("Queen - Bohemian Rhapsody", null))
+        // whole words only, at least five characters
+        assertFalse(TitleStabilizer.mentionsStationName("Imagine Dragons - Radioactive", "Radio"))
+        assertTrue(TitleStabilizer.mentionsStationName("Radio - die Hits", "Radio"))
+        assertFalse(TitleStabilizer.mentionsStationName("Coldplay - Yellow Rose", "Rose"))
+        assertTrue(TitleStabilizer.mentionsStationName("Rose", "Rose"))
     }
 
     // --- hold bookkeeping ----------------------------------------------------------------
@@ -299,7 +355,9 @@ class TitleStabilizerTest {
     fun `hold check before the due time keeps waiting`() {
         val pending = TitleStabilizer.Pending(station, "", 1_000)
         val result = TitleStabilizer.onHoldExpired(pending, 3_000, station, stationName)
-        assertEquals(Action.HoldUntil(6_000), result.action)
+        assertEquals(Action.HoldUntil(46_000), result.action)
+        val slogan = TitleStabilizer.Pending(station, "Jetzt Tickets sichern", 1_000)
+        assertEquals(Action.HoldUntil(6_000), TitleStabilizer.onHoldExpired(slogan, 3_000, station, stationName).action)
         assertEquals(pending, result.pending)
     }
 
@@ -311,7 +369,7 @@ class TitleStabilizerTest {
         assertNull(expired.pending)
 
         val offered = TitleStabilizer.offer("Queen - Bohemian Rhapsody", pending, "", 1_000, station, stationName)
-        assertEquals(Action.HoldUntil(6_000), offered.action)
+        assertEquals(Action.HoldUntil(46_000), offered.action)
         assertEquals(station, offered.pending?.stationKey)
     }
 
@@ -322,9 +380,11 @@ class TitleStabilizerTest {
 
     @Test
     fun `custom hold time is used`() {
-        val config = TitleStabilizer.Config(holdMs = 2_000)
-        val result = TitleStabilizer.offer("Queen - Bohemian Rhapsody", null, "", 1_000, station, stationName, config)
-        assertEquals(Action.HoldUntil(3_000), result.action)
+        val config = TitleStabilizer.Config(holdMs = 2_000, clearHoldMs = 10_000)
+        val weak = TitleStabilizer.offer("Queen - Bohemian Rhapsody", null, "ab", 1_000, station, stationName, config)
+        assertEquals(Action.HoldUntil(3_000), weak.action)
+        val filler = TitleStabilizer.offer("Queen - Bohemian Rhapsody", null, "", 1_000, station, stationName, config)
+        assertEquals(Action.HoldUntil(11_000), filler.action)
     }
 
     // --- Unicode ----------------------------------------------------------------------------

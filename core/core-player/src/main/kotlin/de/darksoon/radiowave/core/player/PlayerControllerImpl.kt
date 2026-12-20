@@ -43,6 +43,7 @@ import de.darksoon.radiowave.core.model.PlayerError
 import de.darksoon.radiowave.core.model.PlayerState
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.model.StreamMetadata
+import de.darksoon.radiowave.core.model.StreamTitleParser
 import de.darksoon.radiowave.core.model.TitleStabilizer
 import de.darksoon.radiowave.core.model.duplicateKey
 import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
@@ -1027,14 +1028,12 @@ class PlayerControllerImpl @Inject constructor(
             return
         }
 
-        val parts = TITLE_SPLIT_REGEX.split(titleText, limit = 2)
-        // Without "Artist - Title" separator the whole text is the title and there is no
-        // artist — it used to be copied into both fields ("Title • Title" in the player).
-        val parsedArtist = if (parts.size >= 2) parts[0].trim().takeUnless { it.isBlank() } else null
-        val parsedTitle = when {
-            parts.size >= 2 -> parts[1].trim()
-            else -> titleText
-        }.takeUnless { it.isBlank() }
+        // Separators " - ", " – ", " — ", " | ", " / ", " ~ " (StreamTitleParser). Without one the
+        // whole text is the title and there is no artist — it used to be copied into both
+        // fields ("Title • Title" in the player).
+        val parts = StreamTitleParser.split(titleText)
+        val parsedArtist = parts?.artist
+        val parsedTitle = parts?.title?.takeUnless { it.isBlank() }
 
         var changed = false
         _playerState.update {
@@ -2542,7 +2541,6 @@ class PlayerControllerImpl @Inject constructor(
         const val EQUALIZER_ROUTE_SETTLE_DELAY_MS = 1_000L
         // Hoisted regexes — compiled once, reused across all ICY metadata frames.
         val STREAM_TITLE_REGEX = Regex("(?i)StreamTitle='([^']*)'")
-        val TITLE_SPLIT_REGEX = Regex("\\s[-–|]\\s")
 
         // Resolved by class name so core-player doesn't depend on the auto module.
         // The unified Media3 MediaLibraryService lives in the auto module today;
