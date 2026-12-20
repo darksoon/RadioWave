@@ -92,6 +92,7 @@ class PodcastPlaybackService : MediaSessionService() {
     private companion object {
         const val SESSION_ID = "radiowave_podcast"
         const val NOTIFICATION_CHANNEL_ID = "radiowave_podcast_playback"
-        const val NOTIFICATION_ID = 43
+        // 42 = radio (Media3), 43 = radio alarm (AlarmToneService).
+        const val NOTIFICATION_ID = 44
     }
 }
