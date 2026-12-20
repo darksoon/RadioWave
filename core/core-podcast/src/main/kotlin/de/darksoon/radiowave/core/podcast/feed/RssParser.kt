@@ -3,6 +3,8 @@
 package de.darksoon.radiowave.core.podcast.feed
 
 import android.util.Xml
+import de.darksoon.radiowave.core.podcast.chapters.ChapterParser
+import de.darksoon.radiowave.core.podcast.chapters.RawChapter
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 import java.io.ByteArrayInputStream
@@ -152,6 +154,8 @@ class RssParser {
         var contentEncoded: String? = null
         var itunesSummary: String? = null
         var itunesTitle: String? = null
+        var pscChapters: List<RawChapter> = emptyList()
+        var chaptersUrl: String? = null
 
         while (true) {
             val event = parser.next()
@@ -193,6 +197,13 @@ class RssParser {
                     image = resolveUrl(parser.getAttributeValue(null, "href"), baseUrl)
                     skip(parser)
                 }
+                isPsc(ns) && name == "chapters" -> {
+                    if (pscChapters.isEmpty()) pscChapters = readPscChapters(parser) else skip(parser)
+                }
+                isPodcastIndex(ns) && name == "chapters" -> {
+                    if (chaptersUrl == null) chaptersUrl = resolveUrl(parser.getAttributeValue(null, "url"), baseUrl)
+                    skip(parser)
+                }
                 else -> skip(parser)
             }
         }
@@ -210,7 +221,33 @@ class RssParser {
             publishedAtMs = FeedDateParser.parseMillis(pubDate),
             durationMs = DurationParser.parseMillis(duration),
             artworkUrl = image,
+            chapters = ChapterParser.normalize(pscChapters, baseUrl),
+            chaptersUrl = chaptersUrl,
         )
+    }
+
+    /** `<psc:chapter start="…" title="…" href="…"/>` children; unreadable marks are dropped. */
+    private fun readPscChapters(parser: XmlPullParser): List<RawChapter> {
+        val depth = parser.depth
+        val chapters = ArrayList<RawChapter>()
+        while (true) {
+            val event = parser.next()
+            if (event == XmlPullParser.END_DOCUMENT) break
+            if (event == XmlPullParser.END_TAG && parser.depth == depth) break
+            if (event != XmlPullParser.START_TAG) continue
+            if (parser.name.equals("chapter", ignoreCase = true) && chapters.size < MAX_RAW_CHAPTERS) {
+                val start = ChapterParser.parseNpt(parser.getAttributeValue(null, "start"))
+                if (start != null) {
+                    chapters += RawChapter(
+                        startMs = start,
+                        title = parser.getAttributeValue(null, "title"),
+                        url = parser.getAttributeValue(null, "href"),
+                    )
+                }
+            }
+            skip(parser)
+        }
+        return chapters
     }
 
     /** Text content of the current element, including CDATA; nested markup is flattened. */
@@ -245,10 +282,13 @@ class RssParser {
     private fun isMedia(ns: String) = ns.contains("search.yahoo.com/mrss", ignoreCase = true)
     private fun isContent(ns: String) = ns.contains("purl.org/rss/1.0/modules/content", ignoreCase = true)
     private fun isDc(ns: String) = ns.contains("purl.org/dc/elements", ignoreCase = true)
+    private fun isPsc(ns: String) = ns.contains("podlove.org/simple-chapters", ignoreCase = true)
+    private fun isPodcastIndex(ns: String) = ns.contains("podcastindex.org/namespace", ignoreCase = true)
 
     private fun isAudioType(type: String?) = type?.startsWith("audio/", ignoreCase = true) == true
 
     companion object {
+        private const val MAX_RAW_CHAPTERS = ChapterParser.MAX_CHAPTERS * 2
         private const val FEATURE_RELAXED = "http://xmlpull.org/v1/doc/features.html#relaxed"
 
         private val HTML_ENTITIES = mapOf(

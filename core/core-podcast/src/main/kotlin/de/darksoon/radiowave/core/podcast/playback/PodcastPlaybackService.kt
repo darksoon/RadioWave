@@ -10,8 +10,15 @@ import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.core.app.ServiceCompat
 import dagger.hilt.android.AndroidEntryPoint
 import de.darksoon.radiowave.core.podcast.R
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
@@ -24,6 +31,10 @@ import javax.inject.Inject
  * exactly one service with that action first, and the radio's playback resumption relies on
  * finding RadioWaveAutoService there. While a podcast session is active, Android routes
  * media keys to it directly through the platform session.
+ *
+ * When the main session takes the player over ([PodcastPlayer.hostedExternally]: Android Auto,
+ * resume with a media button), this service hands over: it drops its session and
+ * notification and stops, without releasing the player.
  */
 @AndroidEntryPoint
 @UnstableApi
@@ -32,6 +43,7 @@ class PodcastPlaybackService : MediaSessionService() {
     @Inject lateinit var podcastPlayer: PodcastPlayer
 
     private var session: MediaSession? = null
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onCreate() {
         super.onCreate()
@@ -70,6 +82,21 @@ class PodcastPlaybackService : MediaSessionService() {
             .build()
         session = mediaSession
         addSession(mediaSession)
+        serviceScope.launch {
+            podcastPlayer.hostedExternally.first { it }
+            handOver()
+        }
+    }
+
+    /** One session per player: the main session shows it now, so this one goes away. */
+    private fun handOver() {
+        session?.let { mediaSession ->
+            removeSession(mediaSession)
+            mediaSession.release()
+        }
+        session = null
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -80,6 +107,7 @@ class PodcastPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        serviceScope.cancel()
         session?.let { mediaSession ->
             removeSession(mediaSession)
             mediaSession.release()

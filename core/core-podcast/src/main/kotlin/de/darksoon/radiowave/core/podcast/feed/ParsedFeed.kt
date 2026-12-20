@@ -2,6 +2,8 @@
 
 package de.darksoon.radiowave.core.podcast.feed
 
+import de.darksoon.radiowave.core.podcast.model.Chapter
+
 /** Result of [RssParser]: channel metadata plus deduplicated, playable episodes. */
 data class ParsedFeed(
     val title: String,
@@ -25,6 +27,10 @@ data class ParsedEpisode(
     val publishedAtMs: Long?,
     val durationMs: Long?,
     val artworkUrl: String?,
+    /** Podlove Simple Chapters, normalised; empty when the item has none. */
+    val chapters: List<Chapter> = emptyList(),
+    /** `podcast:chapters` link (http(s) only); loaded later, when the episode is opened. */
+    val chaptersUrl: String? = null,
 )
 
 class FeedParseException(message: String, cause: Throwable? = null) : Exception(message, cause)

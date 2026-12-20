@@ -54,7 +54,7 @@ The public roadmap is available in [ROADMAP.md](./ROADMAP.md).
 - Album art lookup via the iTunes Search API
 - Launcher quick actions for `Search`, `Favorites`, `Player`, and `Settings`
 - Home-screen widget with all favorites (list or logo grid), tap to play, play/pause
-- Android Auto support with favorites, quick access, search, and previous/next in the car player
+- Android Auto support with favorites, quick access, podcasts, search, and previous/next in the car player
 - Chromecast / Google Cast support with direct route selection from the player
 - Sleep timer and direct share action in the fullscreen player
 - Free EQ presets (Bass Boost, Treble Boost, Vocal) — no paywall
@@ -224,7 +224,7 @@ An internet radio app has to talk to the internet. These are all connections Rad
 | Radio Browser click counter (`json/url/<station-id>`) | Once per station session after the stream started playing | The station ID (and your IP address) — feeds the community popularity ranking | Settings -> Storage & Data -> Privacy -> "Report station plays to Radio Browser" |
 | iTunes Search API (`itunes.apple.com`) | When a station sends artist/title and no own cover | Artist and title of the current song (and your IP address) | Settings -> Storage & Data -> Privacy -> "Look up song covers online" (the station logo is shown instead) |
 | iTunes Search API (`itunes.apple.com`), podcast search | Only when you search in the Podcasts tab | The search term and your store country (plus your IP address) | Don't use the podcast search; add shows by RSS link instead |
-| Podcast feed and episode hosts | When you follow or refresh a podcast, play an episode, or import an OPML list | A normal HTTP(S) request for the feed or audio file (IP address, `RadioWave/1.0` user agent); there is no RadioWave proxy | Don't follow podcasts |
+| Podcast feed and episode hosts | When you follow or refresh a podcast, play or download an episode, open an episode with a chapters file (https only), or import an OPML list | A normal HTTP(S) request for the feed, audio or chapters file (IP address, `RadioWave/1.0` user agent); there is no RadioWave proxy | Don't follow podcasts |
 | Station stream hosts | While playing | A normal HTTP(S) request for the stream (IP address, `RadioWave/1.0` user agent) | Inherent to playback; plain-HTTP stations can be hidden in Settings -> Storage & Data |
 | Stream hosts of the next/previous station | Only with "Preload neighbouring stations" on, while playing on Wi-Fi: once per neighbouring station, then a redirect check every few minutes | The same request as for playing (IP address, `RadioWave/1.0` user agent), closed right after the response headers; DNS lookups of the stream host | Off by default; Settings -> Network & storage -> "Preload neighbouring stations" |
 | Station logo / cover image hosts | When a list, the player, the notification or Android Auto shows a logo or cover | An image request to the host named in the directory entry (IP address) | Not configurable |

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -51,11 +52,14 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import de.darksoon.radiowave.core.podcast.model.DownloadStatus
 import de.darksoon.radiowave.core.podcast.model.Episode
 import de.darksoon.radiowave.core.podcast.model.EpisodeStatus
 import de.darksoon.radiowave.core.podcast.model.Podcast
@@ -101,6 +105,20 @@ fun PodcastDetailScreen(
                                 Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.podcasts_more))
                             }
                             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                                val autoDownload = podcast?.autoDownload == true
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.podcasts_auto_download)) },
+                                    trailingIcon = {
+                                        Checkbox(checked = autoDownload, onCheckedChange = null)
+                                    },
+                                    modifier = Modifier.semantics(mergeDescendants = true) {
+                                        toggleableState = ToggleableState(autoDownload)
+                                    },
+                                    onClick = {
+                                        showMenu = false
+                                        viewModel.setAutoDownload(!autoDownload)
+                                    },
+                                )
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.podcasts_unsubscribe)) },
                                     onClick = {
@@ -144,6 +162,8 @@ fun PodcastDetailScreen(
                                 onOpenPlayer()
                             },
                             onSetPlayed = { played -> viewModel.setPlayed(episode.id, played) },
+                            onDownload = { viewModel.download(episode.id) },
+                            onDeleteDownload = { viewModel.deleteDownload(episode.id) },
                         )
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     }
@@ -233,8 +253,11 @@ private fun EpisodeRow(
     onPlayPause: () -> Unit,
     onOpen: () -> Unit,
     onSetPlayed: (Boolean) -> Unit,
+    onDownload: () -> Unit,
+    onDeleteDownload: () -> Unit,
 ) {
     var showMenu by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
     val dimmed = episode.status == EpisodeStatus.PLAYED && !isCurrent
     Row(
         modifier = Modifier
@@ -247,6 +270,7 @@ private fun EpisodeRow(
             val meta = listOfNotNull(
                 episode.publishedAtMs?.let(::formatDate),
                 episode.durationMs?.let { formatDuration(it) },
+                downloadStatusText(episode.download),
             ).joinToString(" · ")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 when (episode.status) {
@@ -304,6 +328,13 @@ private fun EpisodeRow(
             }
         }
         val playLabel = stringResource(R.string.podcasts_play_episode, episode.title)
+        DownloadIconButton(
+            download = episode.download,
+            episodeTitle = episode.title,
+            onDownload = onDownload,
+            onCancel = onDeleteDownload,
+            onRequestDelete = { confirmDelete = true },
+        )
         PlayPauseIconButton(
             isPlaying = isPlaying,
             isBuffering = isBuffering,
@@ -324,8 +355,26 @@ private fun EpisodeRow(
                         onSetPlayed(!episode.played)
                     },
                 )
+                if (episode.download.status == DownloadStatus.COMPLETED) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.podcasts_download_delete)) },
+                        onClick = {
+                            showMenu = false
+                            confirmDelete = true
+                        },
+                    )
+                }
             }
         }
+    }
+    if (confirmDelete) {
+        DeleteDownloadDialog(
+            onConfirm = {
+                confirmDelete = false
+                onDeleteDownload()
+            },
+            onDismiss = { confirmDelete = false },
+        )
     }
 }
 

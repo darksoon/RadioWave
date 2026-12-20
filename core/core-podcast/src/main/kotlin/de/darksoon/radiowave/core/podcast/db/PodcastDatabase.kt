@@ -8,14 +8,18 @@ import androidx.room.RoomDatabase
 /**
  * Separate database for podcasts ("radiowave_podcasts.db"). Independent of
  * RadioWaveDatabase so its schema and migrations never collide with the radio data.
+ *
+ * Version 2: downloads ([EpisodeDownloadEntity]), chapters on episodes and the per-podcast
+ * auto-download switch — see [PodcastMigrations.MIGRATION_1_2].
  */
 @Database(
     entities = [
         PodcastEntity::class,
         EpisodeEntity::class,
         EpisodeStateEntity::class,
+        EpisodeDownloadEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class PodcastDatabase : RoomDatabase() {

@@ -11,6 +11,8 @@ dependencies {
     implementation(project(":core:core-model"))
     implementation(project(":core:core-data"))
     implementation(project(":core:core-player"))
+    // Podcasts in Android Auto and resume of the last episode (PodcastPlayer, PodcastRepository).
+    implementation(project(":core:core-podcast"))
     
     implementation(libs.bundles.media3)
     // CarConnection: authoritative OS signal for "projection ended" — closes the

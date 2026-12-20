@@ -13,6 +13,7 @@ data class Podcast(
     val websiteUrl: String?,
     val lastRefreshedAtMs: Long?,
     val unplayedCount: Int = 0,
+    val autoDownload: Boolean = false,
 )
 
 /** An episode together with the listener's local progress. */
@@ -29,6 +30,11 @@ data class Episode(
     val artworkUrl: String?,
     val positionMs: Long = 0L,
     val played: Boolean = false,
+    /** Podlove Simple Chapters from the feed (empty: none in the feed). */
+    val chapters: List<Chapter> = emptyList(),
+    /** Podcasting 2.0 chapters link (JSON), fetched only when the episode is opened. */
+    val chaptersUrl: String? = null,
+    val download: EpisodeDownload = EpisodeDownload.NONE,
 ) {
     val status: EpisodeStatus
         get() = when {
@@ -47,6 +53,56 @@ data class Episode(
 }
 
 enum class EpisodeStatus { NEW, IN_PROGRESS, PLAYED }
+
+/** One chapter mark: where it starts, its title and an optional http(s) link. */
+data class Chapter(
+    val startMs: Long,
+    val title: String,
+    val url: String? = null,
+)
+
+enum class DownloadStatus {
+    NONE,
+
+    /** Waiting for a run (network, Wi-Fi-only rule, the system's job scheduling). */
+    QUEUED,
+    DOWNLOADING,
+    COMPLETED,
+    FAILED,
+    ;
+
+    val isActive: Boolean get() = this == QUEUED || this == DOWNLOADING
+
+    companion object {
+        fun parse(raw: String?): DownloadStatus =
+            entries.firstOrNull { it.name == raw && it != NONE } ?: NONE
+    }
+}
+
+/** Download state of an episode as the UI shows it. */
+data class EpisodeDownload(
+    val status: DownloadStatus,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long? = null,
+    /** File name in the download folder; set only when [status] is COMPLETED. */
+    val fileName: String? = null,
+    /** Name of a DownloadError constant after a failure (or while retrying). */
+    val error: String? = null,
+) {
+    /** 0..1 while the size is known, otherwise null (indeterminate). */
+    val progress: Float?
+        get() {
+            val total = totalBytes ?: return null
+            if (total <= 0L) return null
+            return (downloadedBytes.toFloat() / total).coerceIn(0f, 1f)
+        }
+
+    val isDownloaded: Boolean get() = status == DownloadStatus.COMPLETED && fileName != null
+
+    companion object {
+        val NONE = EpisodeDownload(DownloadStatus.NONE)
+    }
+}
 
 /** One hit of the iTunes podcast directory search. */
 data class PodcastSearchResult(

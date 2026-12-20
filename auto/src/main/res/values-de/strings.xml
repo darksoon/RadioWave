@@ -31,4 +31,12 @@
     <!-- Voice search ("Hey Google, spiele … auf RadioWave", Android Auto) -->
     <string name="auto_voice_no_station_for">Kein Sender für „%1$s“ gefunden</string>
     <string name="auto_voice_nothing_to_resume">Noch kein Sender gehört – wähle einen in RadioWave</string>
+    <string name="auto_podcasts">Podcasts</string>
+    <string name="auto_podcasts_continue">Weiterhören</string>
+    <string name="auto_podcast_no_episodes">Keine Folgen</string>
+    <string name="auto_podcast_skip_back">15 Sekunden zurück</string>
+    <string name="auto_podcast_skip_forward">30 Sekunden vor</string>
+    <string name="auto_podcast_minutes_left">noch %1$d Min.</string>
+    <string name="auto_podcast_error_wifi_only">Nur WLAN – mobile Daten sind aus. Lade die Folge herunter oder erlaube mobile Daten in den Einstellungen.</string>
+    <string name="auto_podcast_error_source">Diese Folge lässt sich gerade nicht abspielen.</string>
 </resources>

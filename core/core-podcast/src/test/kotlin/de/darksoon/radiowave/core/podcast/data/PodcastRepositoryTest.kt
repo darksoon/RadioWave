@@ -167,4 +167,43 @@ class PodcastRepositoryTest {
         assertTrue(PodcastRepository.isSchemeDowngrade("https://a/feed", "http://a/feed"))
         assertFalse(PodcastRepository.isSchemeDowngrade("http://a/feed", "https://a/feed"))
     }
+
+    @Test fun `refresh reports only newly found episodes, a failing listener doesn't break it`() = runTest {
+        val reported = mutableListOf<Pair<Long, List<Long>>>()
+        var fail = false
+        val repo = PodcastRepository(db.podcastDao(), fetcher, clock = { 1_000L }, newEpisodesListener = { podcastId, ids ->
+            reported += podcastId to ids
+            if (fail) error("listener broke")
+        })
+        fetcher.responses += success("feeds/standard.xml", "https://example.com/feed.xml", etag = "\"v1\"")
+        val id = (repo.subscribe("https://example.com/feed.xml") as SubscribeResult.Subscribed).podcastId
+        assertTrue("subscribing is not a refresh", reported.isEmpty())
+
+        fetcher.responses += success("feeds/standard_updated.xml", "https://example.com/feed.xml", etag = "\"v2\"")
+        assertNull(repo.refresh(id))
+        val ep4 = repo.observeEpisodes(id).first().first { it.guid == "ep-4" }
+        assertEquals(listOf(id to listOf(ep4.id)), reported)
+
+        fail = true
+        fetcher.responses += success("feeds/standard_updated.xml", "https://example.com/feed.xml", etag = "\"v3\"")
+        assertNull(repo.refresh(id))
+        assertEquals("nothing new, nothing reported", 1, reported.size)
+    }
+
+    @Test fun `episodes carry chapters and the download state`() = runTest {
+        fetcher.responses += success("feeds/chapters.xml", "https://example.com/chapters.xml")
+        val id = (repository.subscribe("https://example.com/chapters.xml") as SubscribeResult.Subscribed).podcastId
+        val episodes = repository.observeEpisodes(id).first()
+        val psc = episodes.first { it.guid == "psc-1" }
+        assertEquals(4, psc.chapters.size)
+        assertEquals("Intro", psc.chapters.first().title)
+        assertEquals("https://example.com/chapters/p20.json", episodes.first { it.guid == "p20-1" }.chaptersUrl)
+        assertEquals(de.darksoon.radiowave.core.podcast.model.EpisodeDownload.NONE, psc.download)
+        assertTrue(repository.getInProgressEpisodes(10).isEmpty())
+
+        repository.savePosition(psc.id, 5_000L, null)
+        assertEquals(listOf(psc.id), repository.getInProgressEpisodes(10).map { it.id })
+        assertEquals(3, repository.getLatestEpisodes(id, 10).size)
+        assertEquals(listOf(id), repository.getPodcasts().map { it.id })
+    }
 }

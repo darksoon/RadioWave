@@ -140,4 +140,25 @@ class RssParserTest {
         )
         assertEquals("Show", feed.title)
     }
+
+    @Test fun `podlove chapters are parsed, sorted, deduplicated and sanitised`() {
+        val feed = parser.parse(TestResources.bytes("feeds/chapters.xml"), baseUrl = "https://example.com/feed.xml")
+        val psc = feed.episodes.first { it.guid == "psc-1" }
+        assertEquals(listOf(0L, 300_000L, 750_000L, 3_723_500L), psc.chapters.map { it.startMs })
+        assertEquals(listOf("Intro", "Out of order", "News", "Late topic"), psc.chapters.map { it.title })
+        assertEquals("https://example.com/news", psc.chapters[2].url)
+        // Non-http links from the feed are dropped.
+        assertNull(psc.chapters[3].url)
+        assertNull(psc.chaptersUrl)
+    }
+
+    @Test fun `podcast chapters link is kept for later and an empty psc block means no chapters`() {
+        val feed = parser.parse(TestResources.bytes("feeds/chapters.xml"), baseUrl = "https://example.com/feed.xml")
+        val p20 = feed.episodes.first { it.guid == "p20-1" }
+        assertEquals("https://example.com/chapters/p20.json", p20.chaptersUrl)
+        assertTrue(p20.chapters.isEmpty())
+        val none = feed.episodes.first { it.guid == "none-1" }
+        assertTrue(none.chapters.isEmpty())
+        assertNull(none.chaptersUrl)
+    }
 }

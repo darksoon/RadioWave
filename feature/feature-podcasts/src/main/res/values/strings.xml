@@ -80,4 +80,29 @@
     </plurals>
     <string name="podcasts_sleep_episode_end">Until the end of the episode</string>
     <string name="podcasts_sleep_off">Turn off sleep timer</string>
+    <string name="podcasts_download">Download</string>
+    <string name="podcasts_download_episode">Download %1$s</string>
+    <string name="podcasts_download_cancel">Cancel download</string>
+    <string name="podcasts_download_delete">Delete download</string>
+    <string name="podcasts_download_delete_title">Delete download?</string>
+    <string name="podcasts_download_delete_body">The file is removed from this device. The episode stays in the list and can still be streamed.</string>
+    <string name="podcasts_download_retry">Retry download</string>
+    <string name="podcasts_downloaded">Downloaded</string>
+    <string name="podcasts_downloaded_size">Downloaded · %1$s</string>
+    <string name="podcasts_download_queued">Waiting to download</string>
+    <string name="podcasts_download_running">Downloading…</string>
+    <string name="podcasts_download_progress">Downloading · %1$d%%</string>
+    <string name="podcasts_download_failed">Download failed</string>
+    <string name="podcasts_download_failed_space">Download failed: not enough storage</string>
+    <string name="podcasts_download_failed_too_large">Download failed: file too large</string>
+    <string name="podcasts_download_waiting_wifi">The download starts as soon as Wi-Fi is available. Downloading over mobile data can be allowed in Settings.</string>
+    <string name="podcasts_download_not_possible">This episode can\'t be downloaded (live stream or unknown address).</string>
+    <string name="podcasts_auto_download">Download newest episode automatically</string>
+    <string name="podcasts_auto_download_on">New episodes of this podcast are downloaded automatically when it is refreshed.</string>
+
+    <string name="podcasts_chapters">Chapters</string>
+    <string name="podcasts_chapter_number">Chapter %1$d</string>
+    <string name="podcasts_chapters_loading">Loading chapters…</string>
+    <string name="podcasts_chapter_jump">Jump to “%1$s”, %2$s</string>
+    <string name="podcasts_chapter_playing">now playing</string>
 </resources>

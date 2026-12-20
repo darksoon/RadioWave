@@ -54,7 +54,7 @@ Die oeffentliche Roadmap liegt in [ROADMAP.de.md](./ROADMAP.de.md).
 - Album-Cover ueber die iTunes Search API
 - Launcher Quick Actions fuer `Suche`, `Favoriten`, `Player` und `Settings`
 - Startbildschirm-Widget mit allen Favoriten (Liste oder Logo-Raster), Antippen startet, Play/Pause
-- Android Auto mit Favoriten, Quick Access, Suche und Vor/Zurueck im Car-Player
+- Android Auto mit Favoriten, Quick Access, Podcasts, Suche und Vor/Zurueck im Car-Player
 - Chromecast / Google Cast mit direkter Geräteauswahl aus dem Player
 - Sleep Timer und direkte Teilen-Aktion im Fullscreen-Player
 - Kostenlose EQ-Presets (Bass-Boost, Höhen-Boost, Stimme) — keine Paywall
@@ -224,7 +224,7 @@ Eine Internetradio-App muss mit dem Internet sprechen. Das sind alle Verbindunge
 | Radio-Browser-Klickzaehler (`json/url/<sender-id>`) | Einmal pro Sendersitzung, nachdem der Stream laeuft | Die Sender-ID (und die IP-Adresse) — fliesst in die Beliebtheitsliste der Community | Einstellungen -> Speicher & Daten -> Datenschutz -> „Senderaufrufe an Radio Browser melden“ |
 | iTunes Search API (`itunes.apple.com`) | Wenn ein Sender Interpret/Titel, aber kein eigenes Cover liefert | Interpret und Titel des laufenden Songs (und die IP-Adresse) | Einstellungen -> Speicher & Daten -> Datenschutz -> „Song-Cover online suchen“ (dann erscheint das Senderlogo) |
 | iTunes Search API (`itunes.apple.com`), Podcast-Suche | Nur wenn du im Tab „Podcasts“ suchst | Der Suchbegriff und dein Store-Land (und die IP-Adresse) | Podcast-Suche nicht nutzen; Sendungen stattdessen per RSS-Link hinzufuegen |
-| Server der Podcast-Feeds und -Folgen | Beim Folgen oder Aktualisieren eines Podcasts, beim Abspielen einer Folge und beim OPML-Import | Eine normale HTTP(S)-Anfrage fuer Feed oder Audiodatei (IP-Adresse, User-Agent `RadioWave/1.0`); es gibt keinen RadioWave-Proxy | Keinen Podcasts folgen |
+| Server der Podcast-Feeds und -Folgen | Beim Folgen oder Aktualisieren eines Podcasts, beim Abspielen oder Herunterladen einer Folge, beim Oeffnen einer Folge mit Kapiteldatei (nur https) und beim OPML-Import | Eine normale HTTP(S)-Anfrage fuer Feed, Audio- oder Kapiteldatei (IP-Adresse, User-Agent `RadioWave/1.0`); es gibt keinen RadioWave-Proxy | Keinen Podcasts folgen |
 | Stream-Server der Sender | Waehrend der Wiedergabe | Eine normale HTTP(S)-Anfrage fuer den Stream (IP-Adresse, User-Agent `RadioWave/1.0`) | Gehoert zur Wiedergabe; reine HTTP-Sender lassen sich unter Einstellungen -> Speicher & Daten ausblenden |
 | Stream-Server des naechsten/vorherigen Senders | Nur mit "Nachbarsender vorladen", waehrend der Wiedergabe im WLAN: einmal pro Nachbarsender, danach alle paar Minuten eine Pruefung der Weiterleitung | Dieselbe Anfrage wie beim Abspielen (IP-Adresse, User-Agent `RadioWave/1.0`), direkt nach den Antwort-Headern beendet; DNS-Abfragen des Stream-Servers | Standardmaessig aus; Einstellungen -> Netzwerk & Speicher -> "Nachbarsender vorladen" |
 | Server fuer Senderlogos/Cover | Wenn eine Liste, der Player, die Benachrichtigung oder Android Auto ein Logo oder Cover zeigt | Eine Bildanfrage an den im Verzeichniseintrag genannten Server (IP-Adresse) | Nicht einstellbar |

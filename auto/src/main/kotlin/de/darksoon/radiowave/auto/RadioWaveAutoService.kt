@@ -47,8 +47,15 @@ import de.darksoon.radiowave.core.player.RadioPlayerManager
 import de.darksoon.radiowave.core.player.StreamQualityResolver
 import de.darksoon.radiowave.core.player.preload.DeviceConditions
 import de.darksoon.radiowave.core.player.preload.StationPreloader
+import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
+import de.darksoon.radiowave.core.player.coordination.PlaybackSource
+import de.darksoon.radiowave.core.podcast.data.PodcastRepository
+import de.darksoon.radiowave.core.podcast.model.Episode
+import de.darksoon.radiowave.core.podcast.model.Podcast
+import de.darksoon.radiowave.core.podcast.playback.PodcastPlayer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -116,6 +123,15 @@ class RadioWaveAutoService : MediaLibraryService() {
             log = ::logInfo,
         )
     }
+    // Podcasts in Android Auto and resume with a media button: see presentPodcast().
+    @Inject
+    lateinit var podcastPlayer: PodcastPlayer
+
+    @Inject
+    lateinit var podcastRepository: PodcastRepository
+
+    @Inject
+    lateinit var playbackCoordinator: PlaybackCoordinator
 
     // Home-screen widget taps start this service directly (see WidgetPlaybackRequests).
     private val widgetPlaybackRequests by lazy {
@@ -180,6 +196,20 @@ class RadioWaveAutoService : MediaLibraryService() {
     private var lastAutoResumeAttemptAtMs = 0L
     private var mediaLibrarySession: MediaLibrarySession? = null
     private var currentAutoQueue: List<Station> = emptyList()
+    // Radio or podcast player in the session — see presentPodcast(). Main thread only.
+    private var playerSwitch: SessionPlayerSwitch<Player>? = null
+    private val podcastPresented: Boolean get() = playerSwitch?.podcastPresented == true
+    // Media key after process death: only one of the two cold-start paths starts the episode.
+    private val episodeStartGate = StartGate(SystemClock::elapsedRealtime, EPISODE_START_GATE_MS)
+    private val playbackStartListener = PlaybackCoordinator.StartListener { source ->
+        when (source) {
+            // Any radio start (app, widget, alarm, car) brings the radio back into the session.
+            // Posted: this runs inside the radio's own start (audio focus request).
+            PlaybackSource.RADIO -> serviceScope.launch(Dispatchers.Main) { presentRadio() }
+            // An episode started on the phone while the car is connected shows in the car.
+            PlaybackSource.PODCAST -> if (automotiveSessionActive) presentPodcast()
+        }
+    }
     // True while at least one Android Auto / Automotive controller is connected.
     // Used to distinguish "user left the car" (pause playback) from an ordinary
     // phone-side controller disconnect during normal phone playback (do nothing).
@@ -225,9 +255,24 @@ class RadioWaveAutoService : MediaLibraryService() {
         // used to call setPlayer, so phone-side re-play after a settings change and the
         // automotive-toggle-while-playing path left the session bound to a released player.
         playerController.setOnSessionPlayerChangedListener { newPlayer ->
-            mediaLibrarySession?.setPlayer(newPlayer)
+            // While an episode is shown, the rebuilt radio player is picked up by presentRadio().
+            if (!podcastPresented) mediaLibrarySession?.setPlayer(newPlayer)
         }
         neighborPreloadScheduler.start()
+        playerSwitch = SessionPlayerSwitch(
+            podcast = object : HostablePodcastPlayer<Player> {
+                override fun player(): Player = podcastPlayer.sessionPlayer()
+                override fun attach() = podcastPlayer.attachToExternalSession()
+                override fun detach() = podcastPlayer.detachFromExternalSession()
+                override fun pause() = podcastPlayer.pause()
+                override fun saveProgress() = podcastPlayer.saveProgress()
+            },
+            radioPlayer = { playerController.ensureSessionPlayer() },
+            setSessionPlayer = { player -> mediaLibrarySession?.setPlayer(player) },
+            onSwitched = ::refreshConnectedAutoControllers,
+        )
+        playbackCoordinator.addStartListener(playbackStartListener)
+        observePodcastWhileShown()
         // Observe the OS-level car-projection state — see carConnectionObserver.
         // observeForever is correct here (Service has no LifecycleOwner); removed in
         // onDestroy. onCreate runs on the main thread, as LiveData requires.
@@ -278,6 +323,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         if (!automotiveSessionActive) return
         automotiveSessionActive = false
         playerController.pauseForExternalPlayback()
+        podcastPlayer.pause()
         playerController.setAutomotivePerformanceModeEnabled(false)
         lastDisconnectPauseAtMs = SystemClock.elapsedRealtime()
         logInfo("Car projection ended — paused playback (CarConnection)")
@@ -316,7 +362,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         // Not only the very first start: after the process was killed, Android restarts this
         // sticky service on its own (null intent), so the key arrives as a later command.
         // An empty player means nothing to resume through Media3 either way.
-        val playerEmpty = playerController.sessionPlayer()?.currentMediaItem == null
+        val playerEmpty = isSessionPlayerEmpty()
         if ((isColdStart || playerEmpty) && intent != null && isPlayKeyIntent(intent)) {
             handleMediaButtonStart(startId)
         }
@@ -332,7 +378,7 @@ class RadioWaveAutoService : MediaLibraryService() {
      * leave the foreground again if nothing started within [MEDIA_BUTTON_START_WINDOW_MS].
      */
     private fun handleMediaButtonStart(startId: Int) {
-        if (playerController.playerState.value.isStartingOrPlaying()) return
+        if (isAnythingStartingOrPlaying()) return
         if (!widgetPlaybackRequests.enterForeground()) return
         // Start the station ourselves. On a cold start the key reaches Media3 before its
         // notification controller is connected; Media3 then hands it to the platform session,
@@ -342,15 +388,23 @@ class RadioWaveAutoService : MediaLibraryService() {
         mediaButtonStartWatchdog?.cancel()
         mediaButtonStartWatchdog = serviceScope.launch {
             val started = withTimeoutOrNull(MEDIA_BUTTON_START_WINDOW_MS) {
-                playerController.playerState.first { it.isStartingOrPlaying() }
+                combine(playerController.playerState, podcastPlayer.state) { radio, podcast ->
+                    radio.isStartingOrPlaying() || podcast.isPlaying || podcast.isBuffering
+                }.first { it }
             } != null
             if (started) return@launch
-            val player = playerController.sessionPlayer()
+            val player = mediaLibrarySession?.player
             // After a refused resumption Media3 still calls play() on the empty player;
             // don't leave a dangling playWhenReady behind.
             if (player != null && player.currentMediaItem == null) player.playWhenReady = false
             val state = playerController.playerState.value
-            val stopMode = if (state.currentStation != null && state.error == null) {
+            val podcastState = podcastPlayer.state.value
+            val somethingToShow = if (podcastPresented) {
+                podcastState.episode != null && podcastState.error == null
+            } else {
+                state.currentStation != null && state.error == null
+            }
+            val stopMode = if (somethingToShow) {
                 androidx.core.app.ServiceCompat.STOP_FOREGROUND_DETACH
             } else {
                 androidx.core.app.ServiceCompat.STOP_FOREGROUND_REMOVE
@@ -364,10 +418,19 @@ class RadioWaveAutoService : MediaLibraryService() {
     /** Cold-start media key: same rules as [RadioWaveLibraryCallback.onPlaybackResumption]. */
     private suspend fun resumeFromMediaButton() {
         if (!settingsState.value.resumeOnMediaButton) return
-        if (playerController.playerState.value.isStartingOrPlaying()) return
+        if (isAnythingStartingOrPlaying()) return
         if (activePlaybackStartJob?.isActive == true) return
         if (isCallActive()) {
             logInfo("Media button start: call active, not resuming")
+            return
+        }
+        // The podcast player was used last: continue its episode where it stopped.
+        val target = resumeTarget()
+        if (target is PodcastBrowse.ResumeTarget.EpisodeTarget) {
+            if (isAnythingStartingOrPlaying()) return
+            if (!episodeStartGate.tryEnter()) return // Media3's resumption started it already
+            logInfo("Media button start: resuming episode ${target.episodeId}")
+            playEpisodeInSession(target.episodeId)
             return
         }
         val station = resumptionStation() ?: run {
@@ -397,6 +460,98 @@ class RadioWaveAutoService : MediaLibraryService() {
     private fun de.darksoon.radiowave.core.model.PlayerState.isStartingOrPlaying(): Boolean =
         isPlaying || isLoading || isBuffering
 
+    private fun isAnythingStartingOrPlaying(): Boolean {
+        if (playerController.playerState.value.isStartingOrPlaying()) return true
+        val podcast = podcastPlayer.state.value
+        return podcast.isPlaying || podcast.isBuffering
+    }
+
+    /** No item in the player the session shows (radio, or the hosted podcast player). */
+    private fun isSessionPlayerEmpty(): Boolean {
+        val player = if (podcastPresented) mediaLibrarySession?.player else playerController.sessionPlayer()
+        return player?.currentMediaItem == null
+    }
+
+    /**
+     * Shows the podcast player in this session (Android Auto, lock screen, notification 42,
+     * headset keys) instead of the radio player.
+     *
+     * Why here and not in PodcastPlaybackService: Android Auto only connects to this
+     * MediaLibraryService, and the media-button receiver only starts this service. One
+     * session with a swapped player (Media3 MediaSession.setPlayer) keeps everything the car
+     * and the system see in one place; the podcast service hands its session over meanwhile
+     * ([PodcastPlayer.attachToExternalSession]), so there is never a second notification.
+     * Any radio start swaps back ([presentRadio], via [PlaybackCoordinator]).
+     */
+    private fun presentPodcast() {
+        if (podcastPresented || mediaLibrarySession == null) return
+        // A radio start still retrying must not take over the episode, and neither may a
+        // voice result that still waits for its play command.
+        activePlaybackStartJob?.cancel()
+        voiceStartGate.cancel()
+        if (playerSwitch?.presentPodcast() == true) logInfo("Session shows the podcast player")
+    }
+
+    /**
+     * Back to the radio player. The episode is paused first (it never keeps playing next to the
+     * radio, and never moves back to the podcast service with a second notification), then the
+     * idle podcast player is freed — see [SessionPlayerSwitch].
+     */
+    private fun presentRadio() {
+        if (playerSwitch?.presentRadio() == true) logInfo("Session shows the radio player")
+    }
+
+    /**
+     * While the session shows an episode: a finished episode hands the session back to the
+     * radio (a later play key then follows the resume rules instead of replaying the episode),
+     * and playback errors reach Android Auto as a session error with a readable message.
+     */
+    private fun observePodcastWhileShown() {
+        serviceScope.launch {
+            var lastError: de.darksoon.radiowave.core.podcast.playback.PodcastPlaybackError? = null
+            var lastEnded = false
+            podcastPlayer.state.collect { state ->
+                val error = state.error
+                // Only changes count: a stale "ended" or error of an earlier episode is no news.
+                val justEnded = state.ended && !lastEnded
+                val newError = error != null && error != lastError
+                lastEnded = state.ended
+                lastError = error
+                if (!podcastPresented) return@collect
+                if (justEnded) {
+                    presentRadio()
+                } else if (newError) {
+                    sendPodcastError(error!!)
+                }
+            }
+        }
+    }
+
+    @UnstableApi
+    private fun sendPodcastError(error: de.darksoon.radiowave.core.podcast.playback.PodcastPlaybackError) {
+        val session = mediaLibrarySession ?: return
+        val sessionError = when (error) {
+            de.darksoon.radiowave.core.podcast.playback.PodcastPlaybackError.MOBILE_DATA_BLOCKED ->
+                SessionError(SessionError.ERROR_INVALID_STATE, getString(R.string.auto_podcast_error_wifi_only))
+            else -> SessionError(SessionError.ERROR_IO, getString(R.string.auto_podcast_error_source))
+        }
+        runCatching { session.sendError(sessionError) }
+            .onFailure { Log.w(LOG_TAG, "Could not send podcast error", it) }
+    }
+
+    /** Plays [episodeId] in this session (media-button resume, Android Auto autoplay). */
+    private fun playEpisodeInSession(episodeId: Long) {
+        presentPodcast()
+        podcastPlayer.play(episodeId)
+    }
+
+    private suspend fun resumeTarget(): PodcastBrowse.ResumeTarget {
+        val lastSource = playbackCoordinator.lastSource()
+        if (lastSource != PlaybackSource.PODCAST) return PodcastBrowse.ResumeTarget.Radio
+        val episode = runCatching { podcastPlayer.lastEpisode() }.getOrNull()
+        return PodcastBrowse.resumeTarget(lastSource, episode)
+    }
+
     override fun onTaskRemoved(rootIntent: android.content.Intent?) {
         // User swiped the app away from recents — they expect that to STOP playback
         // (reported: "app kept playing, had to hit pause in the notification").
@@ -411,6 +566,12 @@ class RadioWaveAutoService : MediaLibraryService() {
         // driving (e.g. clearing recents at a red light) must not silence the car —
         // AA playback is controlled from the head unit, not the phone UI task.
         if (automotiveSessionActive) return
+        if (podcastPresented) {
+            // An episode behaves like in its own service: save, keep playing if it plays.
+            podcastPlayer.saveProgress()
+            super.onTaskRemoved(rootIntent)
+            return
+        }
         playerController.stop()
         // stop() keeps the stream item in the (singleton) player. Drop it, so a later
         // media button reaches onPlaybackResumption() and starts through playStation()
@@ -425,10 +586,14 @@ class RadioWaveAutoService : MediaLibraryService() {
         radioAlarmRequests.release()
         // Clear first so a late player-recreation can't touch the released session.
         playerController.setOnSessionPlayerChangedListener(null)
+        playbackCoordinator.removeStartListener(playbackStartListener)
         carConnectionTypeLiveData?.removeObserver(carConnectionObserver)
         carConnectionTypeLiveData = null
         mediaLibrarySession?.release()
         mediaLibrarySession = null
+        // Pause before detaching: a playing episode must not move to its own service now.
+        playerSwitch?.release()
+        playerSwitch = null
         // Always disable automotive mode on teardown — if the user disconnected AA
         // without us seeing onDisconnected first, this is the backstop.
         playerController.setAutomotivePerformanceModeEnabled(false)
@@ -453,6 +618,8 @@ class RadioWaveAutoService : MediaLibraryService() {
                 .buildUpon()
                 .add(CUSTOM_COMMAND_PREVIOUS)
                 .add(CUSTOM_COMMAND_NEXT)
+                .add(CUSTOM_COMMAND_SKIP_BACK)
+                .add(CUSTOM_COMMAND_SKIP_FORWARD)
                 .build()
             val playerCommands = base.availablePlayerCommands
                 .buildUpon()
@@ -485,6 +652,9 @@ class RadioWaveAutoService : MediaLibraryService() {
             if (isAutomotiveController(controller)) {
                 automotiveSessionActive = true
                 playerController.setAutomotivePerformanceModeEnabled(true)
+                // An episode already playing on the phone: the car shows and controls it.
+                val podcast = podcastPlayer.state.value
+                if (podcast.isPlaying || podcast.isBuffering) presentPodcast()
                 tryAutoResumeOnConnect()
             }
         }
@@ -504,6 +674,7 @@ class RadioWaveAutoService : MediaLibraryService() {
                 // the phone speaker. Pause FIRST so the automotive-mode-disable below
                 // sees !isPlaying and skips its buffer-profile rebuild/restart.
                 playerController.pauseForExternalPlayback()
+                podcastPlayer.pause()
                 playerController.setAutomotivePerformanceModeEnabled(false)
                 // Record when this pause happened — see tryAutoResumeOnConnect's
                 // DISCONNECT_RESUME_GUARD_MS check. Previously this cleared
@@ -542,6 +713,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         ): ListenableFuture<LibraryResult<MediaItem>> {
             return serviceFuture {
                 val item = resolveBrowsableItem(mediaId)
+                    ?: resolvePodcastItem(mediaId)
                     ?: resolveFavoriteFolderItem(mediaId)
                     ?: resolvePlayableItem(mediaId)
                     ?: return@serviceFuture LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
@@ -565,7 +737,11 @@ class RadioWaveAutoService : MediaLibraryService() {
                     RECENTS_ID -> asStationChildren(loadQuickAccess())
                     TOP_STATIONS_ID -> asStationChildren(loadTopStationsResult())
                     GENRES_ID -> asGenreChildren(loadGenresResult())
-                    else -> FavoriteFolderBrowse.parseFolderId(parentId)?.let { folderId ->
+                    PodcastBrowse.PODCASTS_ID -> buildPodcastsChildren()
+                    PodcastBrowse.CONTINUE_ID -> buildContinueEpisodesChildren()
+                    else -> PodcastBrowse.parsePodcastId(parentId)?.let { podcastId ->
+                        buildPodcastEpisodesChildren(podcastId)
+                    } ?: FavoriteFolderBrowse.parseFolderId(parentId)?.let { folderId ->
                         buildFavoriteFolderChildren(folderId)
                     } ?: run {
                         val genreTag = parentId
@@ -620,6 +796,12 @@ class RadioWaveAutoService : MediaLibraryService() {
                 )
             }
             return serviceFuture {
+                // The podcast player was used last: its episode, as real items. Media3 puts
+                // them on the session's player, which by then is the podcast player.
+                val target = resumeTarget()
+                if (target is PodcastBrowse.ResumeTarget.EpisodeTarget) {
+                    return@serviceFuture episodeResumption(target.episodeId, isForPlayback, controller)
+                }
                 val station = resumptionStation()
                     ?: throw PlaybackStartedByServiceException("No station to resume")
                 if (!isForPlayback) {
@@ -633,6 +815,8 @@ class RadioWaveAutoService : MediaLibraryService() {
                     if (isCallActive()) {
                         throw PlaybackStartedByServiceException("Call active, not resuming")
                     }
+                    // Media3 presses play on the session's player afterwards: the radio's.
+                    presentRadio()
                     if (activePlaybackStartJob?.isActive == true) {
                         // Android Auto's autoplay-on-connect (or another start) is already
                         // bringing up a station — don't restart the stream on top of it.
@@ -665,7 +849,7 @@ class RadioWaveAutoService : MediaLibraryService() {
                 android.content.Intent.EXTRA_KEY_EVENT,
                 android.view.KeyEvent::class.java,
             )
-            val playerEmpty = playerController.sessionPlayer()?.currentMediaItem == null
+            val playerEmpty = isSessionPlayerEmpty()
             if (keyEvent == null || !playerEmpty) return super.onMediaButtonEvent(session, controllerInfo, intent)
             if (keyEvent.action == android.view.KeyEvent.ACTION_DOWN && keyEvent.repeatCount == 0) {
                 serviceScope.launch { resumeFromMediaButton() }
@@ -688,6 +872,10 @@ class RadioWaveAutoService : MediaLibraryService() {
                     else -> -1
                 }
                 val selected = mediaItems.getOrNull(resolvedStartIndex)
+                // An episode from the "Podcasts" branch: the podcast player plays it.
+                PodcastBrowse.parseEpisodeId(selected?.mediaId)?.let { episodeId ->
+                    return@serviceFuture prepareEpisodeInSession(episodeId)
+                }
                 // "Hey Google, spiele SWR3 auf RadioWave" / voice search in Android Auto:
                 // Media3 turns the session's play-from-search into an item that only carries
                 // requestMetadata.searchQuery (+ the assistant's extras).
@@ -698,6 +886,9 @@ class RadioWaveAutoService : MediaLibraryService() {
                 voiceStartGate.cancel()
                 val station = selected?.let { resolveOrCreateStation(it) }
                 if (station != null) {
+                    // Media3 puts the returned item on the session's player: that must be the
+                    // radio player again before this future completes.
+                    presentRadio()
                     startStationPlayback(station)
                     val resolvedItem = stationItem(station)
                     @UnstableApi
@@ -730,6 +921,12 @@ class RadioWaveAutoService : MediaLibraryService() {
             playerCommands: Player.Commands,
         ) {
             if (!voiceStartGate.hasPending()) return
+            // The gate only ever holds a radio result: with an episode in the session the
+            // commands were meant for the podcast player, which must never be stopped here.
+            if (podcastPresented) {
+                voiceStartGate.cancel()
+                return
+            }
             val player = session.player
             val station = voiceStartGate.onInteractionFinished(
                 playWhenReady = player.playWhenReady,
@@ -756,6 +953,8 @@ class RadioWaveAutoService : MediaLibraryService() {
         ): ListenableFuture<List<MediaItem>> {
             return serviceFuture {
                 val mapped = mediaItems.mapNotNull { item ->
+                    // Episodes are only played on their own (onSetMediaItems), never queued as radio.
+                    if (PodcastBrowse.parseEpisodeId(item.mediaId) != null) return@mapNotNull null
                     resolvePlayableItem(
                         mediaId = item.mediaId,
                         mediaUri = item.localConfiguration?.uri?.toString(),
@@ -772,6 +971,23 @@ class RadioWaveAutoService : MediaLibraryService() {
             controller: MediaSession.ControllerInfo,
             playerCommand: Int,
         ): Int {
+            if (podcastPresented) {
+                // Next/previous on an episode (steering wheel, headset double-press): skip
+                // 30 s forward / 15 s back instead of jumping to the end or the start.
+                return when (playerCommand) {
+                    Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, Player.COMMAND_SEEK_TO_NEXT -> {
+                        podcastPlayer.skipForward()
+                        SessionResult.RESULT_INFO_SKIPPED
+                    }
+
+                    Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM, Player.COMMAND_SEEK_TO_PREVIOUS -> {
+                        podcastPlayer.skipBack()
+                        SessionResult.RESULT_INFO_SKIPPED
+                    }
+
+                    else -> SessionResult.RESULT_SUCCESS
+                }
+            }
             return when (playerCommand) {
                 Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> {
                     if (playAdjacentFromCurrentQueue(+1)) {
@@ -801,6 +1017,12 @@ class RadioWaveAutoService : MediaLibraryService() {
         ): ListenableFuture<SessionResult> {
             return serviceFuture {
                 val resultCode = when (customCommand.customAction) {
+                    // Episode shown: the back/forward buttons (also a stale radio layout) skip.
+                    CUSTOM_ACTION_SKIP_BACK -> skipPodcast(forward = false)
+                    CUSTOM_ACTION_SKIP_FORWARD -> skipPodcast(forward = true)
+                    CUSTOM_ACTION_PREVIOUS.takeIf { podcastPresented } -> skipPodcast(forward = false)
+                    CUSTOM_ACTION_NEXT.takeIf { podcastPresented } -> skipPodcast(forward = true)
+
                     CUSTOM_ACTION_PREVIOUS -> {
                         if (playAdjacentStation(-1)) SessionResult.RESULT_SUCCESS
                         else SessionResult.RESULT_ERROR_NOT_SUPPORTED
@@ -897,6 +1119,9 @@ class RadioWaveAutoService : MediaLibraryService() {
         }
         logInfo("Voice search '${request.searchText}' -> '${match.station.name}' (${match.source}, ${"%.2f".format(Locale.ROOT, match.score)})")
         val item = stationItem(match.station)
+        // Media3 puts the returned item on the session's player: with an episode shown that
+        // would be the podcast ExoPlayer. Pause the episode and put the radio player back first.
+        presentRadio()
         voiceStartGate.offer(match.station, item.mediaId, SystemClock.elapsedRealtime())
         return MediaSession.MediaItemsWithStartPosition(mutableListOf(item), 0, 0L)
     }
@@ -942,6 +1167,56 @@ class RadioWaveAutoService : MediaLibraryService() {
                 firstAttemptDone?.complete(false) // cancelled or failed before the first attempt
             }
         }
+    }
+
+    private fun skipPodcast(forward: Boolean): Int {
+        if (!podcastPresented) return SessionResult.RESULT_ERROR_NOT_SUPPORTED
+        if (forward) podcastPlayer.skipForward() else podcastPlayer.skipBack()
+        return SessionResult.RESULT_SUCCESS
+    }
+
+    /**
+     * An episode picked in Android Auto: shows the podcast player in the session and returns
+     * the episode's item (downloaded file or stream) with its saved position. Media3 then sets
+     * it on the session's player — the podcast player — and starts it. The Wi-Fi-only rule is
+     * enforced by [PodcastPlayer] when playback starts.
+     */
+    @UnstableApi
+    private suspend fun prepareEpisodeInSession(episodeId: Long): MediaSession.MediaItemsWithStartPosition {
+        // Tapping the episode that is already loaded continues it where it is, instead of going
+        // back to the last saved position.
+        val prepared = podcastPlayer.loadedEpisode(episodeId)
+            ?: podcastPlayer.loadEpisode(episodeId)
+            ?: throw IllegalArgumentException("Unknown episode $episodeId")
+        presentPodcast()
+        logInfo("Auto plays episode $episodeId")
+        return MediaSession.MediaItemsWithStartPosition(listOf(prepared.item), 0, prepared.startPositionMs)
+    }
+
+    /** [RadioWaveLibraryCallback.onPlaybackResumption] when the podcast player was used last. */
+    @UnstableApi
+    private suspend fun episodeResumption(
+        episodeId: Long,
+        isForPlayback: Boolean,
+        controller: MediaSession.ControllerInfo,
+    ): MediaSession.MediaItemsWithStartPosition {
+        if (!isForPlayback) {
+            // Metadata only (System UI card): no artwork, the network may not be up yet.
+            val episode = podcastRepository.getEpisode(episodeId)
+                ?: throw PlaybackStartedByServiceException("Episode $episodeId is gone")
+            val podcast = podcastRepository.getPodcast(episode.podcastId)
+            return MediaSession.MediaItemsWithStartPosition(
+                listOf(episodeItem(episode, podcast?.title, withArtwork = false)),
+                0,
+                C.TIME_UNSET,
+            )
+        }
+        if (isCallActive()) throw PlaybackStartedByServiceException("Call active, not resuming")
+        if (isAnythingStartingOrPlaying()) throw PlaybackStartedByServiceException("Already playing")
+        // The service's own media-key handling started it already: Media3 just presses play.
+        if (!episodeStartGate.tryEnter()) throw PlaybackStartedByServiceException("Episode start in progress")
+        logInfo("Playback resumption for episode $episodeId (controller=${controller.packageName})")
+        return prepareEpisodeInSession(episodeId)
     }
 
     private fun <T> serviceFuture(block: suspend () -> T): ListenableFuture<T> {
@@ -1012,7 +1287,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         val activePlayer = playerController.ensureSessionPlayer()
         // Apply queue metadata without re-preparing the player (fix for double-prepare bug).
         applyAutoQueueMetadata(activePlayer, station, queue)
-        mediaLibrarySession?.setPlayer(activePlayer)
+        if (podcastPresented) presentRadio() else mediaLibrarySession?.setPlayer(activePlayer)
         refreshConnectedAutoControllers()
         activePlayer.playWhenReady = true
         activePlayer.play()
@@ -1150,6 +1425,118 @@ class RadioWaveAutoService : MediaLibraryService() {
             .take(MAX_CHILDREN)
     }
 
+    private suspend fun loadPodcastsResult(): Result<List<Podcast>> = withContext(Dispatchers.IO) {
+        runCatching { podcastRepository.getPodcasts() }
+    }
+
+    private suspend fun loadInProgressEpisodes(): List<Episode> = withContext(Dispatchers.IO) {
+        runCatching { podcastRepository.getInProgressEpisodes(MAX_CHILDREN) }.getOrDefault(emptyList())
+    }
+
+    /** "Podcasts": "Continue listening" (if any) and the followed podcasts. */
+    private suspend fun buildPodcastsChildren(): List<MediaItem> {
+        val podcasts = loadPodcastsResult().getOrDefault(emptyList())
+        val inProgress = PodcastBrowse.continueEpisodes(loadInProgressEpisodes(), MAX_CHILDREN)
+        val entries = PodcastBrowse.podcastsEntries(podcasts, inProgress, MAX_CHILDREN)
+        if (entries.isEmpty()) {
+            return listOf(infoItem("info:no-podcasts:${SystemClock.elapsedRealtime()}", getString(R.string.auto_podcast_no_episodes)))
+        }
+        return entries.map { entry ->
+            when (entry) {
+                PodcastBrowse.Entry.ContinueListening ->
+                    browsableItem(PodcastBrowse.CONTINUE_ID, getString(R.string.auto_podcasts_continue))
+                is PodcastBrowse.Entry.Show -> podcastItem(entry.podcast)
+            }
+        }
+    }
+
+    private suspend fun buildContinueEpisodesChildren(): List<MediaItem> {
+        val episodes = PodcastBrowse.continueEpisodes(loadInProgressEpisodes(), MAX_CHILDREN)
+        return episodeChildren(episodes, podcastTitles = podcastTitles())
+    }
+
+    private suspend fun buildPodcastEpisodesChildren(podcastId: Long): List<MediaItem> {
+        val episodes = withContext(Dispatchers.IO) {
+            runCatching { podcastRepository.getLatestEpisodes(podcastId, MAX_CHILDREN) }.getOrDefault(emptyList())
+        }
+        val title = withContext(Dispatchers.IO) { runCatching { podcastRepository.getPodcast(podcastId)?.title }.getOrNull() }
+        return episodeChildren(PodcastBrowse.episodes(episodes, MAX_CHILDREN), podcastTitles = mapOf(podcastId to title))
+    }
+
+    private suspend fun podcastTitles(): Map<Long, String?> =
+        loadPodcastsResult().getOrDefault(emptyList()).associate { it.id to it.title }
+
+    private fun episodeChildren(episodes: List<Episode>, podcastTitles: Map<Long, String?>): List<MediaItem> {
+        if (episodes.isEmpty()) {
+            return listOf(infoItem("info:no-episodes:${SystemClock.elapsedRealtime()}", getString(R.string.auto_podcast_no_episodes)))
+        }
+        return episodes.map { episodeItem(it, podcastTitles[it.podcastId]) }
+    }
+
+    private suspend fun resolvePodcastItem(mediaId: String): MediaItem? {
+        if (mediaId == PodcastBrowse.PODCASTS_ID) return browsableItem(mediaId, getString(R.string.auto_podcasts))
+        if (mediaId == PodcastBrowse.CONTINUE_ID) return browsableItem(mediaId, getString(R.string.auto_podcasts_continue))
+        PodcastBrowse.parsePodcastId(mediaId)?.let { podcastId ->
+            val podcast = withContext(Dispatchers.IO) { runCatching { podcastRepository.getPodcast(podcastId) }.getOrNull() }
+            return podcast?.let(::podcastItem)
+        }
+        val episodeId = PodcastBrowse.parseEpisodeId(mediaId) ?: return null
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val episode = podcastRepository.getEpisode(episodeId) ?: return@runCatching null
+                episodeItem(episode, podcastRepository.getPodcast(episode.podcastId)?.title)
+            }.getOrNull()
+        }
+    }
+
+    private fun podcastItem(podcast: Podcast): MediaItem =
+        MediaItem.Builder()
+            .setMediaId(PodcastBrowse.podcastMediaId(podcast.id))
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(sanitizeAutoDisplayText(podcast.title))
+                    .setArtist(podcast.author?.let(::sanitizeAutoDisplayText)?.takeIf { it.isNotBlank() })
+                    .setArtworkUri(safeArtworkUri(podcast.artworkUrl))
+                    .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST)
+                    .setIsBrowsable(true)
+                    .setIsPlayable(false)
+                    .build(),
+            )
+            .build()
+
+    /**
+     * Browse item of an episode. Deliberately without a URI: playing it always goes through
+     * [prepareEpisodeInSession] (podcast player, local file if downloaded, saved position).
+     */
+    private fun episodeItem(episode: Episode, podcastTitle: String?, withArtwork: Boolean = true): MediaItem {
+        val remainingMinutes = episode.durationMs
+            ?.takeIf { it > 0 && episode.positionMs > 0 && !episode.played }
+            ?.let { ((it - episode.positionMs).coerceAtLeast(0L) / 60_000L).toInt() }
+        val subtitle = remainingMinutes?.let { getString(R.string.auto_podcast_minutes_left, it) }
+        return MediaItem.Builder()
+            .setMediaId(PodcastBrowse.episodeMediaId(episode.id))
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(sanitizeAutoDisplayText(episode.title))
+                    .setArtist(podcastTitle?.let(::sanitizeAutoDisplayText)?.takeIf { it.isNotBlank() })
+                    .setSubtitle(subtitle)
+                    .setArtworkUri(if (withArtwork) safeArtworkUri(episode.artworkUrl) else null)
+                    .setDurationMs(episode.durationMs?.takeIf { it > 0 })
+                    .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
+                    .setIsBrowsable(false)
+                    .setIsPlayable(true)
+                    .build(),
+            )
+            .build()
+    }
+
+    /** Feed artwork only over http(s) — same rule as station favicons. */
+    private fun safeArtworkUri(url: String?): Uri? =
+        url?.trim()
+            .takeUnless { it.isNullOrBlank() }
+            ?.let(Uri::parse)
+            ?.takeIf { it.scheme?.lowercase() in setOf("http", "https") }
+
     /**
      * Builds the Android Auto browse root: a "continue where you left off" tile first
      * (if there's a last-played station and nothing is currently playing — resuming what's
@@ -1161,12 +1548,24 @@ class RadioWaveAutoService : MediaLibraryService() {
     private suspend fun buildRootChildren(): List<MediaItem> {
         val items = mutableListOf<MediaItem>()
 
-        if (!playerController.playerState.value.isPlaying) {
-            resumeStationFromSettings()?.let { station ->
+        if (!playerController.playerState.value.isPlaying && !podcastPlayer.state.value.isPlaying) {
+            // Continues what played last: the episode if the podcast player was used last.
+            val lastEpisode = (resumeTarget() as? PodcastBrowse.ResumeTarget.EpisodeTarget)?.let { target ->
+                withContext(Dispatchers.IO) { runCatching { podcastRepository.getEpisode(target.episodeId) }.getOrNull() }
+            }
+            if (lastEpisode != null) {
+                val item = episodeItem(lastEpisode, podcastTitle = null)
                 items += withDisplayTitle(
-                    stationItem(station),
-                    getString(R.string.auto_continue_listening, sanitizeAutoDisplayText(station.name)),
+                    item,
+                    getString(R.string.auto_continue_listening, sanitizeAutoDisplayText(lastEpisode.title)),
                 )
+            } else {
+                resumeStationFromSettings()?.let { station ->
+                    items += withDisplayTitle(
+                        stationItem(station),
+                        getString(R.string.auto_continue_listening, sanitizeAutoDisplayText(station.name)),
+                    )
+                }
             }
         }
 
@@ -1174,6 +1573,10 @@ class RadioWaveAutoService : MediaLibraryService() {
         items += browsableItem(RECENTS_ID, getString(R.string.auto_quick_access))
         items += browsableItem(TOP_STATIONS_ID, getString(R.string.auto_top_stations))
         items += browsableItem(GENRES_ID, getString(R.string.auto_genres))
+        // Only with followed podcasts: an empty folder is useless while driving.
+        if (PodcastBrowse.showInRoot(loadPodcastsResult().getOrDefault(emptyList()))) {
+            items += browsableItem(PodcastBrowse.PODCASTS_ID, getString(R.string.auto_podcasts))
+        }
 
         pickSurpriseStation()?.let { station ->
             items += withDisplayTitle(
@@ -1662,6 +2065,8 @@ class RadioWaveAutoService : MediaLibraryService() {
         /** How long a media-button cold start may take before the service leaves the
          *  foreground again (covers RESUMPTION_START_WAIT_MS plus Media3's own handling). */
         const val MEDIA_BUTTON_START_WINDOW_MS = 15_000L
+        /** One episode start per media key: both cold-start paths may fire within this time. */
+        const val EPISODE_START_GATE_MS = 10_000L
         const val SEARCH_REMOTE_TIMEOUT_MS = 3500L
         const val MAX_SEARCH_RESULTS = 20
         const val ROOT_ID = "root"
@@ -1676,8 +2081,13 @@ class RadioWaveAutoService : MediaLibraryService() {
         const val CUSTOM_ACTION_PREVIOUS = "de.darksoon.radiowave.auto.action.PREVIOUS"
         const val CUSTOM_ACTION_NEXT = "de.darksoon.radiowave.auto.action.NEXT"
 
+        const val CUSTOM_ACTION_SKIP_BACK = "de.darksoon.radiowave.auto.action.SKIP_BACK"
+        const val CUSTOM_ACTION_SKIP_FORWARD = "de.darksoon.radiowave.auto.action.SKIP_FORWARD"
+
         val CUSTOM_COMMAND_PREVIOUS = SessionCommand(CUSTOM_ACTION_PREVIOUS, Bundle.EMPTY)
         val CUSTOM_COMMAND_NEXT = SessionCommand(CUSTOM_ACTION_NEXT, Bundle.EMPTY)
+        val CUSTOM_COMMAND_SKIP_BACK = SessionCommand(CUSTOM_ACTION_SKIP_BACK, Bundle.EMPTY)
+        val CUSTOM_COMMAND_SKIP_FORWARD = SessionCommand(CUSTOM_ACTION_SKIP_FORWARD, Bundle.EMPTY)
     }
 
     private fun logInfo(message: String) {
@@ -1713,6 +2123,8 @@ class RadioWaveAutoService : MediaLibraryService() {
         controller: MediaSession.ControllerInfo,
         settings: de.darksoon.radiowave.core.data.repository.AppSettingsState,
     ): List<CommandButton> {
+        // An episode gets back 15 s / forward 30 s everywhere (car, notification, lock screen).
+        if (podcastPresented) return buildPodcastMediaButtons()
         return if (isAutomotiveController(controller)) {
             buildAutoMediaButtons()
         } else {
@@ -1753,6 +2165,21 @@ class RadioWaveAutoService : MediaLibraryService() {
         // affect the Previous/Next pair today, plus the play/pause swap below.
         // (Full per-button toggle for play/pause + stop is tracked as a follow-up.)
     }
+
+    private fun buildPodcastMediaButtons(): List<CommandButton> = listOf(
+        CommandButton.Builder(CommandButton.ICON_SKIP_BACK_15)
+            .setSessionCommand(CUSTOM_COMMAND_SKIP_BACK)
+            .setDisplayName(getString(R.string.auto_podcast_skip_back))
+            .setEnabled(true)
+            .setSlots(CommandButton.SLOT_BACK)
+            .build(),
+        CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD_30)
+            .setSessionCommand(CUSTOM_COMMAND_SKIP_FORWARD)
+            .setDisplayName(getString(R.string.auto_podcast_skip_forward))
+            .setEnabled(true)
+            .setSlots(CommandButton.SLOT_FORWARD)
+            .build(),
+    )
 
     private fun buildAutoMediaButtons(): List<CommandButton> {
         return listOf(
@@ -1863,7 +2290,26 @@ class RadioWaveAutoService : MediaLibraryService() {
         // Don't auto-resume during an active or incoming call — the audio focus handoff
         // after the call/ringtone ends would otherwise cause the radio to start unexpectedly.
         if (isCallActive()) return
+        if (podcastPlayer.state.value.let { it.isPlaying || it.isBuffering }) return
 
+        // The podcast player was used last: continue the episode instead of the radio.
+        if (playbackCoordinator.lastSource() == PlaybackSource.PODCAST) {
+            serviceScope.launch {
+                when (val target = resumeTarget()) {
+                    is PodcastBrowse.ResumeTarget.EpisodeTarget -> {
+                        if (!automotiveSessionActive || isAnythingStartingOrPlaying() || isCallActive()) return@launch
+                        logInfo("Auto connect: resuming episode ${target.episodeId}")
+                        playEpisodeInSession(target.episodeId)
+                    }
+                    PodcastBrowse.ResumeTarget.Radio -> resumeLastStationOnConnect(settings)
+                }
+            }
+            return
+        }
+        resumeLastStationOnConnect(settings)
+    }
+
+    private fun resumeLastStationOnConnect(settings: de.darksoon.radiowave.core.data.repository.AppSettingsState) {
         val streamUrl = settings.lastStationStreamUrl
             ?.trim()
             .takeUnless { it.isNullOrBlank() }
