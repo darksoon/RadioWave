@@ -3,11 +3,13 @@
 package de.darksoon.radiowave.core.podcast.feed
 
 /**
- * Feeds and OPML files are untrusted. Neither format needs a document type declaration, but
- * one can declare entities ("billion laughs", external entities). Any `<!DOCTYPE` before the
- * root element is therefore rejected. The prolog is walked token by token (XML declaration,
- * processing instructions, comments, whitespace) without a size limit, so a long comment
- * cannot push a declaration out of sight.
+ * Feeds and OPML files are untrusted. Entity declarations enable "billion laughs" and external
+ * entities, so a DOCTYPE with an internal subset (`[ … ]`) and any other markup declaration
+ * such as `<!ENTITY` before the root element are rejected. A DOCTYPE with only a PUBLIC/SYSTEM
+ * identifier — as in old RSS 0.91 feeds (Netscape DTD) — is allowed: the parser neither
+ * processes it nor loads external DTDs. The prolog is walked token by token (XML declaration,
+ * processing instructions, comments, DOCTYPE, whitespace) without a size limit, so a long
+ * comment cannot push a declaration out of sight.
  */
 internal object XmlSafety {
 
@@ -21,11 +23,30 @@ internal object XmlSafety {
                 c.isWhitespace() || c == '\uFEFF' -> i++
                 text.startsWith(i, "<?") -> i = text.indexOf("?>", i + 2).let { if (it < 0) return else it + 2 }
                 text.startsWith(i, "<!--") -> i = text.indexOf("-->", i + 4).let { if (it < 0) return else it + 3 }
-                text.startsWith(i, "<!") -> throw FeedParseException("XML document type declarations are not allowed")
+                text.startsWith(i, "<!DOCTYPE") -> i = skipDoctype(text, i + "<!DOCTYPE".length)
+                text.startsWith(i, "<!") -> throw FeedParseException("XML markup declarations are not allowed")
                 // Root element (or text before it, which the parser rejects on its own).
                 else -> return
             }
         }
+    }
+
+    /** Index after the DOCTYPE's closing `>`; an internal subset `[` (outside quotes) is rejected. */
+    private fun skipDoctype(text: PrologText, from: Int): Int {
+        var i = from
+        var quote: Char? = null
+        while (i < text.length) {
+            val c = text[i]
+            when {
+                quote != null -> if (c == quote) quote = null
+                c == '"' || c == '\'' -> quote = c
+                c == '[' -> throw FeedParseException("XML internal DTD subsets are not allowed")
+                c == '<' -> throw FeedParseException("Malformed DOCTYPE")
+                c == '>' -> return i + 1
+            }
+            i++
+        }
+        throw FeedParseException("Unterminated DOCTYPE")
     }
 
     /** Characters of the document without decoding all of it (UTF-16 is decoded, the rest read byte-wise). */

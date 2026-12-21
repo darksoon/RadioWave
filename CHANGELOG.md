@@ -14,7 +14,7 @@ All notable changes to this project will be documented in this file.
 - Podcast search: tapping a result opens the preview; only the “Follow” button follows. The search now uses the system region as store country, not the app language.
 
 ### Security
-- Podcast feeds and OPML files with any document type declaration (`<!DOCTYPE`) before the root element are rejected, however long the prolog is.
+- Podcast feeds and OPML files with a DTD internal subset (`<!DOCTYPE … [ … ]>`) or an entity declaration before the root element are rejected, however long the prolog is. A DOCTYPE with only a PUBLIC/SYSTEM identifier (old RSS 0.91 feeds) still works; external DTDs are never loaded.
 
 ## [1.0.23] - 2026-12-21
 

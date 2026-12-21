@@ -22,10 +22,23 @@ class XmlSafetyTest {
         rejected("""<?xml version="1.0" encoding="UTF-8"?>$padding$bomb""".toByteArray())
     }
 
-    @Test fun `any doctype is rejected, also after a BOM or in UTF-16`() {
-        rejected("<!DOCTYPE rss SYSTEM \"http://example.com/rss.dtd\"><rss/>".toByteArray())
+    @Test fun `internal subsets and entities are rejected, also after a BOM or in UTF-16`() {
         rejected(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + bomb.toByteArray())
-        rejected(byteArrayOf(0xFE.toByte(), 0xFF.toByte()) + "\n<!doctype rss><rss/>".toByteArray(Charsets.UTF_16BE))
+        rejected(byteArrayOf(0xFE.toByte(), 0xFF.toByte()) + "\n<!doctype rss [ ]><rss/>".toByteArray(Charsets.UTF_16BE))
+        rejected("<!ENTITY x \"y\"><rss/>".toByteArray())
+        rejected("<!DOCTYPE rss SYSTEM \"a.dtd\"><!ENTITY x \"y\"><rss/>".toByteArray())
+        rejected("<!DOCTYPE rss SYSTEM \"a.dtd\" [<!ENTITY x \"y\">]><rss/>".toByteArray())
+        rejected("<!DOCTYPE rss SYSTEM \"unterminated".toByteArray())
+    }
+
+    @Test fun `doctype with only a public or system identifier is allowed`() {
+        XmlSafety.requireNoEntityDeclarations(
+            """<?xml version="1.0"?>
+            <!DOCTYPE rss PUBLIC "-//Netscape Communications//DTD RSS 0.91//EN" "http://my.netscape.com/publish/formats/rss-0.91.dtd">
+            <rss version="0.91"/>""".toByteArray(),
+        )
+        // A "[" inside the quoted identifier is no internal subset.
+        XmlSafety.requireNoEntityDeclarations("<!DOCTYPE rss SYSTEM 'x[1].dtd'><rss/>".toByteArray())
     }
 
     @Test fun `comments, processing instructions and later markup are fine`() {
