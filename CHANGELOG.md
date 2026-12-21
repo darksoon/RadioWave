@@ -2,7 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [1.0.23] - 2026-12-21
+
+1.0.22 was never published; its changes ship in 1.0.23 together with 1.0.21, which did not reach users before it was replaced.
 
 ### Added
 - “Recently played” in the player: the songs the current station played while you listened, with time, a Spotify search button and “Save song” per entry. Stored only on the device (up to 200 songs per station, 30 days; older entries are removed automatically), never sent anywhere and not part of the favourites backup. Turn it off or clear it under Settings → Privacy & data (“Save song history”, on by default; turning it off keeps existing entries until you clear them). Only songs you actually heard are recorded, not while paused.
