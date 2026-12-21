@@ -215,9 +215,13 @@ internal data class ReliabilityStatus(
     val batteryUnrestricted: Boolean,
     val backgroundRestricted: Boolean,
 ) {
-    /** True when nothing on the page needs attention. */
-    val allGood: Boolean
-        get() = notifications && exactAlarms && fullScreen && batteryUnrestricted && !backgroundRestricted
+    /**
+     * Something that keeps the alarm from working at all: notifications off (no way to stop
+     * it), no "Alarms & reminders" access, background restricted. Full screen and battery
+     * optimization are only recommendations.
+     */
+    val hasBlocker: Boolean
+        get() = !notifications || !exactAlarms || backgroundRestricted
 
     companion object {
         fun read(context: Context): ReliabilityStatus = ReliabilityStatus(

@@ -10,16 +10,20 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AlarmOff
@@ -42,14 +46,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -136,97 +142,126 @@ private fun AlarmRingingScreen(state: AlarmRinging.State, onSnooze: () -> Unit, 
     val colors = MaterialTheme.colorScheme
     val buttonsEnabled = state.phase != AlarmRinging.Phase.STARTING
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(colors.primaryContainer, colors.background, colors.background))),
     ) {
+        // Landscape or a small window: smaller clock and buttons, so the buttons always fit.
+        val compact = maxHeight < 520.dp
+        // The clock follows the font size only up to 1.3×, otherwise it pushes everything out.
+        val fontScale = LocalDensity.current.fontScale
+        val clockSize = with(LocalDensity.current) {
+            ((if (compact) 56.dp else 88.dp) * fontScale.coerceIn(1f, 1.3f)).toSp()
+        }
+        val buttonHeight = if (compact) 60.dp else 76.dp
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
-                .padding(horizontal = 28.dp, vertical = 24.dp),
+                .padding(horizontal = 28.dp, vertical = if (compact) 12.dp else 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.weight(0.6f))
-            Text(
-                text = time,
-                style = MaterialTheme.typography.displayLarge.copy(fontSize = 88.sp, fontWeight = FontWeight.Light),
-                color = colors.onBackground,
-                modifier = Modifier.semantics { heading() },
-            )
-            Text(
-                text = date,
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(40.dp))
-            Icon(
-                imageVector = Icons.Filled.Radio,
-                contentDescription = null,
-                tint = colors.primary,
-                modifier = Modifier.size(40.dp),
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = when (state.phase) {
-                    AlarmRinging.Phase.PLAYING -> state.stationName?.takeIf { it.isNotBlank() }
-                        ?: stringResource(R.string.alarm_screen_title)
-                    else -> stringResource(R.string.alarm_screen_title)
-                },
-                style = MaterialTheme.typography.headlineSmall,
-                color = colors.onBackground,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = stringResource(
-                    when (state.phase) {
-                        AlarmRinging.Phase.STARTING -> R.string.alarm_screen_starting
-                        AlarmRinging.Phase.PLAYING -> R.string.alarm_screen_playing
-                        AlarmRinging.Phase.TONE -> R.string.alarm_screen_tone
+            // Everything but the buttons scrolls; the buttons stay at the bottom.
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    text = time,
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontSize = clockSize,
+                        lineHeight = clockSize,
+                        fontWeight = FontWeight.Light,
+                    ),
+                    color = colors.onBackground,
+                    maxLines = 1,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    text = date,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(if (compact) 16.dp else 40.dp))
+                if (!compact) {
+                    Icon(
+                        imageVector = Icons.Filled.Radio,
+                        contentDescription = null,
+                        tint = colors.primary,
+                        modifier = Modifier.size(40.dp),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                }
+                Text(
+                    text = when (state.phase) {
+                        AlarmRinging.Phase.PLAYING -> state.stationName?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.alarm_screen_title)
+                        else -> stringResource(R.string.alarm_screen_title)
                     },
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            if (state.phase == AlarmRinging.Phase.STARTING) {
-                Spacer(Modifier.height(16.dp))
-                LinearProgressIndicator(modifier = Modifier.width(160.dp))
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = colors.onBackground,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(
+                        when (state.phase) {
+                            AlarmRinging.Phase.STARTING -> R.string.alarm_screen_starting
+                            AlarmRinging.Phase.PLAYING -> R.string.alarm_screen_playing
+                            AlarmRinging.Phase.TONE -> R.string.alarm_screen_tone
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    // Announced when it changes (station plays / tone rings).
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                if (state.phase == AlarmRinging.Phase.STARTING) {
+                    Spacer(Modifier.height(16.dp))
+                    LinearProgressIndicator(modifier = Modifier.width(160.dp))
+                }
             }
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(12.dp))
             FilledTonalButton(
                 onClick = onSnooze,
                 enabled = buttonsEnabled,
                 shape = RoundedCornerShape(28.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(76.dp),
+                    .heightIn(min = buttonHeight),
             ) {
                 Icon(Icons.Filled.Snooze, contentDescription = null, modifier = Modifier.size(28.dp))
                 Spacer(Modifier.width(12.dp))
                 Text(
                     text = stringResource(R.string.alarm_screen_snooze, state.snoozeMinutes),
                     style = MaterialTheme.typography.titleLarge,
+                    textAlign = TextAlign.Center,
                 )
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(if (compact) 8.dp else 14.dp))
             Button(
                 onClick = onOff,
                 enabled = buttonsEnabled,
                 shape = RoundedCornerShape(28.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(76.dp),
+                    .heightIn(min = buttonHeight),
             ) {
                 Icon(Icons.Filled.AlarmOff, contentDescription = null, modifier = Modifier.size(28.dp))
                 Spacer(Modifier.width(12.dp))
                 Text(
                     text = stringResource(R.string.alarm_screen_off),
                     style = MaterialTheme.typography.titleLarge,
+                    textAlign = TextAlign.Center,
                 )
             }
             Spacer(Modifier.height(8.dp))

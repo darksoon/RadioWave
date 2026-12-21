@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.text.format.DateFormat
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -20,6 +21,10 @@ import de.darksoon.radiowave.core.model.MissedAlarmCheck
 import de.darksoon.radiowave.core.model.MissedAlarmReason
 import de.darksoon.radiowave.core.model.PlannedAlarm
 import java.util.Date
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Notices a radio alarm that did not ring (process killed by the manufacturer's battery
@@ -32,11 +37,14 @@ import java.util.Date
 object MissedAlarms {
     private const val LOG_TAG = "RadioWaveAlarm"
     private const val PREFS = "alarm_watch"
-    private const val KEY_TRIGGER = "plan_trigger"
-    private const val KEY_PLANNED_WALL = "plan_wall"
-    private const val KEY_PLANNED_ELAPSED = "plan_elapsed"
-    private const val KEY_BOOT = "plan_boot"
-    private const val KEY_REGISTERED = "plan_registered"
+    // Key prefixes: the current plan, and a due plan kept for a later verdict.
+    internal const val PLAN = "plan_"
+    internal const val PENDING = "pending_"
+    private const val KEY_TRIGGER = "trigger"
+    private const val KEY_PLANNED_WALL = "wall"
+    private const val KEY_PLANNED_ELAPSED = "elapsed"
+    private const val KEY_BOOT = "boot"
+    private const val KEY_REGISTERED = "registered"
     private const val KEY_FIRED = "last_fired"
     private const val KEY_MISSED_TRIGGER = "missed_trigger"
     private const val KEY_MISSED_REASON = "missed_reason"
@@ -53,8 +61,11 @@ object MissedAlarms {
     data class Missed(val triggerAtMs: Long, val reason: MissedAlarmReason)
 
     /**
-     * Checks the stored plan; a miss is remembered and notified when [report] is true (alarm
-     * still on). Must run before [recordPlan] replaces the plan.
+     * Checks the stored plan (and one kept as pending earlier); a miss is remembered and
+     * notified when [report] is true (alarm still on). Must run before [recordPlan] replaces
+     * the plan. A plan that is due but still inside the grace period is kept as pending and
+     * judged at a later check or ring, so a quick app start right after a silent alarm doesn't
+     * lose it.
      */
     fun checkPrevious(
         context: Context,
@@ -63,19 +74,54 @@ object MissedAlarms {
         nowElapsedMs: Long = SystemClock.elapsedRealtime(),
         bootCount: Int = bootCount(context),
     ): MissedAlarmReason? {
-        val prefs = prefs(context)
-        val plan = loadPlan(context)
-        val fired = prefs.getLong(KEY_FIRED, 0L).takeIf { it > 0L }
-        val reason = MissedAlarmCheck.evaluate(plan, fired, nowWallMs, nowElapsedMs, bootCount) ?: return null
-        // Judged once: the plan is gone even if the caller doesn't plan a new one.
-        clearPlan(context)
-        if (!report || plan == null) return null
+        val fired = lastFired(context)
+        var reported = judgePending(context, report, fired, nowWallMs, nowElapsedMs, bootCount)
+        val plan = loadPlan(context, PLAN) ?: return reported
+        val reason = MissedAlarmCheck.evaluate(plan, fired, nowWallMs, nowElapsedMs, bootCount)
+        when {
+            reason != null -> {
+                // Judged once: the plan is gone even if the caller doesn't plan a new one.
+                clearPlan(context)
+                if (report) reported = report(context, plan, reason)
+            }
+            MissedAlarmCheck.isPending(plan, fired, nowWallMs, nowElapsedMs, bootCount) -> {
+                savePlan(context, PENDING, plan)
+                clearPlan(context)
+            }
+        }
+        return reported
+    }
+
+    private fun judgePending(
+        context: Context,
+        report: Boolean,
+        fired: Long?,
+        nowWallMs: Long,
+        nowElapsedMs: Long,
+        bootCount: Int,
+    ): MissedAlarmReason? {
+        val pending = loadPlan(context, PENDING) ?: return null
+        val reason = MissedAlarmCheck.evaluate(pending, fired, nowWallMs, nowElapsedMs, bootCount)
+        if (reason == null && MissedAlarmCheck.isPending(pending, fired, nowWallMs, nowElapsedMs, bootCount)) {
+            return null
+        }
+        removePlan(context, PENDING)
+        return if (reason != null && report) report(context, pending, reason) else null
+    }
+
+    private fun report(context: Context, plan: PlannedAlarm, reason: MissedAlarmReason): MissedAlarmReason {
         Log.w(LOG_TAG, "Radio alarm did not ring ($reason)")
-        prefs.edit()
+        prefs(context).edit()
             .putLong(KEY_MISSED_TRIGGER, plan.triggerAtMs)
             .putString(KEY_MISSED_REASON, reason.name)
             .apply()
-        notify(context, plan.triggerAtMs, reason)
+        // Channel and notification off the calling (possibly main) thread.
+        val appContext = context.applicationContext
+        if (notifyInline) {
+            notify(appContext, plan.triggerAtMs, reason)
+        } else {
+            notifyScope.launch { notify(appContext, plan.triggerAtMs, reason) }
+        }
         return reason
     }
 
@@ -88,22 +134,28 @@ object MissedAlarms {
         nowElapsedMs: Long = SystemClock.elapsedRealtime(),
         bootCount: Int = bootCount(context),
     ) {
+        savePlan(context, PLAN, PlannedAlarm(triggerAtMs, nowWallMs, nowElapsedMs, bootCount, registered))
+    }
+
+    fun clearPlan(context: Context) = removePlan(context, PLAN)
+
+    private fun savePlan(context: Context, prefix: String, plan: PlannedAlarm) {
         prefs(context).edit()
-            .putLong(KEY_TRIGGER, triggerAtMs)
-            .putLong(KEY_PLANNED_WALL, nowWallMs)
-            .putLong(KEY_PLANNED_ELAPSED, nowElapsedMs)
-            .putInt(KEY_BOOT, bootCount)
-            .putBoolean(KEY_REGISTERED, registered)
+            .putLong(prefix + KEY_TRIGGER, plan.triggerAtMs)
+            .putLong(prefix + KEY_PLANNED_WALL, plan.plannedAtWallMs)
+            .putLong(prefix + KEY_PLANNED_ELAPSED, plan.plannedAtElapsedMs)
+            .putInt(prefix + KEY_BOOT, plan.bootCount)
+            .putBoolean(prefix + KEY_REGISTERED, plan.registered)
             .apply()
     }
 
-    fun clearPlan(context: Context) {
+    private fun removePlan(context: Context, prefix: String) {
         prefs(context).edit()
-            .remove(KEY_TRIGGER)
-            .remove(KEY_PLANNED_WALL)
-            .remove(KEY_PLANNED_ELAPSED)
-            .remove(KEY_BOOT)
-            .remove(KEY_REGISTERED)
+            .remove(prefix + KEY_TRIGGER)
+            .remove(prefix + KEY_PLANNED_WALL)
+            .remove(prefix + KEY_PLANNED_ELAPSED)
+            .remove(prefix + KEY_BOOT)
+            .remove(prefix + KEY_REGISTERED)
             .apply()
     }
 
@@ -112,8 +164,15 @@ object MissedAlarms {
      * reported for this very alarm moments ago (late delivery that cold-started the app) is
      * withdrawn.
      */
-    fun recordFired(context: Context, nowMs: Long = System.currentTimeMillis()) {
+    fun recordFired(
+        context: Context,
+        nowMs: Long = System.currentTimeMillis(),
+        nowElapsedMs: Long = SystemClock.elapsedRealtime(),
+        bootCount: Int = bootCount(context),
+    ) {
         prefs(context).edit().putLong(KEY_FIRED, nowMs).apply()
+        // A plan kept as pending: this ring either is that alarm (late) or shows it was missed.
+        judgePending(context, report = true, nowMs, nowMs, nowElapsedMs, bootCount)
         val missed = missed(context) ?: return
         if (nowMs >= missed.triggerAtMs - MissedAlarmCheck.EARLY_TOLERANCE_MS &&
             nowMs - missed.triggerAtMs <= WITHDRAW_WINDOW_MS
@@ -137,17 +196,20 @@ object MissedAlarms {
         NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
     }
 
-    internal fun loadPlan(context: Context): PlannedAlarm? {
+    internal fun loadPlan(context: Context, prefix: String = PLAN): PlannedAlarm? {
         val prefs = prefs(context)
-        val trigger = prefs.getLong(KEY_TRIGGER, 0L).takeIf { it > 0L } ?: return null
+        val trigger = prefs.getLong(prefix + KEY_TRIGGER, 0L).takeIf { it > 0L } ?: return null
         return PlannedAlarm(
             triggerAtMs = trigger,
-            plannedAtWallMs = prefs.getLong(KEY_PLANNED_WALL, 0L),
-            plannedAtElapsedMs = prefs.getLong(KEY_PLANNED_ELAPSED, 0L),
-            bootCount = prefs.getInt(KEY_BOOT, -1),
-            registered = prefs.getBoolean(KEY_REGISTERED, true),
+            plannedAtWallMs = prefs.getLong(prefix + KEY_PLANNED_WALL, 0L),
+            plannedAtElapsedMs = prefs.getLong(prefix + KEY_PLANNED_ELAPSED, 0L),
+            bootCount = prefs.getInt(prefix + KEY_BOOT, -1),
+            registered = prefs.getBoolean(prefix + KEY_REGISTERED, true),
         )
     }
+
+    private fun lastFired(context: Context): Long? =
+        prefs(context).getLong(KEY_FIRED, 0L).takeIf { it > 0L }
 
     /** Opens the app on the "Background & alarm" page. */
     fun reliabilityIntent(context: Context): Intent? =
@@ -171,7 +233,7 @@ object MissedAlarms {
         )
         val time = DateFormat.getTimeFormat(context).format(Date(triggerAtMs))
         val reasonText = context.getString(textFor(reason), time)
-        val text = if (reason == MissedAlarmReason.DEVICE_OFF) {
+        val text = if (reason == MissedAlarmReason.DEVICE_OFF || reason == MissedAlarmReason.REBOOTED) {
             reasonText
         } else {
             reasonText + " " + context.getString(R.string.alarm_missed_tap)
@@ -205,6 +267,7 @@ object MissedAlarms {
         MissedAlarmReason.NOT_FIRED -> R.string.alarm_missed_not_fired
         MissedAlarmReason.NOT_ALLOWED -> R.string.alarm_missed_not_allowed
         MissedAlarmReason.DEVICE_OFF -> R.string.alarm_missed_device_off
+        MissedAlarmReason.REBOOTED -> R.string.alarm_missed_rebooted
     }
 
     private fun bootCount(context: Context): Int =
@@ -213,6 +276,12 @@ object MissedAlarms {
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private val notifyScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Tests: post the notification on the calling thread. */
+    @VisibleForTesting
+    internal var notifyInline = false
 
     /** A miss notified up to this long after the alarm time is withdrawn when it still rings. */
     private const val WITHDRAW_WINDOW_MS = 60 * 60_000L

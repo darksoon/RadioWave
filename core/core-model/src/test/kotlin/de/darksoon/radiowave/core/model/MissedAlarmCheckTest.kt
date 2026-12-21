@@ -3,7 +3,9 @@
 package de.darksoon.radiowave.core.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MissedAlarmCheckTest {
@@ -38,6 +40,11 @@ class MissedAlarmCheckTest {
     @Test
     fun `ring from the day before does not count`() {
         assertEquals(MissedAlarmReason.NOT_FIRED, sameBoot(2 * hour, lastFired = trigger - 24 * hour))
+    }
+
+    @Test
+    fun `ring of the next day does not count for this alarm`() {
+        assertEquals(MissedAlarmReason.NOT_FIRED, sameBoot(24 * hour, lastFired = trigger + 23 * hour))
     }
 
     @Test
@@ -97,11 +104,39 @@ class MissedAlarmCheckTest {
     }
 
     @Test
-    fun `rebooted before the alarm but never re-planned`() {
-        // Booted at 06:30, the alarm was never registered again (app stopped), checked at 08:00.
+    fun `rebooted before the alarm and not unlocked in time`() {
+        // Nightly restart at 06:30, unlocked only at 08:00: apps start after the first unlock,
+        // the alarm could not be set again. Not blamed on the battery manager.
         val now = trigger + hour
         val result = MissedAlarmCheck.evaluate(plan, null, now, 90 * minute, 13)
-        assertEquals(MissedAlarmReason.NOT_FIRED, result)
+        assertEquals(MissedAlarmReason.REBOOTED, result)
+    }
+
+    private fun pending(sincePlan: Long, lastFired: Long? = null) =
+        MissedAlarmCheck.isPending(plan, lastFired, plannedWall + sincePlan, plannedElapsed + sincePlan, 12)
+
+    @Test
+    fun `due alarm inside the grace period is pending`() {
+        assertTrue(pending(hour + 5 * minute))
+    }
+
+    @Test
+    fun `alarm not due yet, rung or past the grace period is not pending`() {
+        assertFalse(pending(30 * minute))
+        assertFalse(pending(hour + 5 * minute, lastFired = trigger))
+        assertFalse(pending(hour + 15 * minute))
+    }
+
+    @Test
+    fun `clock set forward onto the alarm time is not pending`() {
+        val result = MissedAlarmCheck.isPending(plan, null, trigger + 5 * minute, plannedElapsed + 10 * minute, 12)
+        assertFalse(result)
+    }
+
+    @Test
+    fun `pending alarm judged later is missed`() {
+        assertTrue(pending(hour + 5 * minute))
+        assertEquals(MissedAlarmReason.NOT_FIRED, sameBoot(hour + 20 * minute))
     }
 
     @Test

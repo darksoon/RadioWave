@@ -17,6 +17,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,6 +43,9 @@ class AlarmActionsTest {
         shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         audio.setStreamVolume(music, 2, 0)
     }
+
+    // AlarmRinging is a process-wide singleton: no state may leak into the next test.
+    @After fun resetRinging() = AlarmRinging.set(null)
 
     private fun volume() = audio.getStreamVolume(music)
 
@@ -206,5 +210,54 @@ class AlarmActionsTest {
         controller.withIntent(shadowOf(context as Application).nextStartedService).startCommand(0, 2)
 
         assertNull(AlarmRinging.state.value)
+    }
+
+    @Test fun `full-screen snooze while the tone rings goes to the tone service`() {
+        AlarmRinging.set(AlarmRinging.State(AlarmRinging.Phase.TONE, null, 9))
+
+        AlarmRinging.snooze(context)
+
+        val started = shadowOf(context as Application).nextStartedService
+        assertEquals(AlarmToneService.buttonIntent(context, snooze = true).action, started.action)
+        assertEquals(AlarmToneService::class.java.name, started.component?.className)
+    }
+
+    @Test fun `full-screen off while the tone rings goes to the tone service`() {
+        AlarmRinging.set(AlarmRinging.State(AlarmRinging.Phase.TONE, null, 9))
+
+        AlarmRinging.off(context)
+
+        assertEquals(
+            AlarmToneService.buttonIntent(context, snooze = false).action,
+            shadowOf(context as Application).nextStartedService.action,
+        )
+    }
+
+    @Test fun `full-screen buttons while the station plays go to the receiver`() {
+        AlarmRinging.set(AlarmRinging.State(AlarmRinging.Phase.PLAYING, "Radio X", 9))
+
+        AlarmRinging.snooze(context)
+
+        val sent = shadowOf(context as Application).broadcastIntents.last()
+        assertEquals(AlarmActionReceiver.ACTION_PLAYING_SNOOZE, sent.action)
+    }
+
+    @Test fun `full-screen buttons do nothing while the station starts`() {
+        AlarmRinging.set(AlarmRinging.State(AlarmRinging.Phase.STARTING, null, 9))
+
+        AlarmRinging.off(context)
+
+        assertNull(shadowOf(context as Application).nextStartedService)
+        assertTrue(shadowOf(context as Application).broadcastIntents.isEmpty())
+    }
+
+    @Test fun `swiping the playing alarm away keeps the station on the speaker`() {
+        val dismiss = AlarmFlow.step(AlarmPhase.PLAYING, AlarmCommand.DISMISS)
+        val timeout = AlarmFlow.step(AlarmPhase.PLAYING, AlarmCommand.TIMEOUT)
+        assertFalse(AlarmActionReceiver.radioEnds(dismiss))
+        assertFalse(AlarmActionReceiver.radioEnds(timeout))
+        assertTrue(AlarmActionReceiver.radioEnds(AlarmFlow.step(AlarmPhase.PLAYING, AlarmCommand.OFF)))
+        assertTrue(AlarmActionReceiver.radioEnds(AlarmFlow.step(AlarmPhase.PLAYING, AlarmCommand.SNOOZE)))
+        assertTrue(AlarmActionReceiver.radioEnds(AlarmFlow.step(AlarmPhase.RINGING, AlarmCommand.OFF)))
     }
 }

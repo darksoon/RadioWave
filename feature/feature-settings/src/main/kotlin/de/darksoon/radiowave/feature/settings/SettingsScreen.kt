@@ -99,6 +99,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.darksoon.radiowave.core.data.repository.AppSettingsState
 import de.darksoon.radiowave.core.data.repository.StationMirrorRepository
@@ -292,6 +293,13 @@ fun SettingsScreen(
             }
             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
         }
+    }
+
+    // Summary of "Background & alarm": read once and again on every return to the screen.
+    var reliabilityBlocked by remember { mutableStateOf(ReliabilityStatus.read(context).hasBlocker) }
+    LifecycleResumeEffect(Unit) {
+        reliabilityBlocked = ReliabilityStatus.read(context).hasBlocker
+        onPauseOrDispose { }
     }
 
     // Missed-alarm notification: open "Background & alarm" directly.
@@ -1295,7 +1303,7 @@ fun SettingsScreen(
                 ) { category ->
                     SettingsCategoryCard(
                         title = context.getString(category.titleRes),
-                        subtitle = categorySummary(category, settings, appVersion),
+                        subtitle = categorySummary(category, settings, appVersion, reliabilityBlocked),
                         icon = category.icon,
                         onClick = { selectedCategory = category },
                     )
@@ -1441,7 +1449,12 @@ private fun StationMirrorSettings(viewModel: SettingsViewModel, settings: AppSet
  * Fixed per category.
  */
 @Composable
-private fun categorySummary(category: SettingsCategory, settings: AppSettingsState, appVersion: String): String =
+private fun categorySummary(
+    category: SettingsCategory,
+    settings: AppSettingsState,
+    appVersion: String,
+    reliabilityBlocked: Boolean,
+): String =
     when (category) {
         SettingsCategory.DISPLAY -> listOf(
             stringResource(
@@ -1476,10 +1489,10 @@ private fun categorySummary(category: SettingsCategory, settings: AppSettingsSta
             stringResource(R.string.settings_alarm_summary_off)
         }
         SettingsCategory.RELIABILITY -> stringResource(
-            if (ReliabilityStatus.read(LocalContext.current).allGood) {
-                R.string.settings_reliability_summary_ok
-            } else {
+            if (reliabilityBlocked) {
                 R.string.settings_reliability_summary_check
+            } else {
+                R.string.settings_reliability_summary_ok
             },
         )
         SettingsCategory.CAR -> stringResource(

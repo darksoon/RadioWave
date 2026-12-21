@@ -13,5 +13,6 @@
     <string name="alarm_missed_not_fired">Your alarm at %1$s did not ring. Android probably stopped RadioWave in the background.</string>
     <string name="alarm_missed_not_allowed">Your alarm at %1$s could not ring: the “Alarms &amp; reminders” access is off.</string>
     <string name="alarm_missed_tap">Tap to open the setup help.</string>
+    <string name="alarm_missed_rebooted">Your alarm at %1$s did not ring: the phone restarted before it (for example for an update) and was not unlocked. Android only lets apps set their alarms again after the first unlock.</string>
     <string name="alarm_missed_device_off">Your alarm at %1$s did not ring because the phone was off or restarting.</string>
 </resources>

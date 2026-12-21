@@ -159,7 +159,6 @@ class RadioWaveAutoService : MediaLibraryService() {
             favoriteRepository = favoriteRepository,
             settingsRepository = settingsRepository,
             lastStation = ::resumeStationFromSettings,
-            isCallActive = ::isCallActive,
             isAutomotiveSession = { automotiveSessionActive },
         )
     }

@@ -329,6 +329,8 @@ class PlayerControllerImpl @Inject constructor(
             registerAudioDeviceCallbackIfNeeded()
             player.volume = if (_playerState.value.isMuted) 0f else 1f
             exoPlayer = player
+            // A radio alarm playing over the speaker keeps it on a rebuilt player.
+            AlarmSpeakerRoute.onPlayerCreated(player)
             // Media3 assigns the session id asynchronously and reports it through
             // onAudioSessionIdChanged; if it is already known, hand it over now so a
             // preset chosen later still finds the session.

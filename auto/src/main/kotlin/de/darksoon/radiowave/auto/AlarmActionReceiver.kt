@@ -69,6 +69,9 @@ class AlarmActionReceiver : BroadcastReceiver() {
             perform(context, step, AlarmNotices.playingSnoozeMinutes(context), stopRadio)
         }
 
+        /** True unless [step] ends only the alarm and leaves its station playing. */
+        internal fun radioEnds(step: AlarmStep): Boolean = step.stopRadio || step.snooze || step.endService
+
         /** The effects of [step] that don't belong to the foreground service. */
         internal fun perform(context: Context, step: AlarmStep, snoozeMinutes: Int, stopRadio: () -> Unit) {
             if (step.stopRadio) {
@@ -89,8 +92,9 @@ class AlarmActionReceiver : BroadcastReceiver() {
                 }
             }
             if (step.restoreVolume) AlarmVolumeStore.restore(context)
-            // The alarm is over: the radio follows Android's audio routing again.
-            if (step.next == AlarmPhase.IDLE) AlarmSpeakerRoute.release()
+            // The alarm is over. If its station keeps playing (notification swiped away or
+            // timed out) the speaker stays until the radio stops (AlarmSpeakerRoute's listener).
+            if (step.next == AlarmPhase.IDLE && radioEnds(step)) AlarmSpeakerRoute.release()
         }
     }
 }

@@ -39,12 +39,14 @@ class MissedAlarmsTest {
     @Before fun setUp() {
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
         shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        MissedAlarms.notifyInline = true
     }
 
     @After fun reset() {
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
         MissedAlarms.dismiss(context)
         MissedAlarms.clearPlan(context)
+        MissedAlarms.notifyInline = false
     }
 
     /** Planned one hour ahead, same boot (#3), elapsed 10 h. */
@@ -150,6 +152,37 @@ class MissedAlarmsTest {
         AlarmScheduler.update(context, AppSettingsState(alarmEnabled = false))
 
         assertNull(MissedAlarms.loadPlan(context))
+    }
+
+    @Test fun `app start right after a silent alarm keeps it and reports it later`() {
+        plan()
+        // App opened 5 minutes after the alarm time: too early to judge…
+        assertNull(checkAt(5 * minute))
+        // …and the app plans tomorrow's alarm right away.
+        MissedAlarms.recordPlan(context, trigger + 24 * hour, true, trigger + 5 * minute, 11 * hour + 5 * minute, 3)
+
+        assertEquals(MissedAlarmReason.NOT_FIRED, checkAt(20 * minute))
+        assertEquals(trigger, MissedAlarms.missed(context)?.triggerAtMs)
+        // Tomorrow's plan is untouched.
+        assertEquals(trigger + 24 * hour, MissedAlarms.loadPlan(context)?.triggerAtMs)
+    }
+
+    @Test fun `pending alarm that still rings late is not reported`() {
+        plan()
+        checkAt(5 * minute)
+        MissedAlarms.recordFired(context, trigger + 6 * minute, 11 * hour + 6 * minute, 3)
+
+        assertNull(checkAt(20 * minute))
+        assertNull(MissedAlarms.missed(context))
+    }
+
+    @Test fun `next ring reports a pending alarm that never rang`() {
+        plan()
+        checkAt(5 * minute)
+
+        MissedAlarms.recordFired(context, trigger + 23 * hour, 11 * hour + 23 * hour, 3)
+
+        assertEquals(trigger, MissedAlarms.missed(context)?.triggerAtMs)
     }
 
     @Test fun `unregistered alarm is reported as not allowed`() {

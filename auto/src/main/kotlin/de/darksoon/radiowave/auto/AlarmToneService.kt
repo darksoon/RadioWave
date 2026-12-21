@@ -9,7 +9,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
-import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.os.Build
@@ -17,6 +16,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -44,23 +44,39 @@ class AlarmToneService : Service() {
     private var tone: Ringtone? = null
     /** The tone is wanted but silenced for a phone call. */
     private var pausedForCall = false
+    /** elapsedRealtime when the tone started; caps the alarm including call pauses. */
+    private var ringStartedAt = 0L
     private var wakeLock: PowerManager.WakeLock? = null
     private val safetyStop = Runnable { command(AlarmCommand.TIMEOUT, null) }
     private val keepRinging = object : Runnable {
         override fun run() {
-            if (isCallActive()) {
-                // Never ring into a call: silence the tone, ring again once the call ended.
-                if (!pausedForCall) {
+            val action = AlarmTonePolicy.next(
+                inCall = AlarmCalls.isCallActive(this@AlarmToneService),
+                pausedForCall = pausedForCall,
+                sinceRingStartMs = SystemClock.elapsedRealtime() - ringStartedAt,
+            )
+            when (action) {
+                ToneAction.PAUSE -> {
+                    // Never ring into a call. The safety timer waits too, otherwise a long
+                    // call would end the alarm without it ever being heard.
                     pausedForCall = true
                     tone?.stop()
                     tone = null
+                    handler.removeCallbacks(safetyStop)
+                    acquireWakeLock(AlarmTonePolicy.MAX_SPAN_MS)
                 }
-            } else if (pausedForCall) {
-                pausedForCall = false
-                tone = createTone()?.also { it.play() }
-            } else {
+                ToneAction.STAY_PAUSED -> Unit
+                ToneAction.RESUME -> {
+                    pausedForCall = false
+                    tone = createTone()?.also { it.play() }
+                    scheduleSafetyStop(TONE_TIMEOUT_MS)
+                }
+                ToneAction.END -> {
+                    command(AlarmCommand.TIMEOUT, null)
+                    return
+                }
                 // Android 8.x has no looping ringtone: restart it.
-                tone?.let { if (!it.isPlaying) it.play() }
+                ToneAction.RING -> tone?.let { if (!it.isPlaying) it.play() }
             }
             handler.postDelayed(this, TONE_CHECK_MS)
         }
@@ -164,6 +180,7 @@ class AlarmToneService : Service() {
         tone?.stop()
         tone = ringtone
         pausedForCall = false
+        ringStartedAt = SystemClock.elapsedRealtime()
         // Already foreground (ARM); this only swaps in the text with the buttons.
         enterForeground(notification(getString(R.string.alarm_notification_fallback), withButtons = true))
         ringtone.play()
@@ -180,13 +197,6 @@ class AlarmToneService : Service() {
         pausedForCall = false
     }
 
-    private fun isCallActive(): Boolean =
-        getSystemService(AudioManager::class.java)?.mode in setOf(
-            AudioManager.MODE_IN_CALL,
-            AudioManager.MODE_IN_COMMUNICATION,
-            AudioManager.MODE_RINGTONE,
-        )
-
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         tone?.stop()
@@ -202,14 +212,14 @@ class AlarmToneService : Service() {
         handler.postDelayed(safetyStop, delayMs)
     }
 
-    private fun acquireWakeLock() {
-        if (wakeLock?.isHeld == true) return
-        wakeLock = getSystemService(PowerManager::class.java)
+    /** (Re-)acquires the wake lock for [timeoutMs]; not reference counted. */
+    private fun acquireWakeLock(timeoutMs: Long = ARMED_TIMEOUT_MS + TONE_TIMEOUT_MS) {
+        val lock = wakeLock ?: getSystemService(PowerManager::class.java)
             ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "RadioWave:alarmTone")
-            ?.apply {
-                setReferenceCounted(false)
-                acquire(ARMED_TIMEOUT_MS + TONE_TIMEOUT_MS)
-            }
+            ?.apply { setReferenceCounted(false) }
+            ?: return
+        lock.acquire(timeoutMs)
+        wakeLock = lock
     }
 
     private fun releaseWakeLock() {

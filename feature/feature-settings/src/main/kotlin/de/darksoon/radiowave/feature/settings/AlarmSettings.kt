@@ -266,7 +266,7 @@ private fun MissedAlarmCard(info: MissedAlarms.Missed, onOpenReliability: () -> 
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(top = 8.dp),
             ) {
-                if (info.reason != MissedAlarmReason.DEVICE_OFF) {
+                if (info.reason != MissedAlarmReason.DEVICE_OFF && info.reason != MissedAlarmReason.REBOOTED) {
                     Button(onClick = onOpenReliability) {
                         Text(stringResource(R.string.settings_alarm_reliability_action))
                     }

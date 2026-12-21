@@ -107,7 +107,10 @@
             android:excludeFromRecents="true"
             android:launchMode="singleInstance"
             android:taskAffinity=""
-            android:theme="@style/Theme.RadioWave" />
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/Theme.RadioWave"
+            tools:targetApi="27" />
 
         <!-- Radio alarm: "Off" in the "Snoozing until …" notification. -->
         <receiver
