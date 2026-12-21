@@ -95,6 +95,8 @@ class PlayerControllerImpl @Inject constructor(
     // Redirect targets of the neighbouring stations (opt-in "preload neighbouring stations",
     // see preload/StationPreloader). Empty unless that setting is on.
     private val preloadedRedirects: PreloadedRedirects = PreloadedRedirects(),
+    // Local stream memory: start reliability per URL and the adaptive buffer per station.
+    private val streamHealth: StreamHealthStore = StreamHealthStore.inMemory(),
 ) : PlayerController {
 
     private var exoPlayer: ExoPlayer? = null
@@ -194,6 +196,9 @@ class PlayerControllerImpl @Inject constructor(
     // True once ICY/ID3/Vorbis delivered a title in this station session: titles then come
     // from there only, not from MediaMetadata echoes or HLS #EXTINF lines.
     private var streamTitleSourceSeen = false
+    // Last playback state seen by the listener, to tell a rebuffer (READY → BUFFERING) from
+    // a start.
+    private var lastObservedPlaybackState = Player.STATE_IDLE
     private var analyticsListener: AnalyticsListener? = null
     // The EQ follows the output route (off on Bluetooth): checked on device callbacks and
     // every few seconds while playing.
@@ -331,7 +336,7 @@ class PlayerControllerImpl @Inject constructor(
     private var onSessionPlayerChanged: ((Player) -> Unit)? = null
 
     private fun getOrCreatePlayer(): ExoPlayer {
-        return exoPlayer ?: createPlayer(getSelectedBufferProfile()).also { player ->
+        return exoPlayer ?: createPlayer(getSelectedBufferProfile(_playerState.value.currentStation?.uuid)).also { player ->
             setupPlayerListeners(player)
             registerNetworkCallbackIfNeeded()
             registerAudioDeviceCallbackIfNeeded()
@@ -407,23 +412,13 @@ class PlayerControllerImpl @Inject constructor(
             .also { activeBufferProfile = bufferProfile }
     }
 
-    private fun getSelectedBufferProfile(): String {
-        if (isLowLoadModeEnabled()) {
-            return AppSettings.BUFFER_SMALL
-        }
-        if (isTimeshiftGuardEnabled()) {
-            return AppSettings.BUFFER_LARGE
-        }
-        val value = settingsState.value.bufferProfile
-        return when (value) {
-            AppSettings.BUFFER_SMALL,
-            AppSettings.BUFFER_MEDIUM,
-            AppSettings.BUFFER_LARGE,
-            -> value
-
-            else -> AppSettings.BUFFER_MEDIUM
-        }
-    }
+    private fun getSelectedBufferProfile(stationUuid: String?): String =
+        selectBufferProfile(
+            userProfile = settingsState.value.bufferProfile,
+            lowLoadMode = isLowLoadModeEnabled(),
+            timeshiftGuard = isTimeshiftGuardEnabled(),
+            stationBoosted = streamHealth.isBufferBoosted(stationUuid),
+        )
 
     private fun isThermalModeEnabled(): Boolean = settingsState.value.thermalMode
 
@@ -503,8 +498,8 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
-    private fun recreatePlayerForBufferProfileIfNeeded() {
-        val selectedProfile = getSelectedBufferProfile()
+    private fun recreatePlayerForBufferProfileIfNeeded(stationUuid: String?) {
+        val selectedProfile = getSelectedBufferProfile(stationUuid)
         if (activeBufferProfile == null || activeBufferProfile == selectedProfile) return
 
         // Detach listener BEFORE release so it doesn't get callbacks during teardown.
@@ -610,11 +605,23 @@ class PlayerControllerImpl @Inject constructor(
             }
 
             override fun onPlaybackStateChanged(state: Int) {
+                val previousState = lastObservedPlaybackState
+                lastObservedPlaybackState = state
                 if ((state == Player.STATE_BUFFERING || state == Player.STATE_READY) &&
                     blockPlaybackIfMobileDataForbidden()
                 ) return
                 when (state) {
                     Player.STATE_BUFFERING -> {
+                        // Checked before the restart flag is cleared: a restart's own
+                        // BUFFERING is no rebuffer.
+                        if (previousState == Player.STATE_READY &&
+                            player.playWhenReady &&
+                            currentStreamReachedReady &&
+                            !isInternalRestartInProgress &&
+                            !isStopping
+                        ) {
+                            onRebufferDuringPlayback()
+                        }
                         isInternalRestartInProgress = false
                         restartGuardJob?.cancel()
                         logDebug("Player: STATE_BUFFERING")
@@ -631,6 +638,9 @@ class PlayerControllerImpl @Inject constructor(
                         // FIX 2026-11-01 (Review P1-2/P3): a working stream ends the failure
                         // episode; earlier failed URLs get a new chance next time.
                         isPermanentPlaybackFailure = false
+                        if (!currentStreamReachedReady) {
+                            _playerState.value.currentStation?.streamUrl?.let(streamHealth::recordStartSuccess)
+                        }
                         currentStreamReachedReady = true
                         failedStreamUrls.clear()
                         streamFailoverJob?.cancel()
@@ -704,7 +714,7 @@ class PlayerControllerImpl @Inject constructor(
 
                 // Deliberately NOT reported to Radio Browser: its API has no "broken"
                 // endpoint (the former reportBrokenStream() upvoted the dead station).
-                failedStreamUrls.add(station.streamUrl)
+                markStreamUrlFailed(station.streamUrl)
                 if (failedStreamUrls.size >= maxFailedStreamUrls || reconnectAttempts >= maxReconnectAttempts) {
                     failPlayback(error, permanent)
                     return
@@ -856,6 +866,20 @@ class PlayerControllerImpl @Inject constructor(
         val title = StreamTitleExtractor.fromHlsSegmentTitle(segment.title) ?: return
         onStreamTitleCandidate(title)
     }
+
+    /** Remembers a stream URL as failed for this session and in the local reliability memory. */
+    private fun markStreamUrlFailed(url: String) {
+        failedStreamUrls.add(url)
+        // A device without working internet says nothing about the stream.
+        if (defaultNetworkValidated != false) streamHealth.recordStartFailure(url)
+    }
+
+    /** The buffer ran empty during playback (not at the start). */
+    private fun onRebufferDuringPlayback() {
+        val station = _playerState.value.currentStation ?: return
+        if (streamHealth.recordRebuffer(station.uuid)) {
+            logWarning("Repeated rebuffering on '${station.name}': larger buffer from its next start")
+        }
     }
 
     private fun maybeRecoverFromLostState(player: ExoPlayer, reason: String) {
@@ -1516,7 +1540,13 @@ class PlayerControllerImpl @Inject constructor(
             if (isStopping || userPausedPlayback || isPermanentPlaybackFailure) return@launch
             if (_playerState.value.currentStation?.streamUrl != station.streamUrl) return@launch
 
-            val alternative = selectFailoverStream(station, variants, failedStreamUrls)
+            val alternative = selectFailoverStream(
+                station,
+                variants,
+                failedStreamUrls,
+                isUnreliable = streamHealth::isUnreliable,
+                reliabilityScore = streamHealth::score,
+            )
             if (alternative == null) {
                 // FIX 2026-11-01 (Review P2-1): most stations have no known alternative URL.
                 // For a transient error (dead spot, tunnel) keep the v1.0.19 behaviour:
@@ -1967,7 +1997,7 @@ class PlayerControllerImpl @Inject constructor(
             }
             return
         }
-        recreatePlayerForBufferProfileIfNeeded()
+        recreatePlayerForBufferProfileIfNeeded(station.uuid)
 
         lastPlaybackResumedAtElapsedMs = null
         // A cover lookup for the previous station's song must not land on this one.
@@ -2510,6 +2540,9 @@ class PlayerControllerImpl @Inject constructor(
         onInStreamMetadata(metadata)
     }
 
+    @VisibleForTesting
+    internal fun testSelectedBufferProfile(stationUuid: String?): String = getSelectedBufferProfile(stationUuid)
+
     private fun logDebug(message: String) {
         if (isDebuggableApp) {
             Log.d(APP_LOG_TAG, message)
@@ -2676,6 +2709,8 @@ internal fun selectFailoverStream(
     station: Station,
     variants: List<Station>,
     failedStreamUrls: Set<String>,
+    isUnreliable: (String) -> Boolean = { false },
+    reliabilityScore: (String) -> Double = { 0.5 },
 ): Station? {
     if (station.isCustom || station.uuid.startsWith("custom-")) return null
     val identity = station.duplicateKey() ?: return null
@@ -2697,8 +2732,34 @@ internal fun selectFailoverStream(
             originalBitrate <= 0 || bitrate in 1..originalBitrate
         }
         .sortedWith(
-            compareByDescending<Station> { it.streamUrl.startsWith("https://", ignoreCase = true) }
-                .thenByDescending { it.bitrate ?: 0 },
+            // Streams that failed far more often than they worked on this device go last.
+            compareBy<Station> { isUnreliable(it.streamUrl) }
+                .thenByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
+                .thenByDescending { it.bitrate ?: 0 }
+                .thenByDescending { reliabilityScore(it.streamUrl) },
         )
         .firstOrNull()
 }
+
+/**
+ * Buffer profile for a start. Low-load mode (Android Auto, thermal) and the timeshift guard
+ * keep their meaning; a station that ran dry repeatedly ([stationBoosted]) gets at least
+ * the LARGE profile — the user's own choice only ever raises that, never lowers it.
+ */
+internal fun selectBufferProfile(
+    userProfile: String,
+    lowLoadMode: Boolean,
+    timeshiftGuard: Boolean,
+    stationBoosted: Boolean,
+): String {
+    val base = when {
+        lowLoadMode -> AppSettings.BUFFER_SMALL
+        timeshiftGuard -> AppSettings.BUFFER_LARGE
+        userProfile in KNOWN_BUFFER_PROFILES -> userProfile
+        else -> AppSettings.BUFFER_MEDIUM
+    }
+    return if (stationBoosted) AppSettings.BUFFER_LARGE else base
+}
+
+private val KNOWN_BUFFER_PROFILES =
+    setOf(AppSettings.BUFFER_SMALL, AppSettings.BUFFER_MEDIUM, AppSettings.BUFFER_LARGE)

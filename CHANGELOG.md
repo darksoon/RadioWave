@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - Song titles from HLS and Ogg streams: besides Shoutcast/Icecast (ICY) titles, the player now reads ID3 titles of HLS streams (title/artist frames, also packed as `title="…",artist="…"`), the title of HLS playlist lines when a stream sends nothing else, and the TITLE/ARTIST comments of Ogg Vorbis/Opus and FLAC streams. They go through the same steady-title handling, song history, Spotify button, cover lookup and “until the end of the track” sleep timer as ICY titles.
+- Adaptive buffer: a station whose buffer runs empty at least twice within 10 minutes while playing starts with the large buffer from its next start on, remembered on the device for three days. A larger buffer chosen in the settings always applies.
 
 ## [1.0.23] - 2026-12-21
 
