@@ -4,4 +4,12 @@
         <!-- Keep preference data out of cloud backup by default. -->
         <exclude domain="sharedpref" path="."/>
     </cloud-backup>
+    <device-transfer>
+        <!-- Only this file is excluded; everything else (DataStore settings, databases,
+             other preferences) still moves to a new phone as before. Bluetooth autoplay
+             stores device addresses of this phone's pairings, which mean nothing on the
+             new one, and its receiver component state is not transferred anyway
+             (RadioWaveApp re-applies it via BluetoothAutoplayStore.syncReceiver). -->
+        <exclude domain="sharedpref" path="bluetooth_autoplay.xml"/>
+    </device-transfer>
 </data-extraction-rules>

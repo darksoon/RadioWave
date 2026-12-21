@@ -910,6 +910,7 @@ private fun StationGridCard(
                 ) {
                     StationLogoImage(
                         imageUrl = station.faviconUrl,
+                        homepageUrl = station.homepageUrl,
                         contentDescription = station.name,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,

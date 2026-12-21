@@ -62,6 +62,8 @@ object AppSettings {
     const val KEY_CONFIRM_REMOVE_FAVORITE = "confirm_remove_favorite"
     const val KEY_REPORT_STATION_CLICKS = "report_station_clicks"
     const val KEY_ONLINE_COVER_LOOKUP = "online_cover_lookup"
+    // Fallback for missing station logos: read the logo from the station's homepage.
+    const val KEY_HOMEPAGE_LOGO_LOOKUP = "homepage_logo_lookup"
     // Local per-station song history ("Zuletzt gespielt"); never leaves the device.
     const val KEY_SONG_HISTORY_ENABLED = "song_history_enabled"
     const val KEY_FIRST_RUN_ONBOARDING_DONE = "first_run_onboarding_done"

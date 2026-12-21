@@ -3,14 +3,25 @@
 package de.darksoon.radiowave
 
 import android.app.Application
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
 import de.darksoon.radiowave.core.cast.CastManager
+import de.darksoon.radiowave.core.data.bluetooth.BluetoothAutoplayStore
 import de.darksoon.radiowave.core.data.policy.BlockedStationPurger
+import de.darksoon.radiowave.core.data.repository.RecentRepository
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
 import de.darksoon.radiowave.core.data.repository.SongHistoryRepository
 import de.darksoon.radiowave.core.data.repository.StationMirrorRepository
 import de.darksoon.radiowave.core.data.update.LocalIssueReporter
 import de.darksoon.radiowave.core.player.AlarmScheduler
+import de.darksoon.radiowave.core.player.RadioPlayerManager
 import de.darksoon.radiowave.core.player.SongHistoryRecorder
+import de.darksoon.radiowave.core.ui.logo.HomepageLogoLoader
+import de.darksoon.radiowave.core.ui.logo.HomepageLogos
+import de.darksoon.radiowave.core.ui.shortcut.StationShortcuts
 import dagger.hilt.android.HiltAndroidApp
 import de.darksoon.radiowave.feature.widget.FavoritesWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
@@ -21,9 +32,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import okhttp3.OkHttpClient
 
 @HiltAndroidApp
-class RadioWaveApp : Application() {
+class RadioWaveApp : Application(), SingletonImageLoader.Factory {
     @Inject
     lateinit var castManager: CastManager
 
@@ -48,7 +60,55 @@ class RadioWaveApp : Application() {
     @Inject
     lateinit var songHistoryRepository: SongHistoryRepository
 
+    @Inject
+    lateinit var okHttpClient: OkHttpClient
+
+    @Inject
+    lateinit var recentRepository: RecentRepository
+
+    @Inject
+    lateinit var radioPlayerManager: RadioPlayerManager
+
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Inject
+    lateinit var bluetoothAutoplayStore: BluetoothAutoplayStore
+
+    /**
+     * Homepage-logo fallback. Reads the settings store on every decision (DataStore caches
+     * after the first read), so a cold start never contacts a homepage before the privacy
+     * switch is known.
+     */
+    private val homepageLogoLoader: HomepageLogoLoader by lazy {
+        HomepageLogos.createLoader(
+            context = this,
+            okHttpClient = okHttpClient,
+            isEnabled = { settingsRepository.data.first().homepageLogoLookup },
+            isNetworkAllowed = { isHomepageNetworkAllowed(settingsRepository.data.first().allowMobileData) },
+        )
+    }
+
+    /** App-wide Coil loader: Coil defaults plus the station-homepage logo fallback. */
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        HomepageLogos.newImageLoader(context, homepageLogoLoader)
+
+    /**
+     * Validated internet only (no captive portal, no offline network); with "Wi-Fi only"
+     * only Wi-Fi/Ethernet — same rule as the playback data lock.
+     */
+    private fun isHomepageNetworkAllowed(allowMobileData: Boolean): Boolean {
+        val manager = getSystemService(ConnectivityManager::class.java) ?: return false
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+            !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        ) {
+            return false
+        }
+        return allowMobileData ||
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -61,8 +121,38 @@ class RadioWaveApp : Application() {
         // cache. Must stay after applyPersistedLanguage(): the first DataStore access
         // runs the SharedPreferences migration, which deletes the legacy file it reads.
         applicationScope.launch { settingsRepository.warmUpInitialSnapshot() }
+        // Homepage logos switched off: forget the results and drop the cached logos.
+        applicationScope.launch {
+            settingsRepository.data.map { it.homepageLogoLookup }.distinctUntilChanged().collect { enabled ->
+                if (!enabled) {
+                    val imageLoader = SingletonImageLoader.get(this@RadioWaveApp)
+                    homepageLogoLoader.clearAll(imageLoader.diskCache, imageLoader.memoryCache)
+                }
+            }
+        }
+        // Component state of the Bluetooth-autoplay receiver is not part of backups or
+        // device transfer; re-apply it from the stored setting.
+        applicationScope.launch { bluetoothAutoplayStore.syncReceiver() }
         // Home-screen widget follows favorites and playback (event-driven, no-op without widget).
         favoritesWidgetUpdater.start(applicationScope)
+        // Quick-settings tile follows playback (label = station, active while playing).
+        applicationScope.launch {
+            radioPlayerManager.playerState
+                .map { state ->
+                    (state.isPlaying || state.isLoading || state.isBuffering) to state.currentStation?.name
+                }
+                .distinctUntilChanged()
+                .collect { PlaybackTileService.requestUpdate(this@RadioWaveApp) }
+        }
+        // Launcher shortcuts for the last played stations (long-press on the app icon).
+        applicationScope.launch {
+            recentRepository.getRecentStations(limit = StationShortcuts.MAX_RECENT)
+                .distinctUntilChanged { old, new ->
+                    old.map { listOf(it.uuid, it.name, it.faviconUrl, it.streamUrl) } ==
+                        new.map { listOf(it.uuid, it.name, it.faviconUrl, it.streamUrl) }
+                }
+                .collect { stations -> StationShortcuts.publishRecent(this@RadioWaveApp, stations) }
+        }
         // Local song history ("Zuletzt gespielt"): records stable title changes of the playing
         // station; entries older than 30 days are removed at every start as well.
         songHistoryRecorder.start(applicationScope)

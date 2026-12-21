@@ -13,6 +13,8 @@ dependencies {
     implementation(project(":core:core-network"))
     
     implementation(libs.kotlinx.coroutines.android)
+    // ShortcutManagerCompat: BlockedStationPurger disables shortcuts of blocked stations.
+    implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.datastore.preferences)
     // Reuses the same Json { ignoreUnknownKeys = true; coerceInputValues = true } singleton
     // NetworkModule provides for Retrofit — see FavoriteRepositoryImpl's favorites export/import.

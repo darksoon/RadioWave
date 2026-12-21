@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.AddToHomeScreen
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccessTime
@@ -110,6 +111,7 @@ import de.darksoon.radiowave.core.ui.components.StationNameText
 import de.darksoon.radiowave.core.ui.components.asSafeHttpImageUrl
 import de.darksoon.radiowave.core.ui.components.StreamQualityBadge
 import de.darksoon.radiowave.core.ui.R as CoreUiR
+import de.darksoon.radiowave.core.ui.shortcut.rememberAddToHomeScreen
 import de.darksoon.radiowave.core.ui.theme.DarkBackground
 import de.darksoon.radiowave.core.ui.theme.DarkSurface
 import de.darksoon.radiowave.core.ui.theme.ErrorSoft
@@ -162,6 +164,7 @@ fun PlayerScreen(
     // LocalContextGetResourceValueCall flags Context.getString from LocalContext.current).
     val resources = LocalResources.current
     var showSleepTimerDialog by remember { mutableStateOf(false) }
+    val addToHomeScreen = rememberAddToHomeScreen()
     var showCustomSleepTimerDialog by rememberSaveable { mutableStateOf(false) }
     val isPlaying = playerState.isPlaying
     // "Previous" walks the favorites while one plays, otherwise the playback history.
@@ -352,6 +355,23 @@ fun PlayerScreen(
                                         CastButtonFactory.setUpMediaRouteButton(castContext, this)
                                     }
                                 },
+                            )
+                        }
+                    }
+                    if (addToHomeScreen != null) {
+                        Surface(
+                            onClick = { addToHomeScreen(station) },
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.06f),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.AddToHomeScreen,
+                                contentDescription = stringResource(CoreUiR.string.core_ui_add_to_home_screen),
+                                tint = Color.White.copy(alpha = 0.9f),
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .padding(6.dp)
+                                    .minimumInteractiveComponentSize(),
                             )
                         }
                     }
@@ -1232,6 +1252,7 @@ private fun SimilarStationTile(
             )
             StationLogoImage(
                 imageUrl = station.faviconUrl,
+                homepageUrl = station.homepageUrl,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
             )

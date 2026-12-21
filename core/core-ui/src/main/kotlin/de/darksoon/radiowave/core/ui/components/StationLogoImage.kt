@@ -11,8 +11,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
 import coil3.request.CachePolicy
@@ -21,6 +24,7 @@ import coil3.request.allowHardware
 import coil3.request.crossfade
 import coil3.size.Precision
 import coil3.size.Scale
+import de.darksoon.radiowave.core.ui.logo.HomepageLogo
 
 /**
  * Station artwork URLs (`favicon`) come from the community-editable Radio Browser API, the
@@ -40,20 +44,31 @@ fun String?.asSafeHttpImageUrl(): String? {
     return if (scheme == "http" || scheme == "https") this else null
 }
 
+/**
+ * Station logo. With [homepageUrl], a missing or broken [imageUrl] falls back to the logo
+ * found on the station's homepage ([HomepageLogo], resolved and cached by the app-wide
+ * image loader; subject to the privacy switch and the Wi-Fi-only rule).
+ */
 @Composable
 fun StationLogoImage(
     imageUrl: String?,
     contentDescription: String?,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
+    homepageUrl: String? = null,
     loading: @Composable () -> Unit = {},
     error: @Composable () -> Unit = loading,
 ) {
     val context = LocalContext.current
     val safeImageUrl = imageUrl.asSafeHttpImageUrl()
-    val request = remember(safeImageUrl, context) {
+    val safeHomepageUrl = homepageUrl.asSafeHttpImageUrl()
+    var useHomepage by remember(safeImageUrl, safeHomepageUrl) {
+        mutableStateOf(safeImageUrl == null && safeHomepageUrl != null)
+    }
+    val model: Any? = if (useHomepage && safeHomepageUrl != null) HomepageLogo(safeHomepageUrl) else safeImageUrl
+    val request = remember(model, context) {
         ImageRequest.Builder(context)
-            .data(safeImageUrl)
+            .data(model)
             .crossfade(200)
             .memoryCachePolicy(CachePolicy.ENABLED)
             .diskCachePolicy(CachePolicy.ENABLED)
@@ -66,6 +81,10 @@ fun StationLogoImage(
     }
     val painter = rememberAsyncImagePainter(model = request)
     val state by painter.state.collectAsState()
+    val canFallBack = !useHomepage && safeHomepageUrl != null
+    LaunchedEffect(state, canFallBack) {
+        if (canFallBack && state is AsyncImagePainter.State.Error) useHomepage = true
+    }
 
     Box(modifier = modifier) {
         Image(
@@ -76,7 +95,7 @@ fun StationLogoImage(
         )
 
         when (state) {
-            is AsyncImagePainter.State.Error -> error()
+            is AsyncImagePainter.State.Error -> if (canFallBack) loading() else error()
             is AsyncImagePainter.State.Loading -> loading()
             else -> Unit
         }

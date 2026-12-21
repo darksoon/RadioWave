@@ -726,6 +726,14 @@ fun SettingsScreen(
             )
         },
         SettingsEntry(
+            key = "bluetooth_autoplay",
+            category = SettingsCategory.CAR,
+            searchTerms = listOf(R.string.settings_bt_autoplay_title, R.string.settings_bt_autoplay_subtitle),
+        ) {
+            val favorites by viewModel.alarmStations.collectAsStateWithLifecycle()
+            BluetoothAutoplaySettings(favorites = favorites)
+        },
+        SettingsEntry(
             key = "DATA_0",
             category = SettingsCategory.NETWORK,
             searchTerms = listOf(R.string.settings_mobile_data_title, R.string.settings_mobile_data_subtitle),
@@ -814,6 +822,18 @@ fun SettingsScreen(
             searchTerms = listOf(R.string.settings_now_playing_title, R.string.settings_now_playing_subtitle),
         ) {
             NowPlayingRecognitionSettings(onlineCoverLookup = settingsFlow.value.onlineCoverLookup)
+        },
+        SettingsEntry(
+            key = "homepage_logo_lookup",
+            category = SettingsCategory.PRIVACY,
+            searchTerms = listOf(R.string.settings_homepage_logo_title, R.string.settings_homepage_logo_subtitle),
+        ) {
+            SettingToggleRow(
+                title = stringResource(R.string.settings_homepage_logo_title),
+                subtitle = stringResource(R.string.settings_homepage_logo_subtitle),
+                checked = settingsFlow.value.homepageLogoLookup,
+                onCheckedChange = { checked -> viewModel.setHomepageLogoLookup(checked) },
+            )
         },
         SettingsEntry(
             key = "DATA_5",

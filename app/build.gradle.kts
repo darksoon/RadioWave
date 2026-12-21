@@ -87,6 +87,8 @@ dependencies {
     implementation(project(":core:core-podcast"))
 
     implementation(libs.media3.cast)
+    // Shared OkHttpClient (core-network) handed to the homepage-logo image loader.
+    implementation(libs.okhttp)
     implementation(libs.google.material)
     
     implementation(project(":feature:feature-home"))

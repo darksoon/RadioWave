@@ -95,6 +95,8 @@
     <string name="settings_report_station_clicks_subtitle">Zählt einen erfolgreichen Senderstart einmal für die Beliebtheitsliste der Community. Übermittelt nur die Sender-ID.</string>
     <string name="settings_online_cover_lookup_title">Song-Cover online suchen</string>
     <string name="settings_online_cover_lookup_subtitle">Sendet Interpret und Titel des laufenden Songs an die iTunes Search API. Wenn deaktiviert, wird das Senderlogo angezeigt.</string>
+    <string name="settings_homepage_logo_title">Fehlende Senderlogos auf der Sender-Website suchen</string>
+    <string name="settings_homepage_logo_subtitle">Hat ein Sender im Verzeichnis kein Logo oder lädt es nicht, ruft RadioWave direkt die Homepage des Senders auf und nutzt deren Symbol. Der Webserver des Senders sieht dabei deine IP-Adresse. Nicht über mobile Daten, wenn die Wiedergabe nur über WLAN erlaubt ist.</string>
     <string name="settings_song_history_title">Songverlauf speichern</string>
     <string name="settings_song_history_subtitle">Merkt sich die Songs, die ein Sender beim Zuhören gespielt hat (bis zu 200 je Sender, 30 Tage), zu sehen unter „Zuletzt gespielt“ im Player. Wird nur auf diesem Gerät gespeichert und ist nicht Teil der Favoriten-Sicherung. Ausschalten löscht vorhandene Einträge nicht – dafür „Songverlauf löschen“ nutzen.</string>
     <string name="settings_song_history_clear">Songverlauf löschen</string>
@@ -305,4 +307,21 @@
     <string name="settings_now_playing_disclosure_text">Wozu: um den Song anzuzeigen, den dein Pixel mit „Now Playing“ erkannt hat, solange ein Sender keinen eigenen Titel sendet.\n\nWas RadioWave liest: nur den Titel der „Now Playing“-Benachrichtigung (Titel und Interpret). Alle anderen Benachrichtigungen werden ungelesen verworfen.\n\nWas damit passiert: Der Song wird im Speicher gehalten und im Player angezeigt; ist „Songverlauf speichern“ an, wird er wie andere Songs auf diesem Gerät gespeichert. Die Benachrichtigungen selbst werden nicht gespeichert, und nichts wird an RadioWave oder Dritte gesendet.\n\nAls Nächstes fragt Android, ob RadioWave Zugriff auf Benachrichtigungen bekommen soll. Du kannst ihn jederzeit wieder entziehen.</string>
     <string name="settings_now_playing_disclosure_covers">„Song-Cover online suchen“ ist an: Wie bei Sendertiteln werden Interpret und Titel eines erkannten Songs an die iTunes Search API gesendet, um das Cover zu finden.</string>
     <string name="settings_now_playing_disclosure_continue">Weiter</string>
+    <!-- Bluetooth autoplay -->
+    <string name="settings_bt_autoplay_title">Radio starten, wenn Bluetooth verbindet</string>
+    <string name="settings_bt_autoplay_subtitle">Verbindet sich eines der unten gewählten Geräte (Kopfhörer, Lautsprecher, Autoradio), startet der zuletzt gehörte oder der unten gewählte Sender. Für Android Auto gibt es oben eine eigene Einstellung.</string>
+    <string name="settings_bt_autoplay_permission">RadioWave braucht die Berechtigung „Geräte in der Nähe“, um Bluetooth-Verbindungen zu erkennen. Schalte den Schalter erneut ein oder erlaube sie in den App-Einstellungen.</string>
+    <string name="settings_bt_autoplay_no_devices">Keine gekoppelten Audiogeräte. Kopple zuerst Kopfhörer, Lautsprecher oder Autoradio in den Bluetooth-Einstellungen.</string>
+    <string name="settings_bt_autoplay_station_title">Sender zum Starten</string>
+    <string name="settings_bt_autoplay_limits">Verbindungen, die nach wenigen Sekunden wieder abbrechen, werden ignoriert, ebenso ein Gerät, das das Radio in den letzten zwei Minuten schon gestartet hat; während eines Anrufs, wenn schon etwas anderes spielt oder Android Auto verbunden ist, startet nichts. Ab Android 12 lässt Android eine App die Wiedergabe im Hintergrund meist nicht selbst starten: Dann erscheint stattdessen eine Benachrichtigung, ein Tippen startet das Radio. Gerätenamen bleiben auf diesem Gerät.</string>
+    <string name="settings_bt_device_headphones">Kopfhörer oder Headset</string>
+    <string name="settings_bt_device_speaker">Lautsprecher</string>
+    <string name="settings_bt_device_car">Autoradio</string>
+    <string name="settings_bt_device_other">Audiogerät</string>
+    <string name="settings_bt_autoplay_open_app_settings">App-Berechtigungen</string>
+    <string name="settings_bt_autoplay_open_app_settings_subtitle">Erlaube in den App-Einstellungen unter Berechtigungen „Geräte in der Nähe“.</string>
+    <string name="settings_bt_autoplay_open_app_settings_action">Öffnen</string>
+    <string name="settings_bt_autoplay_notifications_off">Benachrichtigungen sind für RadioWave aus. Ab Android 12 kann das Radio meist nicht selbst starten, es erscheint nur eine Benachrichtigung zum Antippen – ohne Benachrichtigungen passiert nichts.</string>
+    <string name="settings_bt_autoplay_notifications_title">Benachrichtigungen erlauben</string>
+    <string name="settings_bt_autoplay_notifications_subtitle">Nötig für die Benachrichtigung „Tippen, um das Radio zu starten“.</string>
 </resources>

@@ -8,6 +8,10 @@ import de.darksoon.radiowave.core.database.dao.RecentDao
 import de.darksoon.radiowave.core.database.dao.SongHistoryDao
 import de.darksoon.radiowave.core.database.dao.StationDao
 import de.darksoon.radiowave.core.model.Station
+import de.darksoon.radiowave.core.model.StationShortcutIds
+import android.content.Context
+import androidx.core.content.pm.ShortcutManagerCompat
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -21,6 +25,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class BlockedStationPurger @Inject constructor(
+    @param:ApplicationContext private val context: Context,
     private val stationDao: StationDao,
     private val favoriteDao: FavoriteDao,
     private val recentDao: RecentDao,
@@ -40,6 +45,41 @@ class BlockedStationPurger @Inject constructor(
             }
         }
         clearBlockedLastStation()
+        disableBlockedShortcuts()
+    }
+
+    /**
+     * Home-screen shortcuts (pinned or dynamic) carry their own copy of the station, so a
+     * station blocked after the shortcut was made would stay one tap away. Full rule match
+     * on the copy in the shortcut intent; pinned ones are disabled (only the user can
+     * remove them), dynamic ones removed.
+     */
+    private fun disableBlockedShortcuts() {
+        runCatching {
+            val shortcuts = ShortcutManagerCompat.getShortcuts(
+                context,
+                ShortcutManagerCompat.FLAG_MATCH_PINNED or ShortcutManagerCompat.FLAG_MATCH_DYNAMIC,
+            )
+            val blockedIds = shortcuts.mapNotNull { shortcut ->
+                val uuid = StationShortcutIds.stationUuid(shortcut.id) ?: return@mapNotNull null
+                val intent = shortcut.intent
+                val station = Station(
+                    uuid = uuid,
+                    name = intent.getStringExtra(StationShortcutIds.EXTRA_STATION_NAME).orEmpty(),
+                    streamUrl = intent.getStringExtra(StationShortcutIds.EXTRA_STREAM_URL).orEmpty(),
+                    faviconUrl = intent.getStringExtra(StationShortcutIds.EXTRA_FAVICON_URL),
+                    homepageUrl = intent.getStringExtra(StationShortcutIds.EXTRA_HOMEPAGE_URL),
+                    country = intent.getStringExtra(StationShortcutIds.EXTRA_COUNTRY),
+                )
+                shortcut.id.takeIf { uuid in StationDirectoryBlocklist.blockedUuids || StationDirectoryBlocklist.isBlocked(station) }
+            }.distinct()
+            if (blockedIds.isNotEmpty()) {
+                ShortcutManagerCompat.removeDynamicShortcuts(context, blockedIds)
+                ShortcutManagerCompat.disableShortcuts(context, blockedIds, null)
+            }
+        }.onFailure {
+            android.util.Log.w("RadioWave", "Blocked-shortcut check failed: ${it.message}")
+        }
     }
 
     /**
@@ -73,3 +113,4 @@ class BlockedStationPurger @Inject constructor(
         }
     }
 }
+

@@ -59,4 +59,8 @@
     <string name="alarm_screen_tone">The station could not be reached, the alarm tone is ringing instead.</string>
     <string name="alarm_screen_snooze">Snooze · %1$d min</string>
     <string name="alarm_screen_off">Turn off</string>
+    <!-- Quick-settings tile (PlaybackTileService). -->
+    <string name="tile_label" translatable="false">RadioWave</string>
+    <string name="tile_playing">Playing</string>
+    <string name="tile_paused">Paused</string>
 </resources>
