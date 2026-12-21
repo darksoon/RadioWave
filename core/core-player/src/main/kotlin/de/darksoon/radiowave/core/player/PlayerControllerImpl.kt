@@ -19,18 +19,22 @@ import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Metadata
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
-import androidx.media3.extractor.metadata.icy.IcyInfo
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.hls.HlsManifest
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -187,6 +191,10 @@ class PlayerControllerImpl @Inject constructor(
         .addInterceptor(preloadedRedirects)
         .build()
     private val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // True once ICY/ID3/Vorbis delivered a title in this station session: titles then come
+    // from there only, not from MediaMetadata echoes or HLS #EXTINF lines.
+    private var streamTitleSourceSeen = false
+    private var analyticsListener: AnalyticsListener? = null
     // The EQ follows the output route (off on Bluetooth): checked on device callbacks and
     // every few seconds while playing.
     private val equalizerRouteMonitor = EqualizerRouteMonitor(
@@ -502,6 +510,8 @@ class PlayerControllerImpl @Inject constructor(
         // Detach listener BEFORE release so it doesn't get callbacks during teardown.
         exoPlayer?.let { p -> exoPlayerListener?.let { p.removeListener(it) } }
         exoPlayerListener = null
+        exoPlayer?.let { p -> analyticsListener?.let { p.removeAnalyticsListener(it) } }
+        analyticsListener = null
         // Without the listener no "stopped playing" event arrives for the old player, so
         // end what it started here; the new player restarts both once it plays.
         equalizerRouteMonitor.stop()
@@ -716,8 +726,13 @@ class PlayerControllerImpl @Inject constructor(
                 }
                 val station = _playerState.value.currentStation
                 val stationName = station?.name?.trim()
+                // Once ICY/ID3/Vorbis titles arrive (onMetadata, audio format), title and
+                // artist come only through the TitleStabilizer path; here they would be the
+                // unsmoothed echo of the same frames. The station name (the MediaItem title
+                // that masks in-stream titles) is never a song title.
                 val title = metadata.title?.toString()?.trim()
-                val artist = metadata.artist?.toString()?.trim()
+                    ?.takeUnless { streamTitleSourceSeen || it.equals(stationName, ignoreCase = true) }
+                val artist = metadata.artist?.toString()?.trim()?.takeUnless { streamTitleSourceSeen }
                 // publishNowPlayingMetadata writes `liveArt ?: favicon` back onto the
                 // MediaItem, and replaceMediaItem re-fires this callback with that
                 // combined metadata — so the station favicon comes back around as
@@ -778,8 +793,14 @@ class PlayerControllerImpl @Inject constructor(
             }
 
             override fun onMetadata(metadata: Metadata) {
-                val streamTitle = extractStreamTitle(metadata) ?: return
-                onStreamTitleCandidate(streamTitle)
+                // ICY, ID3 (HLS/TS/ADTS) and Vorbis comments, see StreamTitleExtractor.
+                onInStreamMetadata(metadata)
+            }
+
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                if (reason == Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE) {
+                    maybeUseHlsSegmentTitle(player)
+                }
             }
 
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -797,6 +818,44 @@ class PlayerControllerImpl @Inject constructor(
         }
         exoPlayerListener = listener
         player.addListener(listener)
+
+        // Static metadata of the audio format: Vorbis comments of Ogg/Opus/FLAC streams (and
+        // the new comments of a chained Ogg stream) or an ID3 header. It never reaches
+        // onMetadata.
+        analyticsListener?.let { player.removeAnalyticsListener(it) }
+        val analytics = object : AnalyticsListener {
+            override fun onAudioInputFormatChanged(
+                eventTime: AnalyticsListener.EventTime,
+                format: Format,
+                decoderReuseEvaluation: DecoderReuseEvaluation?,
+            ) {
+                format.metadata?.let { onInStreamMetadata(it) }
+            }
+        }
+        analyticsListener = analytics
+        player.addAnalyticsListener(analytics)
+    }
+
+    private fun onInStreamMetadata(metadata: Metadata) {
+        val streamTitle = StreamTitleExtractor.fromMetadata(metadata) ?: return
+        streamTitleSourceSeen = true
+        onStreamTitleCandidate(streamTitle)
+    }
+
+    /**
+     * HLS without ID3 titles: some packagers write the song into the `#EXTINF` line. On each
+     * playlist refresh the segment at the playback position is looked up (no extra timer).
+     */
+    private fun maybeUseHlsSegmentTitle(player: ExoPlayer) {
+        if (streamTitleSourceSeen) return
+        val manifest = player.currentManifest as? HlsManifest ?: return
+        val segments = manifest.mediaPlaylist.segments
+        if (segments.isEmpty()) return
+        val positionUs = player.currentPosition.coerceAtLeast(0L) * 1_000L
+        val segment = segments.lastOrNull { it.relativeStartTimeUs <= positionUs } ?: segments.first()
+        val title = StreamTitleExtractor.fromHlsSegmentTitle(segment.title) ?: return
+        onStreamTitleCandidate(title)
+    }
     }
 
     private fun maybeRecoverFromLostState(player: ExoPlayer, reason: String) {
@@ -912,44 +971,6 @@ class PlayerControllerImpl @Inject constructor(
             // station carries a different streamUrl.
             restartStream(player, currentStation)
         }
-    }
-
-    private fun extractStreamTitle(metadata: Metadata): String? {
-        for (index in 0 until metadata.length()) {
-            val entry = metadata[index]
-
-            if (entry is IcyInfo) {
-                // Prefer the typed IcyInfo.title field — stable across Media3 versions.
-                val title = entry.title?.trim()
-                if (!title.isNullOrBlank()) {
-                    return title
-                }
-                // Fallback: some stations send raw ICY data not parsed into .title.
-                // Use toString() only as a last resort and only for IcyInfo entries.
-                val fromRaw = extractStreamTitleFromIcyText(entry.toString())
-                if (!fromRaw.isNullOrBlank()) {
-                    return fromRaw
-                }
-                // StreamTitle='' (explicitly empty, not just absent): handed on as "" so the
-                // TitleStabilizer can clear a stale song after its hold time.
-                if (entry.title != null) return ""
-                // Don't fall through to the generic regex path for IcyInfo entries;
-                // we've already exhausted its typed API.
-                continue
-            }
-        }
-        return null
-    }
-
-    /**
-     * Parses `StreamTitle='...'` from raw ICY metadata text.
-     * Only called as a last resort when [IcyInfo.title] returns null/blank.
-     * The toString() format of [IcyInfo] is not a guaranteed API surface — if a
-     * future Media3 version changes it this falls back to null gracefully.
-     */
-    private fun extractStreamTitleFromIcyText(text: String): String? {
-        return STREAM_TITLE_REGEX.find(text)?.groupValues?.getOrNull(1)?.trim()
-            ?.takeUnless { it.isBlank() }
     }
 
     /**
@@ -1929,6 +1950,7 @@ class PlayerControllerImpl @Inject constructor(
         userPausedPlayback = false
         isStopping = false
         clickRegisteredForCurrentSession = false
+        streamTitleSourceSeen = false
 
         if (blockPlaybackIfMobileDataForbidden(station)) return
 
@@ -2258,6 +2280,8 @@ class PlayerControllerImpl @Inject constructor(
         // Detach listener before release to avoid callbacks during/after teardown.
         exoPlayer?.let { p -> exoPlayerListener?.let { p.removeListener(it) } }
         exoPlayerListener = null
+        exoPlayer?.let { p -> analyticsListener?.let { p.removeAnalyticsListener(it) } }
+        analyticsListener = null
         equalizerController.release()
         exoPlayer?.release()
         exoPlayer = null
@@ -2481,6 +2505,11 @@ class PlayerControllerImpl @Inject constructor(
         startBufferingWatchdog(player)
     }
 
+    @VisibleForTesting
+    internal fun testOnInStreamMetadata(metadata: Metadata) {
+        onInStreamMetadata(metadata)
+    }
+
     private fun logDebug(message: String) {
         if (isDebuggableApp) {
             Log.d(APP_LOG_TAG, message)
@@ -2547,9 +2576,6 @@ class PlayerControllerImpl @Inject constructor(
         const val EQUALIZER_ROUTE_CHECK_INTERVAL_MS = 3_000L
         // Bluetooth shows up as a device before media is routed to it.
         const val EQUALIZER_ROUTE_SETTLE_DELAY_MS = 1_000L
-        // Hoisted regexes — compiled once, reused across all ICY metadata frames.
-        val STREAM_TITLE_REGEX = Regex("(?i)StreamTitle='([^']*)'")
-
         // Resolved by class name so core-player doesn't depend on the auto module.
         // The unified Media3 MediaLibraryService lives in the auto module today;
         // a rename/move to a core-player-resident class is a follow-up.
