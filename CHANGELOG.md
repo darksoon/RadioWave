@@ -20,6 +20,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 - Radio alarm: the fallback alarm tone falls silent during a phone call and rings again afterwards (for up to 30 minutes after it started); the alarm screen no longer appears when the alarm fires during a call or while it is switched off. Only real phone calls count, not voice or video calls in messenger apps.
+- Radio alarm: if the alarm station stops playing within the first five minutes (lost connection) and is not back after 30 seconds, the fallback alarm tone rings after all. During these minutes the alarm keeps running as a foreground service with “Snooze” and “Off”.
 
 ## [1.0.23] - 2026-12-21
 
