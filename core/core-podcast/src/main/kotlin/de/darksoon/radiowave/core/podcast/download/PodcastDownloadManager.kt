@@ -18,6 +18,7 @@ import de.darksoon.radiowave.core.podcast.db.PodcastDao
 import de.darksoon.radiowave.core.podcast.model.DownloadStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -61,15 +62,20 @@ class PodcastDownloadManager(
 
     val allowMobileData = settings.allowMobileData
 
-    init {
-        // Leftovers of a download deleted while its job was still writing.
-        scope.launch {
-            runCatching {
-                val known = dao.getDownloads().mapTo(HashSet()) { it.episodeId }
-                files.deleteOrphans(known)
-            }.onFailure { Log.w(LOG_TAG, "Could not clean up the download folder", it) }
-        }
+    /**
+     * Leftovers of a download deleted while its job was still writing. It reads the rows once
+     * and then deletes every file without one, so a download queued in between would lose its
+     * file: [enqueue] waits for it.
+     */
+    private val startupCleanup: Job = scope.launch {
+        runCatching {
+            val known = dao.getDownloads().mapTo(HashSet()) { it.episodeId }
+            files.deleteOrphans(known)
+        }.onFailure { Log.w(LOG_TAG, "Could not clean up the download folder", it) }
     }
+
+    /** Returns once the startup cleanup of the download folder is done. */
+    internal suspend fun awaitStartupCleanup() = startupCleanup.join()
 
     /** Recomputed whenever a download starts, finishes or is deleted. */
     fun observeStorage(): Flow<DownloadStorage> = dao.observeDownloads()
@@ -83,6 +89,7 @@ class PodcastDownloadManager(
         .flowOn(Dispatchers.IO)
 
     suspend fun enqueue(episodeId: Long, automatic: Boolean = false): EnqueueResult = withContext(Dispatchers.IO) {
+        awaitStartupCleanup()
         val episode = dao.getEpisode(episodeId)?.episode ?: return@withContext EnqueueResult.UnknownEpisode
         if (!DownloadPolicy.isDownloadable(episode.audioUrl, episode.mimeType)) return@withContext EnqueueResult.NotDownloadable
         val existing = dao.getDownload(episodeId)
