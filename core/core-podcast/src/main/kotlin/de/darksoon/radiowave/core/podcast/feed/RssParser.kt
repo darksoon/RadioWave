@@ -29,10 +29,19 @@ class RssParser {
 
     fun parse(bytes: ByteArray, baseUrl: String? = null): ParsedFeed {
         XmlSafety.requireNoEntityDeclarations(bytes)
-        return parse(ByteArrayInputStream(stripLeadingJunk(bytes)), baseUrl)
+        return parse(ByteArrayInputStream(stripLeadingJunk(bytes)), baseUrl, headerOnly = false)
     }
 
-    private fun parse(input: InputStream, baseUrl: String?): ParsedFeed {
+    /**
+     * Channel metadata only (title, author, artwork, categories …): stops at the first
+     * `<item>`, so [bytes] may be just the beginning of a large feed. Episodes stay empty.
+     */
+    fun parseHeader(bytes: ByteArray, baseUrl: String? = null): ParsedFeed {
+        XmlSafety.requireNoEntityDeclarations(bytes)
+        return parse(ByteArrayInputStream(stripLeadingJunk(bytes)), baseUrl, headerOnly = true)
+    }
+
+    private fun parse(input: InputStream, baseUrl: String?, headerOnly: Boolean): ParsedFeed {
         val parser = Xml.newPullParser()
         try {
             parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
@@ -42,7 +51,7 @@ class RssParser {
             HTML_ENTITIES.forEach { (name, value) ->
                 runCatching { parser.defineEntityReplacementText(name, value) }
             }
-            return readDocument(parser, baseUrl)
+            return readDocument(parser, baseUrl, headerOnly)
         } catch (e: XmlPullParserException) {
             throw FeedParseException("Malformed feed: ${e.message}", e)
         } catch (e: IOException) {
@@ -55,13 +64,13 @@ class RssParser {
         }
     }
 
-    private fun readDocument(parser: XmlPullParser, baseUrl: String?): ParsedFeed {
+    private fun readDocument(parser: XmlPullParser, baseUrl: String?, headerOnly: Boolean): ParsedFeed {
         var event = parser.eventType
         while (event != XmlPullParser.END_DOCUMENT) {
             if (event == XmlPullParser.START_TAG) {
                 when (parser.name.lowercase(Locale.ROOT)) {
                     "rss", "rdf" -> Unit // descend
-                    "channel" -> return readChannel(parser, baseUrl)
+                    "channel" -> return readChannel(parser, baseUrl, headerOnly)
                     "feed" -> throw FeedParseException("Atom feeds are not supported")
                     else -> if (parser.depth == 1) throw FeedParseException("Not an RSS feed: <${parser.name}>")
                 }
@@ -71,7 +80,7 @@ class RssParser {
         throw FeedParseException("No <channel> found")
     }
 
-    private fun readChannel(parser: XmlPullParser, baseUrl: String?): ParsedFeed {
+    private fun readChannel(parser: XmlPullParser, baseUrl: String?, headerOnly: Boolean): ParsedFeed {
         val channelDepth = parser.depth
         var title: String? = null
         var itunesAuthor: String? = null
@@ -83,6 +92,8 @@ class RssParser {
         var link: String? = null
         var newFeedUrl: String? = null
         val episodes = LinkedHashMap<String, ParsedEpisode>()
+        val categories = ArrayList<String>()
+        var podroll: List<PodrollItem> = emptyList()
 
         while (true) {
             val event = parser.next()
@@ -91,6 +102,7 @@ class RssParser {
             if (event != XmlPullParser.START_TAG) continue
             val name = parser.name.lowercase(Locale.ROOT)
             val ns = parser.namespace.orEmpty()
+            if (headerOnly && name == "item") break
             when {
                 name == "item" -> readItem(parser, baseUrl)?.let { episode ->
                     // Duplicate guid inside one feed (seen with re-published items): first wins.
@@ -103,6 +115,16 @@ class RssParser {
                 isItunes(ns) && name == "author" -> itunesAuthor = readText(parser)
                 isItunes(ns) && name == "summary" -> itunesSummary = readText(parser)
                 isItunes(ns) && name == "new-feed-url" -> newFeedUrl = resolveUrl(readText(parser), baseUrl)
+                isItunes(ns) && name == "category" -> {
+                    // Nested <itunes:category> elements are subcategories; skip() drops them.
+                    TextSanitizer.singleLine(parser.getAttributeValue(null, "text"), maxLength = 80)
+                        ?.takeIf { categories.size < MAX_CATEGORIES && it !in categories }
+                        ?.let(categories::add)
+                    skip(parser)
+                }
+                isPodcastIndex(ns) && name == "podroll" -> {
+                    if (podroll.isEmpty()) podroll = readPodroll(parser, baseUrl) else skip(parser)
+                }
                 ns.isEmpty() && name == "image" -> readRssImage(parser, baseUrl).let { if (rssImage == null) rssImage = it }
                 ns.isEmpty() && name == "title" -> title = readText(parser)
                 ns.isEmpty() && name == "description" -> description = readText(parser)
@@ -122,7 +144,33 @@ class RssParser {
             websiteUrl = resolveUrl(link, baseUrl),
             newFeedUrl = newFeedUrl,
             episodes = episodes.values.toList(),
+            categories = categories,
+            podroll = podroll,
         )
+    }
+
+    /** `<podcast:remoteItem feedGuid="…" feedUrl="…"/>` children; entries without a usable URL are dropped. */
+    private fun readPodroll(parser: XmlPullParser, baseUrl: String?): List<PodrollItem> {
+        val depth = parser.depth
+        val items = LinkedHashMap<String, PodrollItem>()
+        while (true) {
+            val event = parser.next()
+            if (event == XmlPullParser.END_DOCUMENT) break
+            if (event == XmlPullParser.END_TAG && parser.depth == depth) break
+            if (event != XmlPullParser.START_TAG) continue
+            if (parser.name.equals("remoteItem", ignoreCase = true) && items.size < MAX_PODROLL_ITEMS) {
+                val medium = parser.getAttributeValue(null, "medium")?.trim()?.lowercase(Locale.ROOT)
+                val url = resolveUrl(parser.getAttributeValue(null, "feedUrl"), baseUrl)
+                // A remoteItem pointing at a single episode (itemGuid) is no show recommendation.
+                val itemGuid = parser.getAttributeValue(null, "itemGuid")
+                if (url != null && itemGuid.isNullOrBlank() && (medium.isNullOrEmpty() || medium == "podcast")) {
+                    val guid = parser.getAttributeValue(null, "feedGuid")?.trim()?.takeIf { it.isNotEmpty() && it.length <= 64 }
+                    items.putIfAbsent(url, PodrollItem(feedUrl = url, feedGuid = guid))
+                }
+            }
+            skip(parser)
+        }
+        return items.values.toList()
     }
 
     private fun readRssImage(parser: XmlPullParser, baseUrl: String?): String? {
@@ -289,6 +337,8 @@ class RssParser {
 
     companion object {
         private const val MAX_RAW_CHAPTERS = ChapterParser.MAX_CHAPTERS * 2
+        private const val MAX_CATEGORIES = 8
+        private const val MAX_PODROLL_ITEMS = 30
         private const val FEATURE_RELAXED = "http://xmlpull.org/v1/doc/features.html#relaxed"
 
         private val HTML_ENTITIES = mapOf(

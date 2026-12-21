@@ -18,6 +18,7 @@ import de.darksoon.radiowave.core.podcast.model.Chapter
 import de.darksoon.radiowave.core.podcast.data.PodcastRepository
 import de.darksoon.radiowave.core.podcast.data.RefreshSummary
 import de.darksoon.radiowave.core.podcast.data.SubscribeResult
+import de.darksoon.radiowave.core.podcast.discover.PodcastSignalsStore
 import de.darksoon.radiowave.core.podcast.model.Episode
 import de.darksoon.radiowave.core.podcast.model.Podcast
 import de.darksoon.radiowave.core.podcast.model.PodcastSearchResult
@@ -53,6 +54,8 @@ sealed interface PodcastMessage {
     data object DownloadWaitingForWifi : PodcastMessage
     data object DownloadNotPossible : PodcastMessage
     data object AutoDownloadOn : PodcastMessage
+    data object DiscoverFailed : PodcastMessage
+    data object DiscoverNoFeed : PodcastMessage
 }
 
 /** Playback controls shared by the mini player and the episode player. */
@@ -151,6 +154,7 @@ data class PodcastSearchUiState(
 class PodcastSearchViewModel @Inject constructor(
     private val search: PodcastSearch,
     private val repository: PodcastRepository,
+    private val signals: PodcastSignalsStore,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(PodcastSearchUiState())
@@ -199,7 +203,11 @@ class PodcastSearchViewModel @Inject constructor(
             _state.update { it.copy(subscribingFeedUrl = result.feedUrl) }
             try {
                 when (val outcome = repository.subscribe(result.feedUrl)) {
-                    is SubscribeResult.Subscribed -> openChannel.send(outcome.podcastId)
+                    is SubscribeResult.Subscribed -> {
+                        // Apple id and genre stay on the device (hide it from charts, suggestions).
+                        signals.rememberAppleEntry(outcome.podcastId, result.collectionId, result.appleGenreId)
+                        openChannel.send(outcome.podcastId)
+                    }
                     is SubscribeResult.AlreadySubscribed -> openChannel.send(outcome.podcastId)
                     is SubscribeResult.Failed -> messageChannel.send(PodcastMessage.Feed(outcome.error, outcome.httpCode))
                 }

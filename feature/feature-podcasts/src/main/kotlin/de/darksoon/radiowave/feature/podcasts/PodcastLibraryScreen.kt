@@ -66,8 +66,11 @@ fun PodcastLibraryScreen(
     onOpenSearch: () -> Unit,
     onOpenPodcast: (Long) -> Unit,
     viewModel: PodcastLibraryViewModel = hiltViewModel(),
+    discoverViewModel: PodcastDiscoverViewModel = hiltViewModel(),
 ) {
     val podcasts by viewModel.podcasts.collectAsStateWithLifecycle()
+    val discover by discoverViewModel.state.collectAsStateWithLifecycle()
+    val followed by discoverViewModel.followed.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val isAdding by viewModel.isAdding.collectAsStateWithLifecycle()
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
@@ -85,6 +88,10 @@ fun PodcastLibraryScreen(
             snackbarHostState.showSnackbar(messageText(resources, message))
         }
     }
+    LaunchedEffect(discoverViewModel) { discoverViewModel.openPodcast.collect { onOpenPodcast(it) } }
+    LaunchedEffect(discoverViewModel) {
+        discoverViewModel.messages.collect { snackbarHostState.showSnackbar(messageText(resources, it)) }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         PullToRefreshBox(
@@ -94,14 +101,15 @@ fun PodcastLibraryScreen(
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = MiniPlayerClearance),
+                // No horizontal padding here: the discover rows run edge to edge; other items inset themselves.
+                contentPadding = PaddingValues(bottom = MiniPlayerClearance),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item(key = "header") {
                     PodcastTopBar(
                         title = stringResource(R.string.podcasts_title),
                         onBack = null,
-                        modifier = Modifier.padding(top = 8.dp),
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
                     ) {
                         if (!podcasts.isNullOrEmpty()) {
                             IconButton(onClick = viewModel::refreshAll) {
@@ -111,7 +119,10 @@ fun PodcastLibraryScreen(
                     }
                 }
                 item(key = "actions") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    ) {
                         FilledTonalButton(onClick = onOpenSearch, modifier = Modifier.weight(1f)) {
                             Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
@@ -132,20 +143,34 @@ fun PodcastLibraryScreen(
                         }
                     }
                     list.isEmpty() -> item(key = "empty") {
-                        Column {
-                            EmptyMessage(
-                                title = stringResource(R.string.podcasts_empty_title),
-                                body = stringResource(R.string.podcasts_empty_body),
-                            )
-                            PrivacyNote()
-                        }
+                        EmptyMessage(
+                            title = stringResource(R.string.podcasts_empty_title),
+                            body = stringResource(R.string.podcasts_empty_body),
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
                     }
                     else -> {
+                        item(key = "yours_title") { DiscoverSectionTitle(stringResource(R.string.podcasts_section_yours)) }
                         items(list, key = { it.id }) { podcast ->
-                            PodcastRow(podcast = podcast, onClick = { onOpenPodcast(podcast.id) })
+                            PodcastRow(
+                                podcast = podcast,
+                                onClick = { onOpenPodcast(podcast.id) },
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
                         }
-                        item(key = "privacy") { PrivacyNote() }
                     }
+                }
+                if (list != null) {
+                    discoverItems(
+                        state = discover,
+                        followed = followed,
+                        hasPodcasts = list.isNotEmpty(),
+                        onSelectGenre = discoverViewModel::selectGenre,
+                        onRetry = discoverViewModel::retry,
+                        onOpenChart = discoverViewModel::openChart,
+                        onOpenPodroll = discoverViewModel::openPodroll,
+                    )
+                    item(key = "privacy") { PrivacyNote(modifier = Modifier.padding(horizontal = 16.dp)) }
                 }
             }
         }
@@ -167,9 +192,9 @@ fun PodcastLibraryScreen(
 }
 
 @Composable
-private fun PodcastRow(podcast: Podcast, onClick: () -> Unit) {
+private fun PodcastRow(podcast: Podcast, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),

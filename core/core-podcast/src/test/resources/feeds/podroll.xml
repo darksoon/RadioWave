@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"
+     xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"
+     xmlns:podcast="https://podcastindex.org/namespace/1.0">
+  <channel>
+    <title>Recommender Show</title>
+    <itunes:author>Rec Host</itunes:author>
+    <itunes:image href="https://rec.example.com/cover.jpg"/>
+    <itunes:category text="Society &amp; Culture">
+      <itunes:category text="Documentary"/>
+    </itunes:category>
+    <itunes:category text="Comedy"/>
+    <itunes:category text="Comedy"/>
+    <podcast:podroll>
+      <podcast:remoteItem feedGuid="917393e3-1b1e-5cef-ace4-edaa54e1f810" feedUrl="https://friend.example.com/feed.xml"/>
+      <podcast:remoteItem feedGuid="aaaaaaaa-1b1e-5cef-ace4-edaa54e1f810"/>
+      <podcast:remoteItem feedUrl="file:///etc/passwd"/>
+      <podcast:remoteItem feedUrl="/relative/feed.rss" medium="podcast"/>
+      <podcast:remoteItem feedUrl="https://music.example.com/feed.xml" medium="music"/>
+      <podcast:remoteItem feedUrl="https://episode.example.com/feed.xml" itemGuid="ep-1"/>
+      <podcast:remoteItem feedUrl="https://friend.example.com/feed.xml"/>
+    </podcast:podroll>
+    <item>
+      <title>Only episode</title>
+      <guid>e1</guid>
+      <enclosure url="https://rec.example.com/e1.mp3" type="audio/mpeg" length="1"/>
+    </item>
+  </channel>
+</rss>

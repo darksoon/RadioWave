@@ -1,0 +1,15 @@
+{"feed":{"author":{"name":{"label":"iTunes Store"}},"entry":[
+ {"im:name":{"label":"Crime Time"},"im:image":[
+   {"label":"https://is1-ssl.mzstatic.com/image/thumb/Podcasts3/v4/cc/crime.jpg/55x55bb.png","attributes":{"height":"55"}},
+   {"label":"https://is1-ssl.mzstatic.com/image/thumb/Podcasts3/v4/cc/crime.jpg/170x170bb.png","attributes":{"height":"170"}},
+   {"label":"https://is1-ssl.mzstatic.com/image/thumb/Podcasts3/v4/cc/crime.jpg/60x60bb.png","attributes":{"height":"60"}}],
+  "summary":{"label":"Cases."},"title":{"label":"Crime Time - Detective"},
+  "id":{"label":"https://podcasts.apple.com/de/podcast/id2001?uo=2","attributes":{"im:id":"2001"}},
+  "im:artist":{"label":"Detective"},
+  "category":{"attributes":{"im:id":"1488","term":"True Crime","label":"Wahre Kriminalfälle"}}},
+ {"im:name":{"label":"Daily Politics"},
+  "id":{"label":"https://podcasts.apple.com/de/podcast/id2002","attributes":{"im:id":"2002"}},
+  "im:artist":{"label":"Newsroom"},
+  "category":{"attributes":{"im:id":"1527","term":"Politics","label":"Politik"}}},
+ {"im:name":{"label":"No id"}}
+]}}

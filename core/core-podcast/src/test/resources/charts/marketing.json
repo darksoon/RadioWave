@@ -1,0 +1,9 @@
+{"feed":{"title":"Top Podcasts","country":"de","updated":"Mon, 21 Dec 2026 10:00:00 +0000","results":[
+ {"artistName":"Host One","id":"1001","name":"Show One","kind":"podcasts","artworkUrl100":"https://is1-ssl.mzstatic.com/image/thumb/Podcasts1/v4/aa/one.jpg/100x100bb.png","genres":[{"genreId":"1489","name":"Nachrichten"}],"url":"https://podcasts.apple.com/de/podcast/id1001"},
+ {"artistName":"Host Two \u0026 Friends","id":"1002","name":"Show &amp; Two","kind":"podcasts","artworkUrl100":"https://is1-ssl.mzstatic.com/image/thumb/Podcasts2/v4/bb/two.jpg/100x100bb.jpg","genres":[{"genreId":"1527","name":"Politik"},{"genreId":"1303","name":"Comedy"}]},
+ {"artistName":"Nobody","id":"1003","name":"   ","kind":"podcasts"},
+ {"artistName":"Bad","id":"x","name":"No id","kind":"podcasts"},
+ {"artistName":"Song","id":"1004","name":"A song","kind":"songs"},
+ {"artistName":"Host One","id":"1001","name":"Show One duplicate","kind":"podcasts"},
+ {"id":"1005","name":"Unsafe art","kind":"podcasts","artworkUrl100":"javascript:alert(1)","genres":[]}
+]}}

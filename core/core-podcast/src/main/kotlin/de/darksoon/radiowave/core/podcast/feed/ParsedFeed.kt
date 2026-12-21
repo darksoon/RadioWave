@@ -14,6 +14,19 @@ data class ParsedFeed(
     /** `itunes:new-feed-url`: the publisher moved the feed. */
     val newFeedUrl: String?,
     val episodes: List<ParsedEpisode>,
+    /** Top-level `itunes:category` names of the channel, in feed order (subcategories dropped). */
+    val categories: List<String> = emptyList(),
+    /** Podcasting 2.0 `podcast:podroll`: shows the publisher recommends (feed URL known). */
+    val podroll: List<PodrollItem> = emptyList(),
+)
+
+/**
+ * One `podcast:remoteItem` of a `podcast:podroll`. Only entries with an http(s) feed URL are
+ * kept: a bare feedGuid could only be resolved through a third-party index.
+ */
+data class PodrollItem(
+    val feedUrl: String,
+    val feedGuid: String? = null,
 )
 
 data class ParsedEpisode(

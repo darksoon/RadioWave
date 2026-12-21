@@ -6,7 +6,7 @@
     <string name="podcasts_refresh_all">Alle aktualisieren</string>
     <string name="podcasts_empty_title">Noch keine Podcasts</string>
     <string name="podcasts_empty_body">Durchsuche das Podcast-Verzeichnis oder füge den RSS-Link einer Sendung ein. Eine OPML-Datei aus einer anderen Podcast-App kannst du in den Einstellungen importieren.</string>
-    <string name="podcasts_privacy_note">Feeds und Folgen werden direkt vom Server des Podcasts geladen; der sieht deine IP-Adresse. RadioWave hat kein Konto und kein Tracking.</string>
+    <string name="podcasts_privacy_note">Feeds und Folgen werden direkt vom Server des Podcasts geladen; der sieht deine IP-Adresse. Charts und Vorschläge unter „Entdecken“ schicken Apple nur Land und Kategorie, nie deine Podcast-Liste. RadioWave hat kein Konto und kein Tracking.</string>
     <plurals name="podcasts_unplayed_count">
         <item quantity="one">%d neue Folge</item>
         <item quantity="other">%d neue Folgen</item>
@@ -105,4 +105,40 @@
     <string name="podcasts_chapters_loading">Kapitel werden geladen …</string>
     <string name="podcasts_chapter_jump">Zu „%1$s“ springen, %2$s</string>
     <string name="podcasts_chapter_playing">läuft gerade</string>
+
+    <!-- Entdecken / Vorschläge -->
+    <string name="podcasts_section_yours">Deine Podcasts</string>
+    <string name="podcasts_discover_title">Entdecken</string>
+    <string name="podcasts_discover_top">Top</string>
+    <string name="podcasts_discover_note">Charts von Apple Podcasts für %1$s. An Apple gehen nur das Land und die gewählte Kategorie; die Feed-Adresse wird erst abgefragt, wenn du eine Sendung öffnest.</string>
+    <string name="podcasts_discover_stale">Offline: Liste vom %1$s.</string>
+    <string name="podcasts_discover_error">Die Charts konnten nicht geladen werden. Prüfe deine Internetverbindung.</string>
+    <string name="podcasts_discover_empty">Keine Podcasts in dieser Kategorie.</string>
+    <string name="podcasts_discover_retry">Erneut versuchen</string>
+    <string name="podcasts_discover_lookup_error">Der Podcast konnte nicht geöffnet werden. Prüfe deine Internetverbindung.</string>
+    <string name="podcasts_discover_no_feed">Apple nennt für diesen Podcast keinen Feed.</string>
+    <string name="podcasts_suggest_title">Passend zu deinen Podcasts</string>
+    <string name="podcasts_suggest_because">Weil du %1$s folgst</string>
+    <string name="podcasts_suggest_genre">Beliebt in %1$s</string>
+    <string name="podcasts_suggest_note">Auf diesem Gerät ermittelt aus den Kategorien deiner Podcasts und den Sendungen, die sie selbst empfehlen (Podroll). Deine Podcast-Liste wird nie übertragen: Apple bekommt nur Land und Kategorie, empfohlene Feeds kommen direkt vom Anbieter.</string>
+
+    <string name="podcasts_genre_news">Nachrichten</string>
+    <string name="podcasts_genre_comedy">Comedy</string>
+    <string name="podcasts_genre_society_culture">Gesellschaft &amp; Kultur</string>
+    <string name="podcasts_genre_science">Wissenschaft</string>
+    <string name="podcasts_genre_sports">Sport</string>
+    <string name="podcasts_genre_true_crime">True Crime</string>
+    <string name="podcasts_genre_history">Geschichte</string>
+    <string name="podcasts_genre_education">Bildung</string>
+    <string name="podcasts_genre_kids_family">Kinder &amp; Familie</string>
+    <string name="podcasts_genre_business">Wirtschaft</string>
+    <string name="podcasts_genre_technology">Technik</string>
+    <string name="podcasts_genre_music">Musik</string>
+    <string name="podcasts_genre_health_fitness">Gesundheit &amp; Fitness</string>
+    <string name="podcasts_genre_arts">Kunst</string>
+    <string name="podcasts_genre_fiction">Fiktion</string>
+    <string name="podcasts_genre_tv_film">Film &amp; Fernsehen</string>
+    <string name="podcasts_genre_leisure">Freizeit</string>
+    <string name="podcasts_genre_religion">Religion &amp; Spiritualität</string>
+    <string name="podcasts_genre_government">Politik &amp; Verwaltung</string>
 </resources>

@@ -51,6 +51,22 @@ fun interface NewEpisodesListener {
 }
 
 /**
+ * Told about every feed the repository parsed for a followed podcast (follow and refresh),
+ * and about unfollowing. Feeds the local "Suggested for you" (genres, podroll).
+ */
+interface FeedMetadataListener {
+    /** [newSubscription]: just followed, so anything stored under this id before is stale. */
+    suspend fun onFeedParsed(podcastId: Long, feed: ParsedFeed, newSubscription: Boolean)
+    suspend fun onUnsubscribed(podcastId: Long)
+
+    /**
+     * False when nothing was recorded for the podcast yet (followed before this existed): the
+     * next refresh then loads the feed once without validators, since a 304 has no body.
+     */
+    suspend fun hasMetadata(podcastId: Long): Boolean = true
+}
+
+/**
  * Subscriptions, episodes and listening progress. Everything is stored only on the device
  * (PodcastDatabase); feeds are fetched directly from their publishers.
  */
@@ -60,6 +76,7 @@ class PodcastRepository(
     private val parser: RssParser = RssParser(),
     private val clock: () -> Long = System::currentTimeMillis,
     private val newEpisodesListener: NewEpisodesListener? = null,
+    private val metadataListener: FeedMetadataListener? = null,
 ) {
     // One refresh at a time per process: a pull-to-refresh during an OPML import must not
     // merge the same feed twice in parallel.
@@ -110,7 +127,9 @@ class PodcastRepository(
         // Redirect targets: a feed reached through 301/308 is stored under its new address.
         val storedUrl = listOfNotNull(feed.newFeedUrl, fetched.finalUrl.takeIf { fetched.permanentlyMoved })
             .firstOrNull { !isSchemeDowngrade(url, it) } ?: url
-        return refreshMutex.withLock { storeSubscription(storedUrl, feed, fetched) }
+        val result = refreshMutex.withLock { storeSubscription(storedUrl, feed, fetched) }
+        if (result is SubscribeResult.Subscribed) notifyMetadata { onFeedParsed(result.podcastId, feed, newSubscription = true) }
+        return result
     }
 
     private suspend fun storeSubscription(storedUrl: String, feed: ParsedFeed, fetched: FeedFetchResult.Success): SubscribeResult {
@@ -139,7 +158,10 @@ class PodcastRepository(
         return SubscribeResult.Subscribed(podcastId)
     }
 
-    suspend fun unsubscribe(podcastId: Long) = dao.deletePodcast(podcastId)
+    suspend fun unsubscribe(podcastId: Long) {
+        dao.deletePodcast(podcastId)
+        notifyMetadata { onUnsubscribed(podcastId) }
+    }
 
     /** Refreshes one podcast. Returns null on success, otherwise the reason. */
     suspend fun refresh(podcastId: Long): FeedError? = refreshMutex.withLock { refreshLocked(podcastId) }
@@ -156,7 +178,13 @@ class PodcastRepository(
     private suspend fun refreshLocked(podcastId: Long): FeedError? {
         val podcast = dao.getPodcast(podcastId) ?: return null
         val now = clock()
-        return when (val result = fetcher.fetch(podcast.feedUrl, podcast.etag, podcast.lastModified)) {
+        val conditional = metadataListener == null || runCatchingNonCancel { metadataListener.hasMetadata(podcastId) } != false
+        val result = if (conditional) {
+            fetcher.fetch(podcast.feedUrl, podcast.etag, podcast.lastModified)
+        } else {
+            fetcher.fetch(podcast.feedUrl)
+        }
+        return when (result) {
             is FeedFetchResult.NotModified -> {
                 dao.updatePodcast(
                     podcast.copy(
@@ -183,6 +211,7 @@ class PodcastRepository(
                 )
                 val newIds = storeEpisodes(podcastId, feed)
                 notifyNewEpisodes(podcastId, newIds)
+                notifyMetadata { onFeedParsed(podcastId, feed, newSubscription = false) }
                 null
             }
             is FeedFetchResult.HttpError -> FeedError.HTTP
@@ -225,6 +254,26 @@ class PodcastRepository(
         } catch (e: Exception) {
             // Auto-download is a convenience; it must never fail a refresh.
             android.util.Log.w("PodcastRepository", "New-episode handling failed", e)
+        }
+    }
+
+    private suspend fun <T> runCatchingNonCancel(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
+    private suspend fun notifyMetadata(block: suspend FeedMetadataListener.() -> Unit) {
+        val listener = metadataListener ?: return
+        try {
+            listener.block()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Suggestions are a convenience; they must never fail a follow or refresh.
+            android.util.Log.w("PodcastRepository", "Feed metadata handling failed", e)
         }
     }
 

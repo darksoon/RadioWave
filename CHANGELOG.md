@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- Podcasts: “Discover” in the Podcasts tab, also before you search or follow anything: the top podcasts of your country from Apple's public charts, with category chips (News, Comedy, Society & Culture, Science, Sports, True Crime, History, Education, Kids & Family, Business, Technology, Music, Health & Fitness and more). Tapping a show follows it and opens it; only then is its feed address looked up at Apple. Charts are kept on the device for 12 hours and shown from there when offline. Apple receives only the country and the category.
+- Podcasts: “Suggested for you” once you follow podcasts: shows the podcasts you follow recommend in their feeds (Podcasting 2.0 podroll, “Because you follow …”) and popular shows from the categories most of your podcasts belong to, without the ones you already follow. Worked out on the device from the feeds; your podcast list is never sent anywhere. Recommended feeds load directly from their hosts (title and cover only, at most once a week). Podcasts followed before this update count after their next refresh.
+
 ## [1.0.23] - 2026-12-21
 
 1.0.22 was never published; its changes ship in 1.0.23 together with 1.0.21, which did not reach users before it was replaced.
