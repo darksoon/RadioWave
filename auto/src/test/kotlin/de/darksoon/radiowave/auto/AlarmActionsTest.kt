@@ -44,8 +44,18 @@ class AlarmActionsTest {
         audio.setStreamVolume(music, 2, 0)
     }
 
-    // AlarmRinging is a process-wide singleton: no state may leak into the next test.
-    @After fun resetRinging() = AlarmRinging.set(null)
+    // Process-wide singletons: no state may leak into the next test.
+    @After fun resetRinging() {
+        AlarmRinging.set(null)
+        AlarmToneService.toneFactory = null
+    }
+
+    /** Robolectric has no system alarm tone. */
+    private class FakeTone : AlarmTone {
+        override var isPlaying = false
+        override fun play() { isPlaying = true }
+        override fun stop() { isPlaying = false }
+    }
 
     private fun volume() = audio.getStreamVolume(music)
 
@@ -170,6 +180,8 @@ class AlarmActionsTest {
     }
 
     @Test fun `station plays, then the stream breaks off - the fallback tone rings`() {
+        val tone = FakeTone()
+        AlarmToneService.toneFactory = { tone }
         val controller = armedService()
         val service = controller.get()
         AlarmToneService.playing(context, 10, "Radio X")
@@ -191,10 +203,12 @@ class AlarmActionsTest {
             shown.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString(),
         )
         assertEquals(2, shown.actions.size)
+        assertTrue(tone.isPlaying)
 
         // "Off" from the tone ends everything.
         context.startService(AlarmToneService.buttonIntent(context, snooze = false))
         deliverNext(controller, 4)
+        assertFalse(tone.isPlaying)
         assertTrue(shadowOf(service).isStoppedBySelf)
         assertNull(AlarmRinging.state.value)
     }

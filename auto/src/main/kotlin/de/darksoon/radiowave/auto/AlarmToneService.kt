@@ -43,7 +43,7 @@ class AlarmToneService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var phase = AlarmPhase.IDLE
     private var snoozeMinutes = AlarmSchedule.DEFAULT_SNOOZE_MINUTES
-    private var tone: Ringtone? = null
+    private var tone: AlarmTone? = null
     /** The tone is wanted but silenced for a phone call. */
     private var pausedForCall = false
     /** elapsedRealtime when the tone started; caps the alarm including call pauses. */
@@ -197,7 +197,9 @@ class AlarmToneService : Service() {
      * The system alarm tone as an alarm sound (USAGE_ALARM): alarm volume, and Android plays
      * alarm sounds on the speaker too when headphones are connected.
      */
-    private fun createTone(): Ringtone? {
+    private fun createTone(): AlarmTone? = toneFactory?.invoke(this) ?: systemTone()?.let(::RingtoneTone)
+
+    private fun systemTone(): Ringtone? {
         val uri = RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
@@ -342,6 +344,10 @@ class AlarmToneService : Service() {
         private const val ARMED_TIMEOUT_MS = 2 * 60_000L
         private const val TONE_TIMEOUT_MS = 5 * 60_000L
 
+        /** Tests only: replaces the system alarm tone (Robolectric has none). */
+        @androidx.annotation.VisibleForTesting
+        internal var toneFactory: ((Context) -> AlarmTone?)? = null
+
         /** "Snooze" or "Off" of the ringing tone, for the full-screen alarm. */
         internal fun buttonIntent(context: Context, snooze: Boolean): Intent =
             intent(context, if (snooze) ACTION_SNOOZE else ACTION_STOP)
@@ -389,4 +395,17 @@ class AlarmToneService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
     }
+}
+
+/** The ringing fallback tone; a seam so tests can ring without a system tone. */
+internal interface AlarmTone {
+    val isPlaying: Boolean
+    fun play()
+    fun stop()
+}
+
+private class RingtoneTone(private val ringtone: Ringtone) : AlarmTone {
+    override val isPlaying: Boolean get() = ringtone.isPlaying
+    override fun play() = ringtone.play()
+    override fun stop() = ringtone.stop()
 }
