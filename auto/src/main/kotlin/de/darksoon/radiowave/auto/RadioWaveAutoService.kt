@@ -214,6 +214,8 @@ class RadioWaveAutoService : MediaLibraryService() {
     // Used to distinguish "user left the car" (pause playback) from an ordinary
     // phone-side controller disconnect during normal phone playback (do nothing).
     private var automotiveSessionActive = false
+    // The car's own "play" right after connecting only resumes with autoplay enabled (MA-1).
+    private val carConnectPlayGuard = CarConnectPlayGuard(SystemClock::elapsedRealtime)
     // elapsedRealtime of the last disconnect-triggered pause — see onDisconnected and
     // tryAutoResumeOnConnect's DISCONNECT_RESUME_GUARD_MS check.
     private var lastDisconnectPauseAtMs = 0L
@@ -230,6 +232,11 @@ class RadioWaveAutoService : MediaLibraryService() {
     private val carConnectionObserver = androidx.lifecycle.Observer<Int> { type ->
         val previous = lastCarConnectionType
         lastCarConnectionType = type
+        if (previous == CarConnection.CONNECTION_TYPE_NOT_CONNECTED &&
+            type != CarConnection.CONNECTION_TYPE_NOT_CONNECTED
+        ) {
+            carConnectPlayGuard.onCarConnected()
+        }
         if (previous != CarConnection.CONNECTION_TYPE_NOT_CONNECTED &&
             type == CarConnection.CONNECTION_TYPE_NOT_CONNECTED
         ) {
@@ -320,6 +327,7 @@ class RadioWaveAutoService : MediaLibraryService() {
      * other (whichever fires first wins, the second is a no-op).
      */
     private fun onCarProjectionEnded() {
+        carConnectPlayGuard.onCarDisconnected()
         if (!automotiveSessionActive) return
         automotiveSessionActive = false
         playerController.pauseForExternalPlayback()
@@ -418,6 +426,10 @@ class RadioWaveAutoService : MediaLibraryService() {
     /** Cold-start media key: same rules as [RadioWaveLibraryCallback.onPlaybackResumption]. */
     private suspend fun resumeFromMediaButton() {
         if (!settingsState.value.resumeOnMediaButton) return
+        if (!carConnectPlayGuard.allowsResumption(settingsState.value.autoPlayOnAndroidAutoConnect)) {
+            logInfo("Media button start: play right after the car connected, autoplay is off")
+            return
+        }
         if (isAnythingStartingOrPlaying()) return
         if (activePlaybackStartJob?.isActive == true) return
         if (isCallActive()) {
@@ -649,6 +661,7 @@ class RadioWaveAutoService : MediaLibraryService() {
             // established — the car audio route is far more likely to be ready, so
             // the audio-focus request actually succeeds.
             if (isAutomotiveController(controller)) {
+                if (!automotiveSessionActive) carConnectPlayGuard.onCarConnected()
                 automotiveSessionActive = true
                 playerController.setAutomotivePerformanceModeEnabled(true)
                 // An episode already playing on the phone: the car shows and controls it.
@@ -669,6 +682,7 @@ class RadioWaveAutoService : MediaLibraryService() {
             val anyAutoLeft = session.connectedControllers.any { isAutomotiveController(it) }
             if (!anyAutoLeft && automotiveSessionActive) {
                 automotiveSessionActive = false
+                carConnectPlayGuard.onCarDisconnected()
                 // User left the car: pause so playback doesn't suddenly continue on
                 // the phone speaker. Pause FIRST so the automotive-mode-disable below
                 // sees !isPlaying and skips its buffer-profile rebuild/restart.
@@ -733,8 +747,8 @@ class RadioWaveAutoService : MediaLibraryService() {
                     ROOT_ID -> buildRootChildren()
 
                     FAVORITES_ID -> buildFavoritesChildren()
-                    RECENTS_ID -> asStationChildren(loadQuickAccess())
-                    TOP_STATIONS_ID -> asStationChildren(loadTopStationsResult())
+                    RECENTS_ID -> buildQuickAccessChildren()
+                    TOP_STATIONS_ID -> buildDiscoverChildren()
                     GENRES_ID -> asGenreChildren(loadGenresResult())
                     PodcastBrowse.PODCASTS_ID -> buildPodcastsChildren()
                     PodcastBrowse.CONTINUE_ID -> buildContinueEpisodesChildren()
@@ -792,6 +806,16 @@ class RadioWaveAutoService : MediaLibraryService() {
                 logInfo("Playback resumption disabled in settings")
                 return Futures.immediateFailedFuture(
                     PlaybackStartedByServiceException("Playback resumption disabled in settings"),
+                )
+            }
+            // The car's automatic play right after connecting (not the driver): only with
+            // "Autoplay on Android Auto connect". Metadata requests (System UI card) are fine.
+            if (isForPlayback &&
+                !carConnectPlayGuard.allowsResumption(settingsState.value.autoPlayOnAndroidAutoConnect)
+            ) {
+                logInfo("Playback resumption right after the car connected, autoplay is off (controller=${controller.packageName})")
+                return Futures.immediateFailedFuture(
+                    PlaybackStartedByServiceException("Car connected just now, autoplay is off"),
                 )
             }
             return serviceFuture {
@@ -1601,25 +1625,39 @@ class RadioWaveAutoService : MediaLibraryService() {
             ?.takeIf { it.scheme?.lowercase() in setOf("http", "https") }
 
     /**
-     * Builds the Android Auto browse root: a "continue where you left off" tile first
-     * (if there's a last-played station and nothing is currently playing — resuming what's
-     * already playing would be redundant), the four category folders, then a "surprise me"
-     * tile last. Both extra tiles use the same [stationItem] path every other station tile
-     * uses, so tapping them plays exactly like tapping any station — no special-cased
-     * resolution logic needed elsewhere in this file.
+     * The Android Auto browse root: at most [AutoRootLayout.MAX_TABS] browsable tabs and nothing
+     * playable — Android Auto asks for browsable root children only (root hint flags) and shows
+     * four tabs. Favourites, Quick Access (with "continue" and "surprise me" on top), Discover
+     * (genres and top stations) and, with followed podcasts, Podcasts.
      */
-    private suspend fun buildRootChildren(): List<MediaItem> {
-        val items = mutableListOf<MediaItem>()
+    private suspend fun buildRootChildren(): List<MediaItem> =
+        AutoRootLayout.tabs(showPodcasts = PodcastBrowse.showInRoot(loadPodcastsResult().getOrDefault(emptyList())))
+            .map { tab ->
+                when (tab) {
+                    AutoRootLayout.Tab.FAVORITES -> browsableItem(FAVORITES_ID, getString(R.string.auto_favorites))
+                    AutoRootLayout.Tab.QUICK_ACCESS -> browsableItem(RECENTS_ID, getString(R.string.auto_quick_access))
+                    AutoRootLayout.Tab.DISCOVER -> browsableItem(TOP_STATIONS_ID, getString(R.string.auto_discover))
+                    AutoRootLayout.Tab.PODCASTS -> browsableItem(PodcastBrowse.PODCASTS_ID, getString(R.string.auto_podcasts))
+                }
+            }
 
+    /**
+     * "Quick Access": a "continue where you left off" tile first (last station or episode, only
+     * while nothing plays), a "surprise me" tile, then favourites and recent stations. The tiles
+     * use the normal [stationItem]/[episodeItem] path, so tapping them plays like any entry; a
+     * station shown as a tile is not listed again below (one entry per media ID).
+     */
+    private suspend fun buildQuickAccessChildren(): List<MediaItem> {
+        val items = mutableListOf<MediaItem>()
+        val shown = mutableSetOf<String>()
         if (!playerController.playerState.value.isPlaying && !podcastPlayer.state.value.isPlaying) {
             // Continues what played last: the episode if the podcast player was used last.
             val lastEpisode = (resumeTarget() as? PodcastBrowse.ResumeTarget.EpisodeTarget)?.let { target ->
                 withContext(Dispatchers.IO) { runCatching { podcastRepository.getEpisode(target.episodeId) }.getOrNull() }
             }
             if (lastEpisode != null) {
-                val item = episodeItem(lastEpisode, podcastTitle = null)
                 items += withDisplayTitle(
-                    item,
+                    episodeItem(lastEpisode, podcastTitle = null),
                     getString(R.string.auto_continue_listening, sanitizeAutoDisplayText(lastEpisode.title)),
                 )
             } else {
@@ -1628,28 +1666,27 @@ class RadioWaveAutoService : MediaLibraryService() {
                         stationItem(station),
                         getString(R.string.auto_continue_listening, sanitizeAutoDisplayText(station.name)),
                     )
+                    shown += station.uuid
                 }
             }
         }
-
-        items += browsableItem(FAVORITES_ID, getString(R.string.auto_favorites))
-        items += browsableItem(RECENTS_ID, getString(R.string.auto_quick_access))
-        items += browsableItem(TOP_STATIONS_ID, getString(R.string.auto_top_stations))
-        items += browsableItem(GENRES_ID, getString(R.string.auto_genres))
-        // Only with followed podcasts: an empty folder is useless while driving.
-        if (PodcastBrowse.showInRoot(loadPodcastsResult().getOrDefault(emptyList()))) {
-            items += browsableItem(PodcastBrowse.PODCASTS_ID, getString(R.string.auto_podcasts))
-        }
-
-        pickSurpriseStation()?.let { station ->
+        val quickAccess = loadQuickAccess()
+        pickSurpriseStation(quickAccess.filterNot { it.uuid in shown })?.let { station ->
             items += withDisplayTitle(
                 stationItem(station),
                 getString(R.string.auto_surprise_me, sanitizeAutoDisplayText(station.name)),
             )
+            shown += station.uuid
         }
-
-        return items
+        val rest = quickAccess.filterNot { it.uuid in shown }
+        if (items.isEmpty()) return asStationChildren(rest)
+        return items + rest.map(::stationItem)
     }
+
+    /** "Discover": the genres folder first, then the top stations (or why they are missing). */
+    private suspend fun buildDiscoverChildren(): List<MediaItem> =
+        listOf(browsableItem(GENRES_ID, getString(R.string.auto_genres))) +
+            asStationChildren(loadTopStationsResult())
 
     private fun withDisplayTitle(item: MediaItem, title: String): MediaItem {
         return item.buildUpon()
@@ -1676,17 +1713,13 @@ class RadioWaveAutoService : MediaLibraryService() {
     }
 
     /** Random pick from Quick Access (favorites + recents) — deliberately NOT top stations
-     *  or a fresh network call, since the browse root must render fast (Android Auto's own
-     *  quality guidelines call out slow root loads); Quick Access is already a cheap local
-     *  DB read. Excludes the currently playing station so it doesn't suggest what's already
-     *  on, mirroring HomeViewModel.playRandomStation's phone-side pool logic. */
-    private suspend fun pickSurpriseStation(): Station? {
+     *  or a fresh network call, so the list renders fast. Excludes the currently playing
+     *  station so it doesn't suggest what's already on, mirroring
+     *  HomeViewModel.playRandomStation's phone-side pool logic. */
+    private fun pickSurpriseStation(pool: List<Station>): Station? {
         val currentUuid = playerController.playerState.value.currentStation?.uuid
-        val pool = loadQuickAccess().filter { it.streamUrl.isNotBlank() }
-        val candidates = pool.filterNot { it.uuid == currentUuid }
-        // No ifEmpty-to-pool fallback: if the only candidate IS the currently playing
-        // station, there's nothing left to genuinely "surprise" with — showing the tile
-        // anyway would suggest the station already on, which isn't a surprise at all.
+        // No fallback to the playing station: suggesting what is already on is no surprise.
+        val candidates = pool.filter { it.streamUrl.isNotBlank() && it.uuid != currentUuid }
         if (candidates.isEmpty()) return null
         return candidates.random()
     }
@@ -1797,7 +1830,7 @@ class RadioWaveAutoService : MediaLibraryService() {
             ROOT_ID -> browsableItem(ROOT_ID, getString(R.string.auto_root_title))
             FAVORITES_ID -> browsableItem(FAVORITES_ID, getString(R.string.auto_favorites))
             RECENTS_ID -> browsableItem(RECENTS_ID, getString(R.string.auto_quick_access))
-            TOP_STATIONS_ID -> browsableItem(TOP_STATIONS_ID, getString(R.string.auto_top_stations))
+            TOP_STATIONS_ID -> browsableItem(TOP_STATIONS_ID, getString(R.string.auto_discover))
             GENRES_ID -> browsableItem(GENRES_ID, getString(R.string.auto_genres))
             else -> mediaId
                 .removePrefix(GENRE_PREFIX)

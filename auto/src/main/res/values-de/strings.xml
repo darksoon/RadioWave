@@ -3,7 +3,7 @@
     <string name="auto_root_title">RadioWave</string>
     <string name="auto_favorites">Favoriten</string>
     <string name="auto_quick_access">Schnellzugriff</string>
-    <string name="auto_top_stations">Top Sender</string>
+    <string name="auto_discover">Entdecken</string>
     <string name="auto_genres">Genres</string>
     <string name="auto_no_results_for">Keine Treffer fuer "%1$s"</string>
     <string name="auto_no_stations_available">Keine Sender verfuegbar</string>

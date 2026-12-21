@@ -155,8 +155,9 @@ class AutoBrowseTest {
             val children = loadCompatChildren(browser, parentId, "depth $depth") ?: continue
             if (parentId == rootId && children.isEmpty()) fail("root has no children")
             if (parentId == rootId) {
-                val browsable = children.count { it.isBrowsable }
-                if (browsable > ROOT_TAB_LIMIT) log("NOTE root has $browsable browsable children, Android Auto shows $ROOT_TAB_LIMIT tabs")
+                // Android Auto: at most four tabs, browsable root children only.
+                if (children.size > ROOT_TAB_LIMIT) fail("root has ${children.size} children, Android Auto shows $ROOT_TAB_LIMIT tabs")
+                children.filterNot { it.isBrowsable }.forEach { fail("root child '${it.mediaId}' is not browsable") }
             }
             if (depth < MAX_DEPTH) {
                 children.filter { it.isBrowsable }.take(MAX_EXPAND_PER_NODE).forEach { child ->
@@ -367,6 +368,11 @@ class AutoBrowseTest {
                 }?.value ?: continue
                 log("media3 children '$parentId' (depth $depth): ${children.size}")
                 if (parentId == root.mediaId && children.isEmpty()) fail("media3 root has no children")
+                if (parentId == root.mediaId) {
+                    if (children.size > ROOT_TAB_LIMIT) fail("media3 root has ${children.size} children")
+                    children.filter { it.mediaMetadata.isBrowsable != true || it.mediaMetadata.isPlayable == true }
+                        .forEach { fail("media3 root child '${it.mediaId}' is not a browsable folder") }
+                }
                 children.forEach { item ->
                     val md = item.mediaMetadata
                     log("  - id='${item.mediaId}' title='${md.title}' browsable=${md.isBrowsable} playable=${md.isPlayable} art=${md.artworkUri} data=${md.artworkData?.size}")
@@ -511,7 +517,7 @@ class AutoBrowseTest {
         const val SLOW_MS = 10_000L
         const val PLAYBACK_TIMEOUT_MS = 20_000L
         const val ROOT_TAB_LIMIT = 4
-        const val MAX_DEPTH = 2
+        const val MAX_DEPTH = 3
         const val MAX_EXPAND_PER_NODE = 4
         const val MAX_NODES = 40
         const val PAGE_SIZE = 100

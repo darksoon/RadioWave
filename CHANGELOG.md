@@ -4,9 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- “Autoplay on Android Auto connect” is now off by default (Android Auto quality guidelines: no playback without an action by the driver). If you turned it on yourself, it stays on.
+- A “play” sent automatically by Android Auto or the car right after connecting (within 15 seconds) no longer resumes the last station or episode unless “Autoplay on Android Auto connect” is on. Pressing play yourself still resumes as before.
+
 ### Fixed
 - Android Auto showed "content could not be loaded" since 1.0.23: after the Media3 update the car (and the Assistant, Bluetooth and the media notification) was connected without permission to browse or control playback. All allowed controllers get full access again.
 - Android Auto: browsing and search never fail anymore; if a list can't be loaded in time (no or slow connection on a first start) the car shows "Couldn't load — check connection" after at most 9 seconds instead of an error screen.
+- Android Auto root: at most four folders (Favourites, Quick Access, Discover, and Podcasts once you follow one) and no playable entries, as Android Auto expects. “Continue” and “Surprise me” are now at the top of Quick Access; Discover holds the genres and the top stations.
 - Voice command "play RadioWave" without a station name and with nothing played yet starts the most popular station instead of reporting that nothing can be resumed.
 
 ## [1.0.23] - 2026-12-21
