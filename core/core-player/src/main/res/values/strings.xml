@@ -7,4 +7,11 @@
     <string name="notification_channel_name">Radio playback</string>
     <string name="player_error_unknown">Unknown error</string>
     <string name="player_error_audio_focus_unavailable">Audio focus not available</string>
+    <!-- Radio alarm that did not ring (MissedAlarms). -->
+    <string name="alarm_missed_channel_name">Missed alarm</string>
+    <string name="alarm_missed_title">Radio alarm did not ring</string>
+    <string name="alarm_missed_not_fired">Your alarm at %1$s did not ring. Android probably stopped RadioWave in the background.</string>
+    <string name="alarm_missed_not_allowed">Your alarm at %1$s could not ring: the “Alarms &amp; reminders” access is off.</string>
+    <string name="alarm_missed_tap">Tap to open the setup help.</string>
+    <string name="alarm_missed_device_off">Your alarm at %1$s did not ring because the phone was off or restarting.</string>
 </resources>
