@@ -29,10 +29,10 @@ enum class PodcastGenre(val appleId: Int, internal val names: List<String>) {
 
     companion object {
         private val byName: Map<String, PodcastGenre> = buildMap {
-            entries.forEach { genre -> genre.names.forEach { putIfAbsent(normalize(it), genre) } }
+            PodcastGenre.entries.forEach { genre -> genre.names.forEach { putIfAbsent(normalize(it), genre) } }
         }
 
-        fun fromAppleId(id: Int?): PodcastGenre? = entries.firstOrNull { it.appleId == id }
+        fun fromAppleId(id: Int?): PodcastGenre? = PodcastGenre.entries.firstOrNull { it.appleId == id }
 
         /**
          * Maps an `itunes:category` name (top level or subcategory, also the pre-2019 names)
