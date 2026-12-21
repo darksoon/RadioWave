@@ -51,6 +51,9 @@ import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.model.StreamMetadata
 import de.darksoon.radiowave.core.model.StreamTitleParser
 import de.darksoon.radiowave.core.model.TitleStabilizer
+import de.darksoon.radiowave.core.model.RecognizedTitlePolicy
+import de.darksoon.radiowave.core.player.nowplaying.ExternalTrackSource
+import de.darksoon.radiowave.core.player.nowplaying.RecognizedTitleMerger
 import de.darksoon.radiowave.core.model.duplicateKey
 import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
 import de.darksoon.radiowave.core.player.coordination.PlaybackSource
@@ -100,6 +103,9 @@ class PlayerControllerImpl @Inject constructor(
     private val preloadedRedirects: PreloadedRedirects = PreloadedRedirects(),
     // Local stream memory: start reliability per URL and the adaptive buffer per station.
     private val streamHealth: StreamHealthStore = StreamHealthStore.inMemory(),
+    // Songs the phone recognized itself (opt-in Pixel "Now Playing"); used only while the
+    // station sends no title of its own, see nowplaying/RecognizedTitleMerger.
+    private val externalTrackSource: ExternalTrackSource = ExternalTrackSource(),
 ) : PlayerController {
 
     private var exoPlayer: ExoPlayer? = null
@@ -359,6 +365,19 @@ class PlayerControllerImpl @Inject constructor(
                 .distinctUntilChanged()
                 .collect { preset -> equalizerController.applyPreset(preset) }
         }
+        controllerScope.launch {
+            RecognizedTitleMerger(nowMs = SystemClock::elapsedRealtime)
+                .run(playerState, externalTrackSource.track, ::applyRecognizedTitle)
+        }
+    }
+
+    /** Applies a decision of [RecognizedTitleMerger] (recognized song in, out, or unmarked). */
+    private fun applyRecognizedTitle(decision: RecognizedTitlePolicy.Decision) {
+        _playerState.update { it.copy(metadata = RecognizedTitlePolicy.applyTo(it.metadata, decision)) }
+        if (decision is RecognizedTitlePolicy.Decision.Unmark) return
+        coverArtFetchJob?.cancel()
+        publishNowPlayingMetadata()
+        if (decision is RecognizedTitlePolicy.Decision.Show) scheduleCoverArtFetch()
     }
 
     private var onSessionPlayerChanged: ((Player) -> Unit)? = null
@@ -1206,6 +1225,8 @@ class PlayerControllerImpl @Inject constructor(
         _playerState.update {
             val previous = it.metadata ?: return@update it
             if (previous.title == null && previous.artist == null && previous.rawTitle == null) return@update it
+            // A recognized song (Pixel "Now Playing") stays while the station sends nothing.
+            if (!RecognizedTitlePolicy.stationMayClear(previous)) return@update it
             changed = true
             it.copy(metadata = previous.copy(title = null, artist = null, rawTitle = null, albumArtUrl = null))
         }
@@ -1221,6 +1242,8 @@ class PlayerControllerImpl @Inject constructor(
         if (stationName != null && titleText.equals(stationName, ignoreCase = true)) {
             return
         }
+        // Station name or slogan must not replace a recognized song (real song titles do).
+        if (!RecognizedTitlePolicy.stationTextReplaces(_playerState.value.metadata, titleText, stationName)) return
 
         // Separators " - ", " – ", " — ", " | ", " / ", " ~ " (StreamTitleParser). Without one the
         // whole text is the title and there is no artist — it used to be copied into both

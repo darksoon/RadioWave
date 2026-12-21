@@ -289,4 +289,20 @@
     <string name="settings_reliability_vendor_oneplus">OxygenOS can stop apps: set the app\'s battery optimization to “Don\'t optimize” and lock RadioWave in the recent apps.</string>
     <string name="settings_reliability_vendor_link">Step-by-step guide (dontkillmyapp.com)</string>
     <string name="settings_reliability_footer">RadioWave only reads these settings and opens the system pages; it changes nothing by itself. The guide link opens an external website in your browser.</string>
+    <!-- Pixel "Now Playing" as title source (NowPlayingRecognitionSettings). -->
+    <string name="settings_now_playing_title">Song titles from Pixel “Now Playing”</string>
+    <string name="settings_now_playing_subtitle">If a station sends no song title, RadioWave can show the song your Pixel recognized itself with “Now Playing”. Needs notification access: RadioWave reads only the “Now Playing” notification (song and artist) and ignores all other notifications unread. Titles sent by the station always take priority; recognized songs are marked as such and, like other songs, go into the song history if that is on. Works only when the Pixel hears the music through its microphone (loudspeaker or car radio, not headphones); whether “Now Playing” recognizes sound played by the phone itself can differ between devices.</string>
+    <string name="settings_now_playing_unsupported">Only on Pixel phones with “Now Playing” turned on</string>
+    <string name="settings_now_playing_access_title">Notification access</string>
+    <string name="settings_now_playing_access_missing">Not granted yet. Android warns that apps with this access could read all notifications; RadioWave only looks at “Now Playing” and ignores everything else.</string>
+    <string name="settings_now_playing_restricted_hint">If the switch for RadioWave is greyed out on that page (Android 13+ for apps not installed from Google Play): open App info → ⋮ → “Allow restricted settings”, then try again.</string>
+    <string name="settings_now_playing_app_info">App info</string>
+    <string name="settings_now_playing_grant_access">Grant access</string>
+    <string name="settings_now_playing_active">Active. Works when “Now Playing” is turned on in the Pixel settings and the phone hears the music through its microphone.</string>
+    <string name="settings_now_playing_access_unused">Turned off. RadioWave still has notification access but no longer uses it; you can revoke it in system settings.</string>
+    <string name="settings_now_playing_revoke_access">Revoke access</string>
+    <string name="settings_now_playing_disclosure_title">Notification access for “Now Playing”</string>
+    <string name="settings_now_playing_disclosure_text">Why: to show the song your Pixel recognized with “Now Playing” while a station sends no title of its own.\n\nWhat RadioWave reads: only the title of the “Now Playing” notification (song and artist). All other notifications are ignored unread.\n\nWhat happens with it: the song is kept in memory and shown in the player; if “Save song history” is on, it is saved on this device like other songs. Notifications themselves are not stored, and nothing is sent to RadioWave or anyone else.\n\nAndroid will next ask you to allow notification access for RadioWave. You can revoke it at any time.</string>
+    <string name="settings_now_playing_disclosure_covers">“Look up song covers online” is on: as with station titles, artist and title of a recognized song are sent to the iTunes Search API to find its cover.</string>
+    <string name="settings_now_playing_disclosure_continue">Continue</string>
 </resources>

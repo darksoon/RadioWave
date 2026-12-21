@@ -138,6 +138,8 @@ private enum class SettingsCategory(val titleRes: Int, val icon: ImageVector) {
  * text, together with the category title, is matched against the search query.
  * One searchable settings row: stable [key], its [category], the strings searched, the UI.
  */
+private const val NOW_PLAYING_ENTRY_KEY = "now_playing_recognition"
+
 private data class SettingsEntry(
     val key: String,
     val category: SettingsCategory,
@@ -333,6 +335,7 @@ fun SettingsScreen(
     // The sort below only pulls DATA_0 (mobile data), quality_wifi and quality_mobile to the
     // top of their list.
     // ---------------------------------------------------------------------------------
+    val nowPlayingVisible = remember(context) { nowPlayingSettingVisible(context) }
     val entries: List<SettingsEntry> = listOf(
         SettingsEntry(
             key = "visualizer",
@@ -806,6 +809,13 @@ fun SettingsScreen(
             )
         },
         SettingsEntry(
+            key = NOW_PLAYING_ENTRY_KEY,
+            category = SettingsCategory.PRIVACY,
+            searchTerms = listOf(R.string.settings_now_playing_title, R.string.settings_now_playing_subtitle),
+        ) {
+            NowPlayingRecognitionSettings(onlineCoverLookup = settingsFlow.value.onlineCoverLookup)
+        },
+        SettingsEntry(
             key = "DATA_5",
             category = SettingsCategory.PRIVACY,
             searchTerms = listOf(R.string.settings_report_station_clicks_title, R.string.settings_report_station_clicks_subtitle),
@@ -1223,7 +1233,10 @@ fun SettingsScreen(
                 disabledHint = stringResource(R.string.settings_auto_quality_explanation),
             )
         },
-    ).sortedBy { entry ->
+    ).filter { entry ->
+        // Pixel "Now Playing" only where the feature exists (or the opt-in is still on).
+        entry.key != NOW_PLAYING_ENTRY_KEY || nowPlayingVisible
+    }.sortedBy { entry ->
         // Stable sort: only these three move to the front.
         when (entry.key) {
             "DATA_0" -> 0

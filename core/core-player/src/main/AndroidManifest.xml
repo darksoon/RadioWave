@@ -6,4 +6,33 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Pixel "Now Playing" song recognition (opt-in): package visibility (Android 11+) to
+         check whether a Now Playing app is installed and to read its localized
+         "<song> by <artist>" format. See nowplaying/NowPlayingSupport. -->
+    <queries>
+        <package android:name="com.google.android.apps.pixel.nowplaying" />
+        <package android:name="com.google.android.as" />
+        <package android:name="com.google.intelligence.sense" />
+        <!-- Reference signers: a Now Playing app counts only if it is a system app or signed
+             like Play services / the Play Store (no look-alike apps). -->
+        <package android:name="com.google.android.gms" />
+        <package android:name="com.android.vending" />
+    </queries>
+
+    <application>
+        <!-- Reads only Pixel "Now Playing" notifications (everything else is ignored unread).
+             Disabled until the user opts in under Settings -> Privacy & data, and then still
+             inactive until the user grants notification access in system settings. -->
+        <service
+            android:name="de.darksoon.radiowave.core.player.nowplaying.NowPlayingListenerService"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/now_playing_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+    </application>
+
 </manifest>

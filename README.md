@@ -214,6 +214,7 @@ Available under `Actions -> Manual Android Build -> Run workflow`.
 - No analytics, no ads, no account, no tracking SDKs
 - Favorites, history, custom stations, podcast subscriptions, listening progress and settings are stored only on the device
 - The song history ("Recently played" in the player: up to 200 songs per station, kept for 30 days) is stored only on the device as well; it is not part of the favorites backup and is never sent anywhere. Turn it off or clear it under Settings -> Privacy & data
+- Song titles from Pixel "Now Playing" (opt-in, Pixel only): with notification access granted, RadioWave reads only the title of the "Now Playing" notification (song and artist) and ignores all other notifications unread; notifications are never stored, RadioWave uses no microphone. A recognized song is treated like a station title afterwards: saved in the song history if that is on, and sent to the iTunes Search API for the cover if "Look up song covers online" is on
 - Crash reports are stored locally only and shared explicitly by the user
 
 An internet radio app has to talk to the internet. These are all connections RadioWave makes:
