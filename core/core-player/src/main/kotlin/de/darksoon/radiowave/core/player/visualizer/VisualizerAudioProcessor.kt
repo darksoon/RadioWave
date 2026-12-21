@@ -28,6 +28,9 @@ import java.nio.ByteOrder
 internal class VisualizerAudioProcessor(
     private val tap: AudioVisualizerTap,
     private val publish: (FloatArray, Int) -> Unit = tap::submit,
+    // Digital-silence detection for the player (see SilenceMeter); runs independently of
+    // the spectrum, which only captures while somebody watches it.
+    private val silenceMeter: SilenceMeter? = null,
 ) : BaseAudioProcessor() {
 
     private val window = FloatArray(WINDOW_SIZE)
@@ -53,6 +56,15 @@ internal class VisualizerAudioProcessor(
             decimationSum = 0f
         } else {
             captureSamples(inputBuffer.duplicate().order(ByteOrder.nativeOrder()))
+        }
+        silenceMeter?.let { meter ->
+            val format = inputAudioFormat
+            meter.process(
+                inputBuffer.duplicate().order(ByteOrder.nativeOrder()),
+                format.encoding,
+                format.channelCount,
+                format.sampleRate,
+            )
         }
         // Pass-through: the stream is played exactly as decoded.
         val output = replaceOutputBuffer(inputBuffer.remaining())
@@ -101,6 +113,11 @@ internal class VisualizerAudioProcessor(
         frameCounter = 0
         decimationSum = 0f
         lastPublishAtNs = 0L
+        silenceMeter?.reset()
+    }
+
+    override fun onReset() {
+        silenceMeter?.reset()
     }
 
     internal companion object {

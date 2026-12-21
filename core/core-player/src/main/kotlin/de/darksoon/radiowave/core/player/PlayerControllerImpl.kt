@@ -44,6 +44,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import de.darksoon.radiowave.core.data.repository.StationRepository
 import de.darksoon.radiowave.core.model.AppSettings
 import de.darksoon.radiowave.core.model.PlayerError
+import de.darksoon.radiowave.core.model.PlayerNotice
 import de.darksoon.radiowave.core.model.PlayerState
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.model.StreamMetadata
@@ -53,6 +54,7 @@ import de.darksoon.radiowave.core.model.duplicateKey
 import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
 import de.darksoon.radiowave.core.player.coordination.PlaybackSource
 import de.darksoon.radiowave.core.player.visualizer.AudioVisualizerTap
+import de.darksoon.radiowave.core.player.visualizer.SilenceMeter
 import de.darksoon.radiowave.core.player.visualizer.VisualizerAudioProcessor
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import kotlinx.coroutines.CancellationException
@@ -193,6 +195,15 @@ class PlayerControllerImpl @Inject constructor(
         .addInterceptor(preloadedRedirects)
         .build()
     private val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // Digital-silence detection, fed by the audio processor (no timer, see SilenceMeter).
+    // The callbacks come from the audio thread and are handed to the main thread here.
+    private val silenceMeter = SilenceMeter().apply {
+        onSilence = { controllerScope.launch { handleStreamSilence() } }
+        onSoundResumed = { controllerScope.launch { clearSilenceNotice() } }
+    }
+    // Silence recovery is tried once per playback session (start or manual resume); a second
+    // silent phase only shows a notice.
+    private var silenceRecoveryUsed = false
     // True once ICY/ID3/Vorbis delivered a title in this station session: titles then come
     // from there only, not from MediaMetadata echoes or HLS #EXTINF lines.
     private var streamTitleSourceSeen = false
@@ -373,7 +384,7 @@ class PlayerControllerImpl @Inject constructor(
                 enableFloatOutput: Boolean,
                 enableAudioTrackPlaybackParams: Boolean,
             ): AudioSink = DefaultAudioSink.Builder(context)
-                .setAudioProcessors(arrayOf(VisualizerAudioProcessor(visualizerTap)))
+                .setAudioProcessors(arrayOf(VisualizerAudioProcessor(visualizerTap, silenceMeter = silenceMeter)))
                 .build()
         }
 
@@ -880,6 +891,61 @@ class PlayerControllerImpl @Inject constructor(
         if (streamHealth.recordRebuffer(station.uuid)) {
             logWarning("Repeated rebuffering on '${station.name}': larger buffer from its next start")
         }
+    }
+
+    /**
+     * The audio processor reported ~18 s of digital silence. Once per playback session the
+     * stream is treated like a failed one (next variant, or a reconnect of the same URL);
+     * after that only [PlayerNotice.SilentStream] is shown.
+     */
+    private fun handleStreamSilence() {
+        val player = exoPlayer ?: return
+        val state = _playerState.value
+        val station = state.currentStation ?: return
+        val action = decideSilenceAction(
+            isPlaying = player.isPlaying,
+            playWhenReady = player.playWhenReady,
+            userPaused = userPausedPlayback,
+            stopping = isStopping || isReleased,
+            muted = state.isMuted,
+            ducked = wasDuckedForAudioFocus,
+            recoveryBusy = streamFailoverJob?.isActive == true ||
+                reconnectJob?.isActive == true ||
+                playbackLostRecoveryJob?.isActive == true ||
+                isInternalRestartInProgress,
+            recoveryAlreadyUsed = silenceRecoveryUsed,
+        )
+        when (action) {
+            SilenceAction.IGNORE -> Unit
+            SilenceAction.NOTICE -> {
+                logWarning("Stream '${station.name}' is silent again; showing a notice only")
+                _playerState.update { it.copy(notice = PlayerNotice.SilentStream) }
+            }
+            SilenceAction.SWITCH_STREAM -> {
+                logWarning("Stream '${station.name}' delivers only silence; trying another variant")
+                silenceRecoveryUsed = true
+                bufferingWatchdogJob?.cancel()
+                markStreamUrlFailed(station.streamUrl)
+                _playerState.update {
+                    it.copy(error = null, isPlaying = false, isBuffering = true, isLoading = true)
+                }
+                launchStreamFailover(
+                    station = station,
+                    generation = playbackGeneration,
+                    error = PlaybackException(
+                        "Stream delivers only silence",
+                        null,
+                        PlaybackException.ERROR_CODE_UNSPECIFIED,
+                    ),
+                    permanent = false,
+                )
+            }
+        }
+    }
+
+    private fun clearSilenceNotice() {
+        if (_playerState.value.notice != PlayerNotice.SilentStream) return
+        _playerState.update { it.copy(notice = null) }
     }
 
     private fun maybeRecoverFromLostState(player: ExoPlayer, reason: String) {
@@ -1578,6 +1644,9 @@ class PlayerControllerImpl @Inject constructor(
     /** A user-initiated resume gives every stream a new chance. */
     private fun resetFailureStateForManualResume() {
         cancelNetworkRetry()
+        // A manual resume is a new playback session for the silence check, too.
+        silenceRecoveryUsed = false
+        clearSilenceNotice()
         isPermanentPlaybackFailure = false
         failedStreamUrls.clear()
         quickRetryCount = 0
@@ -1980,6 +2049,8 @@ class PlayerControllerImpl @Inject constructor(
         userPausedPlayback = false
         isStopping = false
         clickRegisteredForCurrentSession = false
+        silenceRecoveryUsed = false
+        silenceMeter.reset()
         streamTitleSourceSeen = false
 
         if (blockPlaybackIfMobileDataForbidden(station)) return
@@ -2014,6 +2085,7 @@ class PlayerControllerImpl @Inject constructor(
                 sessionStartedAtElapsedMs = null,
                 playedDurationMs = 0L,
                 metadata = null,
+                notice = null,
             )
         }
         persistLastStation(station)
@@ -2312,6 +2384,8 @@ class PlayerControllerImpl @Inject constructor(
         exoPlayerListener = null
         exoPlayer?.let { p -> analyticsListener?.let { p.removeAnalyticsListener(it) } }
         analyticsListener = null
+        silenceMeter.onSilence = null
+        silenceMeter.onSoundResumed = null
         equalizerController.release()
         exoPlayer?.release()
         exoPlayer = null
@@ -2763,3 +2837,27 @@ internal fun selectBufferProfile(
 
 private val KNOWN_BUFFER_PROFILES =
     setOf(AppSettings.BUFFER_SMALL, AppSettings.BUFFER_MEDIUM, AppSettings.BUFFER_LARGE)
+
+internal enum class SilenceAction { IGNORE, SWITCH_STREAM, NOTICE }
+
+/**
+ * What to do about a reported silent phase. Only a stream that really plays counts: not
+ * while paused, stopping, muted or ducked by the user/system, and not while another
+ * recovery is busy. The first silent phase of a session switches the stream, every later
+ * one only shows a notice.
+ */
+internal fun decideSilenceAction(
+    isPlaying: Boolean,
+    playWhenReady: Boolean,
+    userPaused: Boolean,
+    stopping: Boolean,
+    muted: Boolean,
+    ducked: Boolean,
+    recoveryBusy: Boolean,
+    recoveryAlreadyUsed: Boolean,
+): SilenceAction = when {
+    !isPlaying || !playWhenReady || userPaused || stopping -> SilenceAction.IGNORE
+    muted || ducked || recoveryBusy -> SilenceAction.IGNORE
+    recoveryAlreadyUsed -> SilenceAction.NOTICE
+    else -> SilenceAction.SWITCH_STREAM
+}

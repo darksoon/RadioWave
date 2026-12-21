@@ -12,7 +12,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Adaptive buffer and reliability-based stream choice. */
+/** Adaptive buffer, silence decision and reliability-based stream choice. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class StreamRobustnessPolicyTest {
@@ -69,6 +69,34 @@ class StreamRobustnessPolicyTest {
         // Android Auto / thermal: a station that keeps running dry still gets the large buffer.
         assertEquals(AppSettings.BUFFER_LARGE, selectBufferProfile(AppSettings.BUFFER_MEDIUM, true, false, true))
         assertEquals(AppSettings.BUFFER_MEDIUM, selectBufferProfile("unknown", false, false, false))
+    }
+
+    // ---- silence ----
+
+    private fun silence(
+        isPlaying: Boolean = true,
+        playWhenReady: Boolean = true,
+        userPaused: Boolean = false,
+        stopping: Boolean = false,
+        muted: Boolean = false,
+        ducked: Boolean = false,
+        recoveryBusy: Boolean = false,
+        used: Boolean = false,
+    ) = decideSilenceAction(isPlaying, playWhenReady, userPaused, stopping, muted, ducked, recoveryBusy, used)
+
+    @Test fun `first silent phase switches the stream, the next one only shows a notice`() {
+        assertEquals(SilenceAction.SWITCH_STREAM, silence())
+        assertEquals(SilenceAction.NOTICE, silence(used = true))
+    }
+
+    @Test fun `silence is ignored when paused, muted, ducked or busy`() {
+        assertEquals(SilenceAction.IGNORE, silence(isPlaying = false))
+        assertEquals(SilenceAction.IGNORE, silence(playWhenReady = false))
+        assertEquals(SilenceAction.IGNORE, silence(userPaused = true))
+        assertEquals(SilenceAction.IGNORE, silence(stopping = true))
+        assertEquals(SilenceAction.IGNORE, silence(muted = true))
+        assertEquals(SilenceAction.IGNORE, silence(ducked = true))
+        assertEquals(SilenceAction.IGNORE, silence(recoveryBusy = true))
     }
 
     // ---- reliability ----
