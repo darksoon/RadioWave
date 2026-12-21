@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.24] - 2026-12-21
+
+1.0.23 was rejected for Android Auto and never reached users; its changes ship in 1.0.24.
+
 ### Added
 - Song titles from HLS and Ogg streams: besides Shoutcast/Icecast (ICY) titles, the player now reads ID3 titles of HLS streams (title/artist frames, also packed as `title="…",artist="…"`), the title of HLS playlist lines when a stream sends nothing else, and the TITLE/ARTIST comments of Ogg Vorbis/Opus and FLAC streams. They go through the same steady-title handling, song history, Spotify button, cover lookup and “until the end of the track” sleep timer as ICY titles.
 - Adaptive buffer: a station whose buffer runs empty at least twice within 10 minutes while playing starts with the large buffer from its next start on, remembered on the device for three days. Stalls right after a network change or a resume do not count, and Android Auto and the thermal mode keep their small buffer. A larger buffer chosen in the settings always applies.
