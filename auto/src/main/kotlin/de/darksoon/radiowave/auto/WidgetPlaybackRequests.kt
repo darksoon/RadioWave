@@ -146,14 +146,11 @@ internal class WidgetPlaybackRequests(
     }
 
     private suspend fun resume(): Outcome {
-        val state = playerController.playerState.value
-        if (state.isActive()) return Outcome.ATTEMPTED
-        val current = state.currentStation
-        if (current != null && playerController.sessionPlayer() != null) {
-            radioPlayerManager.togglePlayPause()
-            return Outcome.ATTEMPTED
+        val station = when (val target = ResumeTarget.of(playerController.playerState.value, lastStation)) {
+            ResumeTarget.AlreadyActive -> return Outcome.ATTEMPTED
+            ResumeTarget.Nothing -> return Outcome.NO_STATION
+            is ResumeTarget.Start -> target.station
         }
-        val station = current ?: lastStation() ?: return Outcome.NO_STATION
         radioPlayerManager.playStation(station, automotiveMode = isAutomotiveSession())
         return Outcome.ATTEMPTED
     }
@@ -293,5 +290,29 @@ internal object ShortcutStations {
         if (fromShortcut != null && StationDirectoryBlocklist.isBlocked(fromShortcut)) return null
         val station = favorites.firstOrNull { it.uuid == uuid } ?: fromShortcut ?: return null
         return station.takeUnless { StationDirectoryBlocklist.isBlocked(it) }
+    }
+}
+
+/**
+ * What a resume request (widget play button, quick-settings tile, Bluetooth autoplay)
+ * starts.
+ *
+ * Always a fresh start of the station, never a toggle of the paused player: after a pause
+ * the playback service may have stopped and come back with a new session, and flipping
+ * playWhenReady on the old player then left the session idle ("NONE") — nothing played and
+ * the request gave up after a moment (emulator, API 37). A live stream also belongs at the
+ * live edge after a pause, which is what a fresh start gives (same path as the media key).
+ */
+internal sealed interface ResumeTarget {
+    data object AlreadyActive : ResumeTarget
+    data object Nothing : ResumeTarget
+    data class Start(val station: Station) : ResumeTarget
+
+    companion object {
+        fun of(state: PlayerState, lastStation: () -> Station?): ResumeTarget {
+            if (state.isPlaying || state.isLoading || state.isBuffering) return AlreadyActive
+            val station = state.currentStation ?: lastStation() ?: return Nothing
+            return Start(station)
+        }
     }
 }

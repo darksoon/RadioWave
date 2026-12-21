@@ -89,27 +89,12 @@ object StationShortcuts {
     }
 
     /**
-     * Dynamic shortcuts for the last played stations (newest first, at most [MAX_RECENT]).
-     * Other dynamic shortcuts of the app are left alone; pinned copies stay pinned.
+     * Shortcuts for the last played stations (newest first, rank 0.., at most [MAX_RECENT]).
+     * Published together with the app's other dynamic shortcuts (AppShortcuts.sync).
      */
-    suspend fun publishRecent(context: Context, recentStations: List<Station>) {
-        val recent = recentStations.filter(::isPlayable).distinctBy { it.uuid }.take(MAX_RECENT)
-        val keep = recent.map { shortcutId(it.uuid) }.toSet()
-        try {
-            val stale = ShortcutManagerCompat.getDynamicShortcuts(context)
-                .map { it.id }
-                .filter { it.startsWith(ID_PREFIX) && it !in keep }
-            if (stale.isNotEmpty()) ShortcutManagerCompat.removeDynamicShortcuts(context, stale)
-            // Oldest first, so the newest push wins if the launcher limit is reached.
-            for (index in recent.indices.reversed()) {
-                ShortcutManagerCompat.pushDynamicShortcut(context, build(context, recent[index], rank = index))
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            Log.w(TAG, "Updating recent-station shortcuts failed", error)
-        }
-    }
+    suspend fun recentShortcuts(context: Context, recentStations: List<Station>): List<ShortcutInfoCompat> =
+        recentStations.filter(::isPlayable).distinctBy { it.uuid }.take(MAX_RECENT)
+            .mapIndexed { index, station -> build(context, station, rank = index) }
 
     private fun isPlayable(station: Station): Boolean =
         station.uuid.isNotBlank() && station.name.isNotBlank() &&

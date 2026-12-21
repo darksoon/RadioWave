@@ -24,9 +24,12 @@ import de.darksoon.radiowave.core.ui.logo.HomepageLogos
 import de.darksoon.radiowave.core.ui.shortcut.StationShortcuts
 import dagger.hilt.android.HiltAndroidApp
 import de.darksoon.radiowave.feature.widget.FavoritesWidgetUpdater
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -114,7 +117,6 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         LocalIssueReporter.install(this)
         appLanguageManager.applyPersistedLanguage()
-        AppShortcuts.sync(this)
         castManager.initialize()
         // Start the first DataStore read now, off the main thread, so the first
         // initialSnapshotBlocking() (HomeViewModel, PlayerController) usually hits the
@@ -144,14 +146,26 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
                 .distinctUntilChanged()
                 .collect { PlaybackTileService.requestUpdate(this@RadioWaveApp) }
         }
-        // Launcher shortcuts for the last played stations (long-press on the app icon).
+        // Launcher shortcuts (long-press on the app icon): last played stations, then
+        // favourites/player/settings — published as one set whenever the recents change.
         applicationScope.launch {
             recentRepository.getRecentStations(limit = StationShortcuts.MAX_RECENT)
                 .distinctUntilChanged { old, new ->
                     old.map { listOf(it.uuid, it.name, it.faviconUrl, it.streamUrl) } ==
                         new.map { listOf(it.uuid, it.name, it.faviconUrl, it.streamUrl) }
                 }
-                .collect { stations -> StationShortcuts.publishRecent(this@RadioWaveApp, stations) }
+                .catch { error -> Log.w("RadioWaveApp", "Recent stations unavailable for shortcuts", error); emit(emptyList()) }
+                .collect { stations ->
+                    val stationShortcuts = try {
+                        StationShortcuts.recentShortcuts(this@RadioWaveApp, stations)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        Log.w("RadioWaveApp", "Building station shortcuts failed", error)
+                        emptyList()
+                    }
+                    AppShortcuts.sync(this@RadioWaveApp, stationShortcuts)
+                }
         }
         // Local song history ("Zuletzt gespielt"): records stable title changes of the playing
         // station; entries older than 30 days are removed at every start as well.
