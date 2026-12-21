@@ -477,6 +477,9 @@ fun PlayerScreen(
                             enabled = true,
                             edgeFade = false,
                         )
+                        if (playerState.metadata?.isRecognized == true) {
+                            RecognizedTitleLabel(modifier = Modifier.padding(top = 2.dp))
+                        }
                         Spacer(modifier = Modifier.height(6.dp))
                         if (isCasting) {
                             Text(
@@ -644,6 +647,9 @@ fun PlayerScreen(
                     enabled = true,
                     edgeFade = false,
                 )
+                if (playerState.metadata?.isRecognized == true) {
+                    RecognizedTitleLabel(modifier = Modifier.padding(top = 2.dp))
+                }
                 Spacer(modifier = Modifier.height(8.dp))
                 if (isCasting) {
                     Text(

@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- Song titles from Pixel “Now Playing” (Settings → Privacy & data, off by default, only shown on Pixel phones with “Now Playing”): if a station sends no song title, RadioWave can show the song the Pixel recognised itself. Needs notification access; RadioWave reads only the “Now Playing” notification (song and artist), ignores every other notification unread, stores and sends nothing, and uses no microphone. Titles sent by the station always win (a recognised song is only used after a minute without one); recognised songs are marked in the player, work with the Spotify button and go into the song history like other songs.
+
 ## [1.0.23] - 2026-12-21
 
 1.0.22 was never published; its changes ship in 1.0.23 together with 1.0.21, which did not reach users before it was replaced.

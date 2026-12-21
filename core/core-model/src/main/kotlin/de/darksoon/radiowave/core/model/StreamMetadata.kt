@@ -15,5 +15,11 @@ data class StreamMetadata(
      * history.
      */
     val rawTitle: String? = null,
+    /**
+     * True when title/artist were not sent by the station but recognised by the phone
+     * (Pixel "Now Playing", see [RecognizedTitlePolicy]). The station's own titles always
+     * replace a recognised one.
+     */
+    val isRecognized: Boolean = false,
 )
 

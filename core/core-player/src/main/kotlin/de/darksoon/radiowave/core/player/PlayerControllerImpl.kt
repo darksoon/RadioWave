@@ -45,6 +45,9 @@ import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.model.StreamMetadata
 import de.darksoon.radiowave.core.model.StreamTitleParser
 import de.darksoon.radiowave.core.model.TitleStabilizer
+import de.darksoon.radiowave.core.model.RecognizedTitlePolicy
+import de.darksoon.radiowave.core.player.nowplaying.ExternalTrackSource
+import de.darksoon.radiowave.core.player.nowplaying.RecognizedTitleMerger
 import de.darksoon.radiowave.core.model.duplicateKey
 import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
 import de.darksoon.radiowave.core.player.coordination.PlaybackSource
@@ -91,6 +94,9 @@ class PlayerControllerImpl @Inject constructor(
     // Redirect targets of the neighbouring stations (opt-in "preload neighbouring stations",
     // see preload/StationPreloader). Empty unless that setting is on.
     private val preloadedRedirects: PreloadedRedirects = PreloadedRedirects(),
+    // Songs the phone recognised itself (opt-in Pixel "Now Playing"); used only while the
+    // station sends no title of its own, see nowplaying/RecognizedTitleMerger.
+    private val externalTrackSource: ExternalTrackSource = ExternalTrackSource(),
 ) : PlayerController {
 
     private var exoPlayer: ExoPlayer? = null
@@ -318,6 +324,19 @@ class PlayerControllerImpl @Inject constructor(
                 .distinctUntilChanged()
                 .collect { preset -> equalizerController.applyPreset(preset) }
         }
+        controllerScope.launch {
+            RecognizedTitleMerger(nowMs = SystemClock::elapsedRealtime)
+                .run(playerState, externalTrackSource.track, ::applyRecognizedTitle)
+        }
+    }
+
+    /** Applies a decision of [RecognizedTitleMerger] (recognised song in, out, or unmarked). */
+    private fun applyRecognizedTitle(decision: RecognizedTitlePolicy.Decision) {
+        _playerState.update { it.copy(metadata = RecognizedTitlePolicy.applyTo(it.metadata, decision)) }
+        if (decision is RecognizedTitlePolicy.Decision.Unmark) return
+        coverArtFetchJob?.cancel()
+        publishNowPlayingMetadata()
+        if (decision is RecognizedTitlePolicy.Decision.Show) scheduleCoverArtFetch()
     }
 
     private var onSessionPlayerChanged: ((Player) -> Unit)? = null

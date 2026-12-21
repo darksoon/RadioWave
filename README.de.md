@@ -214,6 +214,7 @@ Unter `Actions -> Manual Android Build -> Run workflow`.
 - Keine Analytics, keine Werbung, kein Account, keine Tracking-SDKs
 - Favoriten, Verlauf, eigene Sender, Podcast-Abos, Hoerfortschritt und Einstellungen werden nur auf dem Geraet gespeichert
 - Auch der Songverlauf („Zuletzt gespielt“ im Player: bis zu 200 Songs je Sender, 30 Tage lang) liegt nur auf dem Geraet; er ist nicht Teil der Favoriten-Sicherung und wird nirgendwohin gesendet. Abschalten oder loeschen unter Einstellungen -> Datenschutz & Daten
+- Songtitel von Pixel „Jetzt laeuft“ (Opt-in, nur Pixel): Mit erteiltem Benachrichtigungszugriff liest RadioWave nur die „Jetzt laeuft“-Benachrichtigung (Titel und Interpret) und verwirft alle anderen Benachrichtigungen ungelesen; nichts wird gespeichert oder gesendet, kein Mikrofon. Ein erkannter Song wird danach wie ein Sendertitel behandelt (Songverlauf und, falls an, Cover-Suche)
 - Crash-Reports werden nur lokal gespeichert und nur aktiv vom Nutzer geteilt
 
 Eine Internetradio-App muss mit dem Internet sprechen. Das sind alle Verbindungen, die RadioWave aufbaut:
