@@ -67,5 +67,7 @@
     <string name="player_recent_songs_disabled">Song history is turned off (Settings → Privacy &amp; data).</string>
     <string name="player_recent_songs_local_hint">Stored only on this device: up to 200 songs per station for 30 days.</string>
     <!-- Under the song line when the title comes from Pixel "Now Playing", not the station. -->
-    <string name="player_title_recognized">Recognised by Pixel “Now Playing”</string>
+    <string name="player_title_recognized">Recognized by Pixel “Now Playing”</string>
+    <!-- Share text when the song was recognized by the phone (Pixel "Now Playing"), not sent by the station. -->
+    <string name="player_share_recognized_track">I\'m listening to %3$s on RadioWave — my phone recognized \"%1$s – %2$s\"</string>
 </resources>

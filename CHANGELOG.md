@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
-- Song titles from Pixel “Now Playing” (Settings → Privacy & data, off by default, only shown on Pixel phones with “Now Playing”): if a station sends no song title, RadioWave can show the song the Pixel recognised itself. Needs notification access; RadioWave reads only the “Now Playing” notification (song and artist), ignores every other notification unread, stores and sends nothing, and uses no microphone. Titles sent by the station always win (a recognised song is only used after a minute without one); recognised songs are marked in the player, work with the Spotify button and go into the song history like other songs.
+- Song titles from Pixel “Now Playing” (Settings → Privacy & data, off by default, only shown on Pixel phones with “Now Playing”): if a station sends no song title, RadioWave can show the song the Pixel recognized itself. Needs notification access, explained in a dialog before Android asks; RadioWave reads only the title of the “Now Playing” notification (song and artist), ignores every other notification unread, never stores notifications and uses no microphone itself. Titles sent by the station always win (a recognized song is only used after a minute without one, and station names or slogans don't replace it); recognized songs are marked in the player and when shared, work with the Spotify button and the sleep timer “until the end of the track”, and are treated like station titles otherwise: saved in the song history if that is on, and sent to the iTunes Search API for the cover if “Look up song covers online” is on. Works only when the Pixel hears the music through its microphone (loudspeaker or car radio, not headphones).
 
 ## [1.0.23] - 2026-12-21
 
@@ -30,7 +30,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 - Song titles no longer flicker on stations that re-send the same title with small differences (case, spaces, typos), briefly send an empty title, or interrupt the song with a slogan or ad text: slogans and ads are held for five seconds, an empty title or the bare station name clears the song only after 45 seconds, and both are dropped if the song continues; a real song change (also to another song of the same artist) still shows at once. The notification, lock screen and Android Auto show the same steady title.
-- A station title without “Artist - Title” separator no longer appears as both artist and title, and no longer keeps the previous song's artist. “Artist / Title”, “Artist ~ Title” and “Artist — Title” are recognised as well.
+- A station title without “Artist - Title” separator no longer appears as both artist and title, and no longer keeps the previous song's artist. “Artist / Title”, “Artist ~ Title” and “Artist — Title” are recognized as well.
 
 ## [1.0.21] - 2026-12-19
 

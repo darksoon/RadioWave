@@ -793,7 +793,7 @@ fun SettingsScreen(
             category = SettingsCategory.PRIVACY,
             searchTerms = listOf(R.string.settings_now_playing_title, R.string.settings_now_playing_subtitle),
         ) {
-            NowPlayingRecognitionSettings()
+            NowPlayingRecognitionSettings(onlineCoverLookup = settingsFlow.value.onlineCoverLookup)
         },
         SettingsEntry(
             key = "DATA_5",

@@ -117,6 +117,15 @@ class NowPlayingTitleParserTest {
     }
 
     @Test
+    fun `overlong text is rejected before matching`() {
+        val text = "a".repeat(NowPlayingTitleParser.MAX_TEXT_LENGTH) + " by Artist"
+        assertNull(NowPlayingTitleParser.parse(text, en))
+        assertNull(NowPlayingTitleParser.parse(text))
+        // An overlong format is ignored, the text still parses with the fallback.
+        assertEquals(Song("Song", "Artist"), NowPlayingTitleParser.parse("Song by Artist", "x".repeat(1_000) + en))
+    }
+
+    @Test
     fun `format without both arguments is ignored`() {
         assertEquals(Song("Song", "Artist"), NowPlayingTitleParser.parse("Song by Artist", "%s"))
     }

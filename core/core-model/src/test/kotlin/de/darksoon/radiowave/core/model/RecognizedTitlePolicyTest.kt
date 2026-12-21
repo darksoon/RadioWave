@@ -29,7 +29,7 @@ class RecognizedTitlePolicyTest {
     ) = RecognizedTitlePolicy.decide(state, track, shown, stationSinceMs, lastStreamTitleAtMs, nowMs)
 
     @Test
-    fun `shows a recognised song when the station sends nothing`() {
+    fun `shows a recognized song when the station sends nothing`() {
         assertEquals(Decision.Show(song), decide(playing()))
     }
 
@@ -60,7 +60,7 @@ class RecognizedTitlePolicyTest {
     }
 
     @Test
-    fun `song recognised before the station started is ignored`() {
+    fun `song recognized before the station started is ignored`() {
         assertEquals(Decision.None, decide(playing(), stationSinceMs = song.recognizedAtMs + 1))
         assertEquals(Decision.None, decide(playing(), stationSinceMs = null))
     }
@@ -85,14 +85,14 @@ class RecognizedTitlePolicyTest {
     }
 
     @Test
-    fun `newer recognised song replaces the shown one`() {
+    fun `newer recognized song replaces the shown one`() {
         val state = playing(RecognizedTitlePolicy.applyTo(null, Decision.Show(song)))
         val next = RecognizedTrack("Under Pressure", "Queen & David Bowie", recognizedAtMs = 200_000L)
         assertEquals(Decision.Show(next), decide(state, track = next, shown = song, nowMs = 210_000L))
     }
 
     @Test
-    fun `station title written over a recognised one drops the mark`() {
+    fun `station title written over a recognized one drops the mark`() {
         val shownMeta = RecognizedTitlePolicy.applyTo(null, Decision.Show(song))!!
         // The ICY path copies the previous metadata, so the flag survives with new fields.
         val icy = shownMeta.copy(title = "Thunderstruck", artist = "AC/DC", rawTitle = "AC/DC - Thunderstruck")
@@ -124,5 +124,31 @@ class RecognizedTitlePolicyTest {
         assertNull(cleared.title)
         assertNull(cleared.artist)
         assertEquals(shown, RecognizedTitlePolicy.applyTo(shown, Decision.None))
+    }
+
+    @Test
+    fun `cleared recognized title is taken off and not shown again`() {
+        val shownMeta = RecognizedTitlePolicy.applyTo(null, Decision.Show(song))!!
+        val cleared = shownMeta.copy(title = null, artist = null)
+        assertEquals(Decision.Clear, decide(playing(cleared), shown = song))
+        val after = RecognizedTitlePolicy.applyTo(cleared, Decision.Clear)
+        assertEquals(Decision.None, RecognizedTitlePolicy.decide(playing(after), song, null, 0L, null, 110_000L, dismissed = song))
+        // A newer recognition is shown again.
+        val next = song.copy(title = "Under Pressure", recognizedAtMs = 105_000L)
+        assertEquals(Decision.Show(next), RecognizedTitlePolicy.decide(playing(after), next, null, 0L, null, 110_000L, dismissed = song))
+    }
+
+    @Test
+    fun `station fillers do not touch a recognized title, real songs do`() {
+        val shownMeta = RecognizedTitlePolicy.applyTo(null, Decision.Show(song))
+        assertFalse(RecognizedTitlePolicy.stationMayClear(shownMeta))
+        assertTrue(RecognizedTitlePolicy.stationMayClear(StreamMetadata(title = "Song")))
+        assertTrue(RecognizedTitlePolicy.stationMayClear(null))
+
+        assertFalse(RecognizedTitlePolicy.stationTextReplaces(shownMeta, "Radio Bob", station.name))
+        assertFalse(RecognizedTitlePolicy.stationTextReplaces(shownMeta, "Radio Bob - Die besten Hits", station.name))
+        assertTrue(RecognizedTitlePolicy.stationTextReplaces(shownMeta, "AC/DC - Thunderstruck", station.name))
+        // Without a recognized title everything goes through the normal path.
+        assertTrue(RecognizedTitlePolicy.stationTextReplaces(StreamMetadata(), "Radio Bob - Die besten Hits", station.name))
     }
 }

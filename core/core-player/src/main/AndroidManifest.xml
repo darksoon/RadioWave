@@ -13,6 +13,10 @@
         <package android:name="com.google.android.apps.pixel.nowplaying" />
         <package android:name="com.google.android.as" />
         <package android:name="com.google.intelligence.sense" />
+        <!-- Reference signers: a Now Playing app counts only if it is a system app or signed
+             like Play services / the Play Store (no look-alike apps). -->
+        <package android:name="com.google.android.gms" />
+        <package android:name="com.android.vending" />
     </queries>
 
     <application>

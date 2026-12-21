@@ -22,13 +22,19 @@ object NowPlayingTitleParser {
     /** Longer values are not a song title (and are not kept). */
     const val MAX_FIELD_LENGTH = 200
 
+    /** Longer notification titles (or formats) are rejected before any matching. */
+    const val MAX_TEXT_LENGTH = 2 * MAX_FIELD_LENGTH + 100
+
     /**
      * @param text the notification title (`Notification.EXTRA_TITLE`). The notification text
      *   ("Tap to see your song history") is never passed in.
      * @param format the app's localized format with `%1$s` = title, `%2$s` = artist, if known.
      */
     fun parse(text: String?, format: String? = null): Song? {
-        val clean = text?.let(::stripInvisible)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        // Checked before any pattern runs: an overlong text is no song line.
+        if (text == null || text.length > MAX_TEXT_LENGTH) return null
+        if (format != null && format.length > MAX_TEXT_LENGTH) return parse(text, null)
+        val clean = stripInvisible(text).trim().takeIf { it.isNotEmpty() } ?: return null
         if (format != null) {
             parseWithFormat(clean, format)?.let { return it }
         }

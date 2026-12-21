@@ -146,7 +146,7 @@ fun PlayerScreen(
     modifier: Modifier = Modifier,
     /** Kind of the active sleep timer (null: none). */
     sleepTimerMode: SleepTimerMode? = null,
-    /** "Until the end of the track"; offered only while the station sends a title. */
+    /** "Until the end of the track"; offered only while a song title is known (from the station or recognized by the phone). */
     onSleepTimerUntilTrackEnd: (() -> Unit)? = null,
     onSimilarStationClick: ((Station) -> Unit)? = null,
     /** Non-null while the current station is a favorite and another one exists. */
@@ -357,7 +357,10 @@ fun PlayerScreen(
                     Surface(
                         onClick = {
                             val shareText = buildString {
-                                if (metadataTitle != null && metadataArtist != null) {
+                                if (playerState.metadata?.isRecognized == true && metadataTitle != null && metadataArtist != null) {
+                                    // Recognized by the phone, not announced by the station: don't claim it.
+                                    append(resources.getString(R.string.player_share_recognized_track, metadataArtist, metadataTitle, station.name))
+                                } else if (metadataTitle != null && metadataArtist != null) {
                                     append(resources.getString(R.string.player_share_with_track, metadataArtist, metadataTitle, station.name))
                                 } else if (metadataTitle != null) {
                                     append(resources.getString(R.string.player_share_with_title, metadataTitle, station.name))

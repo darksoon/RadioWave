@@ -12,14 +12,14 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 
 /**
- * Feeds recognised songs ([ExternalTrackSource]) into the player's title, following
+ * Feeds recognized songs ([ExternalTrackSource]) into the player's title, following
  * [RecognizedTitlePolicy]. It only watches the player state; the player applies each
  * decision with [RecognizedTitlePolicy.applyTo]. Keeps the bookkeeping the policy needs:
  * when the current station started and when the station's own title was last showing.
  */
 class RecognizedTitleMerger(
     private val nowMs: () -> Long,
-    /** A pause longer than this counts as a new start (a song recognised meanwhile is not ours). */
+    /** A pause longer than this counts as a new start (a song recognized meanwhile is not ours). */
     private val resumeGapMs: Long = RESUME_GAP_MS,
 ) {
     private var stationUuid: String? = null
@@ -28,6 +28,7 @@ class RecognizedTitleMerger(
     private var hadStreamTitle = false
     private var notPlayingSinceMs: Long? = null
     private var shown: RecognizedTrack? = null
+    private var dismissed: RecognizedTrack? = null
 
     /** Runs until cancelled; [apply] must update the player state (on the same thread). */
     suspend fun run(
@@ -86,10 +87,16 @@ class RecognizedTitleMerger(
             stationSinceMs = stationSinceMs,
             lastStreamTitleAtMs = lastStreamTitleAtMs,
             nowMs = nowMs(),
+            dismissed = dismissed,
         )
         when (decision) {
             is Decision.Show -> shown = decision.track
-            Decision.Clear, Decision.Unmark -> shown = null
+            Decision.Clear -> {
+                // Taken off the screen: this song does not come back (no flicker).
+                dismissed = track ?: shown
+                shown = null
+            }
+            Decision.Unmark -> shown = null
             else -> Unit
         }
         return decision

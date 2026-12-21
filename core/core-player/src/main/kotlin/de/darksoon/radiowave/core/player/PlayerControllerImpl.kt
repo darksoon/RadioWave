@@ -94,7 +94,7 @@ class PlayerControllerImpl @Inject constructor(
     // Redirect targets of the neighbouring stations (opt-in "preload neighbouring stations",
     // see preload/StationPreloader). Empty unless that setting is on.
     private val preloadedRedirects: PreloadedRedirects = PreloadedRedirects(),
-    // Songs the phone recognised itself (opt-in Pixel "Now Playing"); used only while the
+    // Songs the phone recognized itself (opt-in Pixel "Now Playing"); used only while the
     // station sends no title of its own, see nowplaying/RecognizedTitleMerger.
     private val externalTrackSource: ExternalTrackSource = ExternalTrackSource(),
 ) : PlayerController {
@@ -330,7 +330,7 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
-    /** Applies a decision of [RecognizedTitleMerger] (recognised song in, out, or unmarked). */
+    /** Applies a decision of [RecognizedTitleMerger] (recognized song in, out, or unmarked). */
     private fun applyRecognizedTitle(decision: RecognizedTitlePolicy.Decision) {
         _playerState.update { it.copy(metadata = RecognizedTitlePolicy.applyTo(it.metadata, decision)) }
         if (decision is RecognizedTitlePolicy.Decision.Unmark) return
@@ -1037,6 +1037,8 @@ class PlayerControllerImpl @Inject constructor(
         _playerState.update {
             val previous = it.metadata ?: return@update it
             if (previous.title == null && previous.artist == null && previous.rawTitle == null) return@update it
+            // A recognized song (Pixel "Now Playing") stays while the station sends nothing.
+            if (!RecognizedTitlePolicy.stationMayClear(previous)) return@update it
             changed = true
             it.copy(metadata = previous.copy(title = null, artist = null, rawTitle = null, albumArtUrl = null))
         }
@@ -1052,6 +1054,8 @@ class PlayerControllerImpl @Inject constructor(
         if (stationName != null && titleText.equals(stationName, ignoreCase = true)) {
             return
         }
+        // Station name or slogan must not replace a recognized song (real song titles do).
+        if (!RecognizedTitlePolicy.stationTextReplaces(_playerState.value.metadata, titleText, stationName)) return
 
         // Separators " - ", " – ", " — ", " | ", " / ", " ~ " (StreamTitleParser). Without one the
         // whole text is the title and there is no artist — it used to be copied into both

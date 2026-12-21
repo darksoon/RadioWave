@@ -18,7 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 
 /**
- * Small note under the song line when the title was recognised by the phone (Pixel "Now
+ * Small note under the song line when the title was recognized by the phone (Pixel "Now
  * Playing") instead of sent by the station — recognition can be wrong, so it is marked.
  */
 @Composable

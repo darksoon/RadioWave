@@ -256,13 +256,19 @@
         <item quantity="other">%1$d Minuten</item>
     </plurals>
     <!-- Pixel "Now Playing" as title source (NowPlayingRecognitionSettings). -->
-    <string name="settings_now_playing_title">Songtitel von Pixel „Jetzt läuft“</string>
-    <string name="settings_now_playing_subtitle">Sendet ein Sender keinen Songtitel, kann RadioWave den Song anzeigen, den dein Pixel selbst mit „Jetzt läuft“ erkannt hat. Dafür braucht RadioWave Zugriff auf Benachrichtigungen: Gelesen wird nur die „Jetzt läuft“-Benachrichtigung (Titel und Interpret), alle anderen Benachrichtigungen werden ungelesen verworfen. Benachrichtigungen werden weder gespeichert noch gesendet, RadioWave nutzt kein Mikrofon. Titel vom Sender haben immer Vorrang; erkannte Songs sind als solche gekennzeichnet und landen, wenn „Songverlauf speichern“ an ist, wie andere Songs im Verlauf.</string>
-    <string name="settings_now_playing_unsupported">Nur auf Pixel-Telefonen mit eingeschaltetem „Jetzt läuft“</string>
+    <string name="settings_now_playing_title">Songtitel von Pixel „Now Playing“</string>
+    <string name="settings_now_playing_subtitle">Sendet ein Sender keinen Songtitel, kann RadioWave den Song anzeigen, den dein Pixel selbst mit „Now Playing“ erkannt hat. Dafür braucht RadioWave Zugriff auf Benachrichtigungen: Gelesen wird nur die „Now Playing“-Benachrichtigung (Titel und Interpret), alle anderen Benachrichtigungen werden ungelesen verworfen. Titel vom Sender haben immer Vorrang; erkannte Songs sind als solche gekennzeichnet und landen wie andere Songs im Songverlauf, wenn er an ist. Funktioniert nur, wenn das Pixel die Musik über sein Mikrofon hört (Lautsprecher oder Autoradio, nicht Kopfhörer); ob „Now Playing“ den Ton erkennt, den das Handy selbst abspielt, kann je nach Gerät verschieden sein.</string>
+    <string name="settings_now_playing_unsupported">Nur auf Pixel-Telefonen mit eingeschaltetem „Now Playing“</string>
     <string name="settings_now_playing_access_title">Zugriff auf Benachrichtigungen</string>
-    <string name="settings_now_playing_access_missing">Noch nicht erteilt. Android warnt, dass Apps mit diesem Zugriff alle Benachrichtigungen lesen könnten; RadioWave beachtet nur „Jetzt läuft“ und verwirft alles andere.</string>
+    <string name="settings_now_playing_access_missing">Noch nicht erteilt. Android warnt, dass Apps mit diesem Zugriff alle Benachrichtigungen lesen könnten; RadioWave beachtet nur „Now Playing“ und verwirft alles andere.</string>
+    <string name="settings_now_playing_restricted_hint">Ist der Schalter für RadioWave dort ausgegraut (Android 13+ bei Apps, die nicht aus Google Play installiert wurden): App-Info öffnen → ⋮ → „Eingeschränkte Einstellungen zulassen“, dann erneut versuchen.</string>
+    <string name="settings_now_playing_app_info">App-Info</string>
     <string name="settings_now_playing_grant_access">Zugriff erteilen</string>
-    <string name="settings_now_playing_active">Aktiv. Funktioniert, wenn „Jetzt läuft“ in den Pixel-Einstellungen eingeschaltet ist und das Telefon die Musik hören kann (Lautsprecher oder Autoradio, nicht Kopfhörer).</string>
+    <string name="settings_now_playing_active">Aktiv. Funktioniert, wenn „Now Playing“ in den Pixel-Einstellungen eingeschaltet ist und das Telefon die Musik über sein Mikrofon hört.</string>
     <string name="settings_now_playing_access_unused">Ausgeschaltet. RadioWave hat noch Zugriff auf Benachrichtigungen, nutzt ihn aber nicht mehr; du kannst ihn in den Systemeinstellungen entziehen.</string>
     <string name="settings_now_playing_revoke_access">Zugriff entziehen</string>
+    <string name="settings_now_playing_disclosure_title">Benachrichtigungszugriff für „Now Playing“</string>
+    <string name="settings_now_playing_disclosure_text">Wozu: um den Song anzuzeigen, den dein Pixel mit „Now Playing“ erkannt hat, solange ein Sender keinen eigenen Titel sendet.\n\nWas RadioWave liest: nur den Titel der „Now Playing“-Benachrichtigung (Titel und Interpret). Alle anderen Benachrichtigungen werden ungelesen verworfen.\n\nWas damit passiert: Der Song wird im Speicher gehalten und im Player angezeigt; ist „Songverlauf speichern“ an, wird er wie andere Songs auf diesem Gerät gespeichert. Die Benachrichtigungen selbst werden nicht gespeichert, und nichts wird an RadioWave oder Dritte gesendet.\n\nAls Nächstes fragt Android, ob RadioWave Zugriff auf Benachrichtigungen bekommen soll. Du kannst ihn jederzeit wieder entziehen.</string>
+    <string name="settings_now_playing_disclosure_covers">„Song-Cover online suchen“ ist an: Wie bei Sendertiteln werden Interpret und Titel eines erkannten Songs an die iTunes Search API gesendet, um das Cover zu finden.</string>
+    <string name="settings_now_playing_disclosure_continue">Weiter</string>
 </resources>

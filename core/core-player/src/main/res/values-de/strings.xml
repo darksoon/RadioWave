@@ -4,5 +4,5 @@
     <string name="player_error_unknown">Unbekannter Fehler</string>
     <string name="player_error_audio_focus_unavailable">Audio-Fokus nicht verfügbar</string>
     <!-- Name of the notification listener in the system list of apps with notification access. -->
-    <string name="now_playing_listener_label">RadioWave-Songerkennung (Pixel „Jetzt läuft“)</string>
+    <string name="now_playing_listener_label">RadioWave-Songerkennung (Pixel „Now Playing“)</string>
 </resources>
