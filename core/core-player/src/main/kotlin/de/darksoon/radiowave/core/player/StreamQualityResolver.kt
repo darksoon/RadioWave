@@ -36,8 +36,8 @@ import kotlin.math.abs
 class StreamQualityResolver internal constructor(
     private val stationRepository: StationRepository,
     private val settingsRepository: SettingsRepository,
-    private val isMeteredNetwork: () -> Boolean = { false },
     private val streamHealth: StreamHealthStore? = null,
+    private val isMeteredNetwork: () -> Boolean = { false },
 ) {
     @Inject
     constructor(
@@ -45,7 +45,7 @@ class StreamQualityResolver internal constructor(
         settingsRepository: SettingsRepository,
         networkInfo: StreamNetworkInfo,
         streamHealth: StreamHealthStore,
-    ) : this(stationRepository, settingsRepository, networkInfo::isMetered, streamHealth)
+    ) : this(stationRepository, settingsRepository, streamHealth, networkInfo::isMetered)
 
     // Stations already looked up in the directory this process — a station with only one
     // stream must not pay the lookup on every start.

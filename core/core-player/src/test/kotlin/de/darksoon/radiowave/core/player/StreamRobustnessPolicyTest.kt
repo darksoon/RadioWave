@@ -152,7 +152,7 @@ class StreamRobustnessPolicyTest {
         }
         val settings = PlaybackTestSettings().apply { update { it.copy(defaultAudioQuality = AppSettings.QUALITY_MEDIUM) } }
 
-        val resolved = StreamQualityResolver(repository, settings, { false }, store).resolve(original, false)
+        val resolved = StreamQualityResolver(repository, settings, store) { false }.resolve(original, false)
         assertEquals(b.streamUrl, resolved.streamUrl)
     }
 
@@ -165,7 +165,7 @@ class StreamRobustnessPolicyTest {
         }
         val settings = PlaybackTestSettings().apply { update { it.copy(defaultAudioQuality = AppSettings.QUALITY_MEDIUM) } }
 
-        val resolved = StreamQualityResolver(repository, settings, { false }, store).resolve(original, false)
+        val resolved = StreamQualityResolver(repository, settings, store) { false }.resolve(original, false)
         assertEquals(low.streamUrl, resolved.streamUrl)
     }
 
@@ -176,7 +176,7 @@ class StreamRobustnessPolicyTest {
         }
         val settings = PlaybackTestSettings().apply { update { it.copy(defaultAudioQuality = AppSettings.QUALITY_MEDIUM) } }
 
-        val resolved = StreamQualityResolver(repository, settings, { false }, store()).resolve(original, false)
+        val resolved = StreamQualityResolver(repository, settings, store()) { false }.resolve(original, false)
         assertEquals(original.streamUrl, resolved.streamUrl)
     }
 }

@@ -27,10 +27,10 @@ import java.nio.ByteOrder
 @UnstableApi
 internal class VisualizerAudioProcessor(
     private val tap: AudioVisualizerTap,
-    private val publish: (FloatArray, Int) -> Unit = tap::submit,
     // Digital-silence detection for the player (see SilenceMeter); runs independently of
     // the spectrum, which only captures while somebody watches it.
     private val silenceMeter: SilenceMeter? = null,
+    private val publish: (FloatArray, Int) -> Unit = tap::submit,
 ) : BaseAudioProcessor() {
 
     private val window = FloatArray(WINDOW_SIZE)
