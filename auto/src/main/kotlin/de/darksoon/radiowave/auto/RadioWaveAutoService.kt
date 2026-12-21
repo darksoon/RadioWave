@@ -566,6 +566,9 @@ class RadioWaveAutoService : MediaLibraryService() {
         // driving (e.g. clearing recents at a red light) must not silence the car —
         // AA playback is controlled from the head unit, not the phone UI task.
         if (automotiveSessionActive) return
+        // Not a swipe: the invisible shortcut/tile trampoline finished and its own task
+        // (excluded from recents) went away — right after it started playback here.
+        if (de.darksoon.radiowave.core.player.PlaybackServiceIntents.isTrampolineTask(rootIntent)) return
         if (podcastPresented) {
             // An episode behaves like in its own service: save, keep playing if it plays.
             podcastPlayer.saveProgress()

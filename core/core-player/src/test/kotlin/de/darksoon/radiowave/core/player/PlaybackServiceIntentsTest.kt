@@ -36,4 +36,16 @@ class PlaybackServiceIntentsTest {
         assertFalse(PlaybackServiceIntents.isTrusted(context, bare))
         assertFalse(PlaybackServiceIntents.isTrusted(context, forged))
     }
+
+    @Test
+    fun onlyTheTrampolineTaskIsNotASwipe() {
+        // Tile/shortcut: the trampoline's own task ends right after it started playback.
+        val trampolineTask = Intent("de.darksoon.radiowave.action.SHORTCUT_RESUME")
+            .setClassName(context.packageName, "de.darksoon.radiowave.PlaybackTrampolineActivity")
+        assertTrue(PlaybackServiceIntents.isTrampolineTask(trampolineTask))
+        // The real app task swiped away from recents still stops playback.
+        val appTask = Intent(Intent.ACTION_MAIN).setClassName(context.packageName, "de.darksoon.radiowave.MainActivity")
+        assertFalse(PlaybackServiceIntents.isTrampolineTask(appTask))
+        assertFalse(PlaybackServiceIntents.isTrampolineTask(null))
+    }
 }

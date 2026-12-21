@@ -47,7 +47,7 @@ object StationShortcuts {
     const val ACTION_RESUME = "de.darksoon.radiowave.action.SHORTCUT_RESUME"
 
     /** Lives in the app module; referenced by name because core-ui can't see it. */
-    const val TRAMPOLINE_CLASS = "de.darksoon.radiowave.PlaybackTrampolineActivity"
+    const val TRAMPOLINE_CLASS = PlaybackServiceIntents.TRAMPOLINE_ACTIVITY_CLASS
 
     const val ID_PREFIX = StationShortcutIds.PREFIX
     const val MAX_RECENT = 4
