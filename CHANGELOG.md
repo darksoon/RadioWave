@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- Podcast downloads: a download queued right after the app started could lose its partial file to the cleanup of the download folder that runs at start.
+
 ## [1.0.24] - 2026-12-21
 
 1.0.23 was rejected for Android Auto and never reached users; its changes ship in 1.0.24.

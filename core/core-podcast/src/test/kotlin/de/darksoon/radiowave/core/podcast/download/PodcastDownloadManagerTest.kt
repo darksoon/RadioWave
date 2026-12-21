@@ -19,6 +19,7 @@ import de.darksoon.radiowave.core.podcast.db.PodcastDatabase
 import de.darksoon.radiowave.core.podcast.db.PodcastEntity
 import de.darksoon.radiowave.core.podcast.model.DownloadStatus
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -54,6 +55,9 @@ class PodcastDownloadManagerTest {
         files = DownloadFiles(File(context.filesDir, "test_downloads")).also { it.deleteAll(); it.ensureDirectory() }
         settings = DownloadSettings(context).also { it.setAllowMobileData(false) }
         manager = PodcastDownloadManager(context, dao, files, settings, clock = { 9L })
+        // The startup cleanup runs on its own thread and deletes files without a row; the
+        // tests below write files before (or without) a row, so it has to be done first.
+        runBlocking { manager.awaitStartupCleanup() }
     }
 
     @After fun tearDown() {
@@ -120,6 +124,21 @@ class PodcastDownloadManagerTest {
             EpisodeDownloadEntity(id, DownloadStatus.COMPLETED.name, 3, 3, "$id.mp3", "https://cdn.example.com/a.mp3", updatedAtMs = 1),
         )
         assertEquals(EnqueueResult.AlreadyDownloaded, manager.enqueue(id))
+    }
+
+    @Test fun `queueing right after start waits for the folder cleanup`() = runTest {
+        val id = addEpisodes("a").single()
+        val orphan = File(files.directory, "999.mp3").apply { writeBytes(ByteArray(4)) }
+
+        val fresh = PodcastDownloadManager(context, dao, files, settings, clock = { 10L })
+        fresh.enqueue(id)
+
+        // The cleanup read the rows before the new one existed; it must be done by now and
+        // not run on afterwards over the files of the new download.
+        assertFalse(orphan.exists())
+        files.partFile(id, dao.getDownload(id)!!.generation).writeBytes(ByteArray(7))
+        fresh.awaitStartupCleanup()
+        assertEquals(7L, files.usedBytes())
     }
 
     @Test fun `delete removes row, file and job`() = runTest {
