@@ -15,5 +15,13 @@ data class PlayerState(
     val playedDurationMs: Long = 0L,
     val error: PlayerError? = null,
     val metadata: StreamMetadata? = null,
+    /** Non-fatal hint shown next to a running stream; playback goes on. */
+    val notice: PlayerNotice? = null,
 )
+
+/** Hints about a stream that plays but may not work as expected. */
+enum class PlayerNotice {
+    /** Only digital silence arrives, even after switching to another stream variant. */
+    SilentStream,
+}
 

@@ -99,6 +99,7 @@ import coil3.request.allowHardware
 import coil3.request.crossfade
 import com.google.android.gms.cast.framework.CastButtonFactory
 import de.darksoon.radiowave.core.model.PlayerError
+import de.darksoon.radiowave.core.model.PlayerNotice
 import de.darksoon.radiowave.core.model.PlayerState
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.player.RadioPlayerManager
@@ -466,6 +467,7 @@ fun PlayerScreen(
                             isWifiRequired = isWifiRequiredError,
                             onRetry = onPlayPauseClick,
                         )
+                        PlayerNoticeLine(notice = playerState.notice)
                         MarqueeText(
                             text = titleArtistLine,
                             textStyle = MaterialTheme.typography.titleLarge.copy(
@@ -632,6 +634,7 @@ fun PlayerScreen(
                     isWifiRequired = isWifiRequiredError,
                     onRetry = onPlayPauseClick,
                 )
+                PlayerNoticeLine(notice = playerState.notice)
 
                 MarqueeText(
                     text = titleArtistLine,
@@ -938,6 +941,23 @@ private fun PlayerErrorBanner(error: PlayerError?, isWifiRequired: Boolean, onRe
         }
     }
     Spacer(modifier = Modifier.height(10.dp))
+}
+
+/** Non-fatal hint under the error banner; the stream keeps playing. */
+@Composable
+private fun PlayerNoticeLine(notice: PlayerNotice?) {
+    val message = when (notice) {
+        PlayerNotice.SilentStream -> stringResource(R.string.player_notice_silent_stream)
+        null -> return
+    }
+    Text(
+        text = message,
+        style = MaterialTheme.typography.bodySmall,
+        color = Color.White.copy(alpha = 0.78f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 10.dp),
+    )
 }
 
 @Composable
