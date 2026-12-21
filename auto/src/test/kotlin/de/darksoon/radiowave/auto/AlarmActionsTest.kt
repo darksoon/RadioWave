@@ -254,6 +254,50 @@ class AlarmActionsTest {
         assertEquals(2, volume())
     }
 
+    @Test fun `alarm after an app update without a stored plan still arms at once`() {
+        // No MissedAlarms plan (1.0.23 stored none, app not opened since the update).
+        de.darksoon.radiowave.core.player.MissedAlarms.clearPlan(context)
+
+        assertTrue(AlarmToneService.armOnFire(context))
+
+        val started = shadowOf(context as Application).nextStartedService
+        assertEquals("de.darksoon.radiowave.alarm.ARM", started.action)
+        val controller = Robolectric.buildService(AlarmToneService::class.java, started).create().startCommand(0, 1)
+        assertEquals(AlarmNotices.ALARM_NOTIFICATION_ID, shadowOf(controller.get()).lastForegroundNotificationId)
+        assertNotNull(shadowOf(controller.get()).lastForegroundNotification.fullScreenIntent)
+        assertEquals(AlarmRinging.Phase.STARTING, AlarmRinging.state.value?.phase)
+    }
+
+    @Test fun `alarm that turns out to be switched off ends the armed service at once`() {
+        AlarmVolumeStore.apply(context, 100)
+        assertTrue(AlarmToneService.armOnFire(context))
+        val controller = Robolectric.buildService(
+            AlarmToneService::class.java,
+            shadowOf(context as Application).nextStartedService,
+        ).create().startCommand(0, 1)
+        val service = controller.get()
+
+        // ring(): settings say the alarm is off.
+        AlarmToneService.disarm(context)
+        deliverNext(controller, 2)
+
+        assertTrue(shadowOf(service).isForegroundStopped)
+        assertTrue(shadowOf(service).notificationShouldRemoved)
+        assertTrue(shadowOf(service).isStoppedBySelf)
+        assertNull(AlarmRinging.state.value)
+        assertEquals(2, volume())
+    }
+
+    @Test fun `no arming during a phone call`() {
+        audio.mode = AudioManager.MODE_IN_CALL
+        try {
+            assertFalse(AlarmToneService.armOnFire(context))
+            assertNull(shadowOf(context as Application).nextStartedService)
+        } finally {
+            audio.mode = AudioManager.MODE_NORMAL
+        }
+    }
+
     @Test fun `service disarm removes the notification and restores the volume`() {
         AlarmVolumeStore.apply(context, 100)
         val controller = Robolectric.buildService(

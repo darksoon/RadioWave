@@ -361,6 +361,19 @@ class AlarmToneService : Service() {
             false
         }
 
+        /**
+         * The alarm fired: arm right away, in the start command of the alarm (see [arm]),
+         * without waiting for the settings; [disarm] when it turns out to be switched off.
+         * Never during a phone call (no screen, no notification popping up into it).
+         */
+        fun armOnFire(context: Context): Boolean {
+            if (AlarmCalls.isCallActive(context)) {
+                Log.i(LOG_TAG, "Alarm fired during a call: tone service not armed")
+                return false
+            }
+            return arm(context).also { if (!it) Log.w(LOG_TAG, "Alarm tone service not armed on start") }
+        }
+
         /** The alarm is skipped (off, phone call): remove the alarm notification. */
         fun disarm(context: Context) = send(context, intent(context, ACTION_DISARM))
 

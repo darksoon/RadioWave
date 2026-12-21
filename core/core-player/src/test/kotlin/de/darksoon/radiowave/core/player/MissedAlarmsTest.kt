@@ -134,6 +134,19 @@ class MissedAlarmsTest {
         assertTrue(stored.registered)
     }
 
+    @Test fun `update from a version without plans stores the plan and reports nothing`() {
+        // 1.0.23 stored no plan; MY_PACKAGE_REPLACED / BOOT_COMPLETED run update().
+        assertNull(MissedAlarms.loadPlan(context))
+        val settings = AppSettingsState(alarmEnabled = true, alarmHour = 7, alarmMinute = 0, alarmDays = AlarmSchedule.DAYS_ALL)
+        val now = ZonedDateTime.ofInstant(Instant.ofEpochMilli(trigger - hour), ZoneId.of("Europe/Berlin"))
+
+        AlarmScheduler.update(context, settings, now)
+
+        assertNotNull(MissedAlarms.loadPlan(context))
+        assertNull(MissedAlarms.missed(context))
+        assertNull(notifications.getNotification(MissedAlarms.NOTIFICATION_ID))
+    }
+
     @Test fun `update without exact alarm access remembers the wanted alarm as not registered`() {
         ShadowAlarmManager.setCanScheduleExactAlarms(false)
         val settings = AppSettingsState(alarmEnabled = true, alarmHour = 7, alarmMinute = 0, alarmDays = AlarmSchedule.DAYS_ALL)

@@ -92,11 +92,10 @@ internal class RadioAlarmRequests(
         // here, synchronously in the start command of the alarm: that is what the alarm-clock
         // exemption for foreground starts from the background covers. Started later from the
         // coroutine (after reading the settings, starting the stream) Android may refuse it,
-        // and then there is neither notification nor full screen nor fallback tone. Not for an
-        // alarm that is switched off (its plan is cleared then) or during a call.
-        val shouldRing = (snooze || MissedAlarms.isPlanned(service)) && !AlarmCalls.isCallActive(service)
-        val toneArmed = shouldRing && AlarmToneService.arm(service)
-        if (shouldRing && !toneArmed) Log.w(LOG_TAG, "Alarm tone service not armed on start")
+        // and then there is neither notification nor full screen nor fallback tone. Only this
+        // app's own alarm intents get here (token checked by the service); ring() disarms it
+        // again at once when the alarm turns out to be switched off.
+        val toneArmed = AlarmToneService.armOnFire(service)
         ringJob?.cancel()
         ringJob = scope.launch {
             // Local, so a newer alarm can't release this job's lock (or the other way round).

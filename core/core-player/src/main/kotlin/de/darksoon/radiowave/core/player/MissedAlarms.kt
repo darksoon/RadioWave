@@ -139,12 +139,6 @@ object MissedAlarms {
 
     fun clearPlan(context: Context) = removePlan(context, PLAN)
 
-    /**
-     * An alarm is planned (switched on). Cleared when the alarm is switched off, so a stale
-     * alarm-clock broadcast of a disabled alarm can be told apart without reading the settings.
-     */
-    fun isPlanned(context: Context): Boolean = loadPlan(context) != null
-
     private fun savePlan(context: Context, prefix: String, plan: PlannedAlarm) {
         prefs(context).edit()
             .putLong(prefix + KEY_TRIGGER, plan.triggerAtMs)
