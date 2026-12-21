@@ -377,6 +377,19 @@ class RadioWaveAutoService : MediaLibraryService() {
     }
 
     /**
+     * After a refused resumption Media3 still sets playWhenReady on the empty player, so the
+     * car or the notification would show "Pause" although nothing plays. Undo that once
+     * Media3 has applied it.
+     */
+    private fun clearDanglingPlayWhenReady() {
+        serviceScope.launch {
+            delay(DANGLING_PLAY_CLEAR_DELAY_MS)
+            val player = mediaLibrarySession?.player ?: return@launch
+            if (player.currentMediaItem == null && player.playWhenReady) player.playWhenReady = false
+        }
+    }
+
+    /**
      * A play button reached [RadioWaveMediaButtonReceiver], which started this service with
      * startForegroundService(). Android then requires startForeground() within a few
      * seconds — but Media3 only goes foreground once the player is buffering/playing, and
@@ -803,6 +816,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
             if (!settingsState.value.resumeOnMediaButton) {
                 logInfo("Playback resumption disabled in settings")
+                clearDanglingPlayWhenReady()
                 return Futures.immediateFailedFuture(
                     PlaybackStartedByServiceException("Playback resumption disabled in settings"),
                 )
@@ -813,6 +827,7 @@ class RadioWaveAutoService : MediaLibraryService() {
                 !carConnectPlayGuard.allowsResumption(settingsState.value.autoPlayOnAndroidAutoConnect)
             ) {
                 logInfo("Playback resumption right after the car connected, autoplay is off (controller=${controller.packageName})")
+                clearDanglingPlayWhenReady()
                 return Futures.immediateFailedFuture(
                     PlaybackStartedByServiceException("Car connected just now, autoplay is off"),
                 )
@@ -2173,6 +2188,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         /** How long a media-button cold start may take before the service leaves the
          *  foreground again (covers RESUMPTION_START_WAIT_MS plus Media3's own handling). */
         const val MEDIA_BUTTON_START_WINDOW_MS = 15_000L
+        const val DANGLING_PLAY_CLEAR_DELAY_MS = 500L
         /** One episode start per media key: both cold-start paths may fire within this time. */
         const val EPISODE_START_GATE_MS = 10_000L
         const val SEARCH_REMOTE_TIMEOUT_MS = 3500L

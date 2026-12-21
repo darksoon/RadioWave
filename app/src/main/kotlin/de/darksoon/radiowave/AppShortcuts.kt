@@ -22,14 +22,16 @@ object AppShortcuts {
      * ranks 0 and 4 with the app shortcuts in between). Pinned shortcuts are not affected.
      *
      * Search is a static shortcut and must not be touched through the API (an ID shared
-     * with a manifest shortcut throws).
+     * with a manifest shortcut throws). Favourites, player and settings were static
+     * shortcuts up to 1.0.23 under the IDs open_*; a copy pinned back then stays a disabled
+     * manifest shortcut, so the dynamic ones need new IDs (dyn_*) or every update throws.
      */
     fun sync(context: Context, stations: List<ShortcutInfoCompat>) {
         val fixedRankStart = stations.size
         val shortcuts = listOf(
             shortcut(
                 context = context,
-                id = "open_favorites",
+                id = "dyn_favorites",
                 shortLabel = context.getString(R.string.shortcut_favorites_short),
                 longLabel = context.getString(R.string.shortcut_favorites_long),
                 action = ACTION_OPEN_FAVORITES,
@@ -37,7 +39,7 @@ object AppShortcuts {
             ),
             shortcut(
                 context = context,
-                id = "open_player",
+                id = "dyn_player",
                 shortLabel = context.getString(R.string.shortcut_player_short),
                 longLabel = context.getString(R.string.shortcut_player_long),
                 action = ACTION_OPEN_PLAYER,
@@ -45,7 +47,7 @@ object AppShortcuts {
             ),
             shortcut(
                 context = context,
-                id = "open_settings",
+                id = "dyn_settings",
                 shortLabel = context.getString(R.string.shortcut_settings_short),
                 longLabel = context.getString(R.string.shortcut_settings_long),
                 action = ACTION_OPEN_SETTINGS,
