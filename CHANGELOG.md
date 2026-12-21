@@ -26,6 +26,14 @@ All notable changes to this project will be documented in this file.
 - Radio alarm: if the alarm station stops playing within the first five minutes (lost connection) and is not back after 30 seconds, the fallback alarm tone rings after all. During these minutes the alarm keeps running as a foreground service with “Snooze” and “Off”.
 - Podcasts followed before this update: their next refresh on Wi-Fi loads each feed once in full (without ETag/Last-Modified) to read its categories and recommendations; on mobile data refreshes stay conditional.
 - Podcast search: tapping a result opens the preview; only the “Follow” button follows. The search now uses the system region as store country, not the app language.
+- “Autoplay on Android Auto connect” is now off by default (Android Auto quality guidelines: no playback without an action by the driver). If you turned it on yourself, it stays on.
+- A “play” sent automatically by Android Auto or the car right after connecting (within 15 seconds) no longer resumes the last station or episode unless “Autoplay on Android Auto connect” is on. Pressing play yourself still resumes as before.
+
+### Fixed
+- Android Auto showed "content could not be loaded" since 1.0.23: after the Media3 update the car (and the Assistant, Bluetooth and the media notification) was connected without permission to browse or control playback. All allowed controllers get full access again.
+- Android Auto: browsing and search never fail anymore; if a list can't be loaded in time (no or slow connection on a first start) the car shows "Couldn't load — check connection" after at most 9 seconds instead of an error screen.
+- Android Auto root: at most four folders (Favourites, Quick Access, Discover, and Podcasts once you follow one) and no playable entries, as Android Auto expects. “Continue” and “Surprise me” are now at the top of Quick Access; Discover holds the genres and the top stations.
+- Voice command "play RadioWave" without a station name and with nothing played yet starts the most popular station instead of reporting that nothing can be resumed.
 
 ### Security
 - Podcast feeds and OPML files with a DTD internal subset (`<!DOCTYPE … [ … ]>`) or an entity declaration before the root element are rejected, however long the prolog is. A DOCTYPE with only a PUBLIC/SYSTEM identifier (old RSS 0.91 feeds) still works; external DTDs are never loaded.

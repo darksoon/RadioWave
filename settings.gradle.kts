@@ -41,3 +41,10 @@ include(":feature:feature-podcasts")
 
 // Android Auto
 include(":auto")
+
+// Emulator test client for the Android Auto browse tree (.github/workflows/auto-browse-test.yml).
+// Only part of the build when requested with -Pradiowave.autotest=true, so regular builds,
+// lint and releases stay unchanged.
+if (providers.gradleProperty("radiowave.autotest").orNull == "true") {
+    include(":autotest")
+}

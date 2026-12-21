@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Package visibility for binding to RadioWave's media library service. -->
+    <queries>
+        <package android:name="de.darksoon.radiowave" />
+    </queries>
+
+    <application android:label="RadioWave Auto test client" />
+</manifest>

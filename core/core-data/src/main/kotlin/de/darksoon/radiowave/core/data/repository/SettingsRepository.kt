@@ -67,7 +67,7 @@ data class AppSettingsState(
     val thermalMode: Boolean = false,
     // Opt-in: prepare the next/previous favourite while playing on Wi-Fi (see StationPreloader).
     val preloadNeighbors: Boolean = false,
-    val autoPlayOnAndroidAutoConnect: Boolean = true,
+    val autoPlayOnAndroidAutoConnect: Boolean = false,
     val autoPlayOnAppStart: Boolean = false,
     val resumeOnMediaButton: Boolean = true,
     val alarmEnabled: Boolean = false,
@@ -393,7 +393,7 @@ open class SettingsRepository @Inject constructor(
             timeshiftGuard = this[Keys.TIMESHIFT_GUARD] ?: true,
             thermalMode = this[Keys.THERMAL_MODE] ?: false,
             preloadNeighbors = this[Keys.PRELOAD_NEIGHBORS] ?: false,
-            autoPlayOnAndroidAutoConnect = this[Keys.AUTO_PLAY_ON_ANDROID_AUTO_CONNECT] ?: true,
+            autoPlayOnAndroidAutoConnect = this[Keys.AUTO_PLAY_ON_ANDROID_AUTO_CONNECT] ?: false,
             autoPlayOnAppStart = this[Keys.AUTO_PLAY_ON_APP_START] ?: false,
             resumeOnMediaButton = this[Keys.RESUME_ON_MEDIA_BUTTON] ?: true,
             alarmEnabled = this[Keys.ALARM_ENABLED] ?: false,
