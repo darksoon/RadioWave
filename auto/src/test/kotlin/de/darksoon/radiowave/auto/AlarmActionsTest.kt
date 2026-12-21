@@ -137,26 +137,107 @@ class AlarmActionsTest {
         assertNotNull(AlarmScheduler.snoozedUntil(context))
     }
 
-    @Test fun `service hands over to the plain notification when the station plays`() {
-        val controller = Robolectric.buildService(
-            AlarmToneService::class.java,
-            Intent(context, AlarmToneService::class.java).setAction("de.darksoon.radiowave.alarm.ARM"),
-        ).create().startCommand(0, 1)
+    private fun armedService() = Robolectric.buildService(
+        AlarmToneService::class.java,
+        Intent(context, AlarmToneService::class.java).setAction("de.darksoon.radiowave.alarm.ARM"),
+    ).create().startCommand(0, 1)
+
+    private fun deliverNext(controller: org.robolectric.android.controller.ServiceController<AlarmToneService>, id: Int) {
+        controller.withIntent(shadowOf(context as Application).nextStartedService).startCommand(0, id)
+    }
+
+    @Test fun `station plays - snooze and off with full screen stay up from the foreground`() {
+        val controller = armedService()
         val service = controller.get()
         assertEquals(AlarmNotices.ALARM_NOTIFICATION_ID, shadowOf(service).lastForegroundNotificationId)
 
         AlarmToneService.playing(context, 10, "Radio X")
-        controller.withIntent(
-            shadowOf(context as Application).nextStartedService,
-        ).startCommand(0, 2)
+        deliverNext(controller, 2)
+
+        // Still in the foreground (watchdog), with the playing alarm's notification.
+        assertFalse(shadowOf(service).isForegroundStopped)
+        assertFalse(shadowOf(service).isStoppedBySelf)
+        assertTrue(AlarmToneService.watching)
+        val shown = shadowOf(service).lastForegroundNotification
+        assertEquals(AlarmNotices.ALARM_NOTIFICATION_ID, shadowOf(service).lastForegroundNotificationId)
+        assertEquals(2, shown.actions.size)
+        assertNotNull(shown.fullScreenIntent)
+        assertNotNull(shown.contentIntent)
+        assertTrue(AlarmNotices.isPlaying(context))
+        assertEquals(10, AlarmNotices.playingSnoozeMinutes(context))
+        assertEquals(AlarmRinging.Phase.PLAYING, AlarmRinging.state.value?.phase)
+        assertEquals("Radio X", AlarmRinging.state.value?.stationName)
+    }
+
+    @Test fun `station plays, then the stream breaks off - the fallback tone rings`() {
+        val controller = armedService()
+        val service = controller.get()
+        AlarmToneService.playing(context, 10, "Radio X")
+        deliverNext(controller, 2)
+
+        // The watcher in RadioAlarmRequests found the stream lost (AlarmStreamWatch.RING_TONE).
+        AlarmToneService.ring(context, 10)
+        deliverNext(controller, 3)
+
+        assertFalse(shadowOf(service).isStoppedBySelf)
+        assertFalse(shadowOf(service).isForegroundStopped)
+        assertEquals(AlarmRinging.Phase.TONE, AlarmRinging.state.value?.phase)
+        // The receiver's buttons are over; the tone's own ("Snooze / Off" to the service) act.
+        assertFalse(AlarmNotices.isPlaying(context))
+        assertFalse(AlarmToneService.watching)
+        val shown = shadowOf(service).lastForegroundNotification
+        assertEquals(
+            context.getString(R.string.alarm_notification_fallback),
+            shown.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString(),
+        )
+        assertEquals(2, shown.actions.size)
+
+        // "Off" from the tone ends everything.
+        context.startService(AlarmToneService.buttonIntent(context, snooze = false))
+        deliverNext(controller, 4)
+        assertTrue(shadowOf(service).isStoppedBySelf)
+        assertNull(AlarmRinging.state.value)
+    }
+
+    @Test fun `watch over - the plain notification stays, the service leaves`() {
+        val controller = armedService()
+        val service = controller.get()
+        AlarmToneService.playing(context, 10, "Radio X")
+        deliverNext(controller, 2)
+
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(AlarmToneService.WATCH_SERVICE_MS + 1))
 
         assertTrue(shadowOf(service).isForegroundStopped)
         assertTrue(shadowOf(service).isStoppedBySelf)
+        assertFalse(AlarmToneService.watching)
         assertTrue(AlarmNotices.isPlaying(context))
-        assertEquals(10, AlarmNotices.playingSnoozeMinutes(context))
         val shown = notifications.getNotification(AlarmNotices.ALARM_NOTIFICATION_ID)
         assertNotNull(shown)
         assertEquals(2, shown.actions.size)
+        // A late re-post must not open the full screen again.
+        assertNull(shown.fullScreenIntent)
+        controller.destroy()
+        assertEquals(AlarmRinging.Phase.PLAYING, AlarmRinging.state.value?.phase)
+    }
+
+    @Test fun `off from the receiver during the watch ends the watchdog`() {
+        AlarmVolumeStore.apply(context, 100)
+        val controller = armedService()
+        val service = controller.get()
+        AlarmToneService.playing(context, 10, "Radio X")
+        deliverNext(controller, 2)
+
+        send(AlarmActionReceiver.ACTION_PLAYING_OFF)
+        assertEquals(1, radioStops)
+        assertEquals(2, volume())
+        deliverNext(controller, 3)
+
+        assertTrue(shadowOf(service).isForegroundStopped)
+        assertTrue(shadowOf(service).notificationShouldRemoved)
+        assertTrue(shadowOf(service).isStoppedBySelf)
+        assertNull(AlarmRinging.state.value)
+        // Volume restored once, not again by the service.
+        assertEquals(2, volume())
     }
 
     @Test fun `service disarm removes the notification and restores the volume`() {

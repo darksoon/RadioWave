@@ -67,6 +67,9 @@ class AlarmActionReceiver : BroadcastReceiver() {
             }
             AlarmNotices.endPlaying(context)
             perform(context, step, AlarmNotices.playingSnoozeMinutes(context), stopRadio)
+            // During its first minutes the tone service still holds notification 43 in the
+            // foreground as a watchdog: it removes it and leaves.
+            AlarmToneService.endedElsewhere(context)
         }
 
         /** True unless [step] ends only the alarm and leaves its station playing. */

@@ -31,11 +31,13 @@ import de.darksoon.radiowave.core.model.AlarmSchedule
  * of the foreground with its media notification (ID 42) on every player event, which would
  * take the buttons away (or the foreground state) while the tone rings.
  *
- * Foreground only while it has something to do itself: ARM (right when the alarm fires,
- * still inside the alarm's foreground-start exemption) until the station plays, and while the
- * tone rings. When the station plays it detaches its notification, replaces it with the plain
- * "Snooze / Off" one ([AlarmNotices.showPlaying], buttons go to [AlarmActionReceiver]) and
- * stops. Transitions: [AlarmFlow]. A safety timeout ends the service in any case.
+ * Started (ARM) synchronously in the start command of the alarm, inside the alarm's
+ * foreground-start exemption; a later start from the background may be refused. When the
+ * station plays it shows "Snooze / Off" (buttons go to [AlarmActionReceiver]) as its own
+ * foreground notification with the full-screen alarm and watches the first minutes
+ * ([WATCH_SERVICE_MS]): if the stream breaks off, the fallback tone rings from here. Then it
+ * detaches the notification as a plain one ([AlarmNotices.showPlaying]) and stops.
+ * Transitions: [AlarmFlow]. A safety timeout ends the service in any case.
  */
 class AlarmToneService : Service() {
     private val handler = Handler(Looper.getMainLooper())
@@ -48,6 +50,8 @@ class AlarmToneService : Service() {
     private var ringStartedAt = 0L
     private var wakeLock: PowerManager.WakeLock? = null
     private val safetyStop = Runnable { command(AlarmCommand.TIMEOUT, null) }
+    private val watchEnd = Runnable { command(AlarmCommand.WATCH_END, null) }
+    private var stationName: String? = null
     private val keepRinging = object : Runnable {
         override fun run() {
             val action = AlarmTonePolicy.next(
@@ -96,6 +100,7 @@ class AlarmToneService : Service() {
             ACTION_SNOOZE -> command(AlarmCommand.SNOOZE, intent)
             ACTION_STOP -> command(AlarmCommand.OFF, intent)
             ACTION_DISMISS -> command(AlarmCommand.DISMISS, intent)
+            ACTION_ENDED_ELSEWHERE -> command(AlarmCommand.ENDED_ELSEWHERE, intent)
             // Restarted by the system or unknown action: nothing to do.
             else -> if (phase == AlarmPhase.IDLE) stopSelf()
         }
@@ -115,43 +120,77 @@ class AlarmToneService : Service() {
     }
 
     private fun command(cmd: AlarmCommand, intent: Intent?) {
+        val previous = phase
         val step = AlarmFlow.step(phase, cmd)
         phase = step.next
+        intent?.getStringExtra(EXTRA_STATION_NAME)?.let { stationName = it }
         if (step.stopTone) stopTone()
-        if (step.startTone && !startTone()) {
-            // No alarm tone on this device: nothing left to wake with.
-            command(AlarmCommand.OFF, null)
-            return
+        if (previous == AlarmPhase.PLAYING && step.next != AlarmPhase.PLAYING) stopWatch()
+        if (step.startTone) {
+            // From the watched playing phase: its receiver buttons are over, the tone's own take over.
+            if (previous == AlarmPhase.PLAYING) AlarmNotices.endPlaying(this)
+            if (!startTone()) {
+                // No alarm tone on this device: nothing left to wake with.
+                command(AlarmCommand.OFF, null)
+                return
+            }
         }
         AlarmRinging.set(
-            when {
-                step.showPlaying -> AlarmRinging.State(
-                    AlarmRinging.Phase.PLAYING,
-                    intent?.getStringExtra(EXTRA_STATION_NAME),
-                    snoozeMinutes,
-                )
-                phase == AlarmPhase.RINGING -> AlarmRinging.State(AlarmRinging.Phase.TONE, null, snoozeMinutes)
-                phase == AlarmPhase.ARMED -> AlarmRinging.state.value
-                else -> null
+            when (phase) {
+                AlarmPhase.PLAYING -> AlarmRinging.State(AlarmRinging.Phase.PLAYING, stationName, snoozeMinutes)
+                AlarmPhase.RINGING -> AlarmRinging.State(AlarmRinging.Phase.TONE, null, snoozeMinutes)
+                AlarmPhase.ARMED -> AlarmRinging.state.value
+                AlarmPhase.IDLE -> null
             },
         )
-        // Radio, snooze registration, volume (the service never plays the radio itself).
-        AlarmActionReceiver.perform(this, step.copy(removeNotification = false), snoozeMinutes, stopRadio = {})
-        if (!step.endService) return
+        // Radio, snooze registration, volume (the service never plays the radio itself). An
+        // alarm ended by the receiver had all of that done there already.
+        if (cmd != AlarmCommand.ENDED_ELSEWHERE) {
+            AlarmActionReceiver.perform(this, step.copy(removeNotification = false), snoozeMinutes, stopRadio = {})
+        }
+        if (step.showPlaying && !step.endService) {
+            startWatch()
+            return
+        }
+        // An alarm that is over always ends the service, also from the watched playing phase.
+        if (!step.endService && step.next != AlarmPhase.IDLE) return
         handler.removeCallbacks(keepRinging)
         handler.removeCallbacks(safetyStop)
+        stopWatch()
         releaseWakeLock()
         if (step.showPlaying) {
-            // Keep the notification (no remove/post race on ID 43), then swap its content for
-            // the plain "Snooze / Off" one. Leaving the foreground: the station plays in the
-            // Media3 service, nothing to do here any more.
+            // Keep the notification (no remove/post race on ID 43), then post it again as a
+            // plain notification. Leaving the foreground: the station plays in the Media3
+            // service, nothing to do here any more.
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
-            val shown = AlarmNotices.showPlaying(this, intent?.getStringExtra(EXTRA_STATION_NAME), snoozeMinutes)
+            val shown = AlarmNotices.showPlaying(this, stationName, snoozeMinutes)
             if (!shown) AlarmNotices.removeAlarmNotification(this)
         } else {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         }
         stopSelf()
+    }
+
+    /**
+     * The station plays: "Snooze / Off" becomes this service's foreground notification, and the
+     * service stays for [WATCH_SERVICE_MS] so the fallback tone can still ring (from the
+     * foreground, audible) if the stream breaks off ([AlarmStreamWatch]). Started inside the
+     * alarm's foreground-start exemption, so no new start is needed later.
+     */
+    private fun startWatch() {
+        handler.removeCallbacks(safetyStop)
+        AlarmNotices.markPlaying(this, snoozeMinutes)
+        enterForeground(AlarmNotices.playingNotification(this, stationName, snoozeMinutes, fullScreen = true))
+        // The radio plays with ExoPlayer's own wake lock.
+        releaseWakeLock()
+        watching = true
+        handler.removeCallbacks(watchEnd)
+        handler.postDelayed(watchEnd, WATCH_SERVICE_MS)
+    }
+
+    private fun stopWatch() {
+        handler.removeCallbacks(watchEnd)
+        watching = false
     }
 
     /**
@@ -180,6 +219,8 @@ class AlarmToneService : Service() {
         tone?.stop()
         tone = ringtone
         pausedForCall = false
+        // Also when it comes from the playing phase, which released the lock.
+        acquireWakeLock()
         ringStartedAt = SystemClock.elapsedRealtime()
         // Already foreground (ARM); this only swaps in the text with the buttons.
         enterForeground(notification(getString(R.string.alarm_notification_fallback), withButtons = true))
@@ -202,6 +243,7 @@ class AlarmToneService : Service() {
         tone?.stop()
         tone = null
         releaseWakeLock()
+        watching = false
         // Starting or ringing ends with this service; a playing alarm lives on without it.
         if (AlarmRinging.state.value?.phase != AlarmRinging.Phase.PLAYING) AlarmRinging.set(null)
         super.onDestroy()
@@ -276,6 +318,23 @@ class AlarmToneService : Service() {
         private const val ACTION_STOP = "de.darksoon.radiowave.alarm.STOP"
         private const val ACTION_SNOOZE = "de.darksoon.radiowave.alarm.SNOOZE"
         private const val ACTION_DISMISS = "de.darksoon.radiowave.alarm.DISMISS"
+        private const val ACTION_ENDED_ELSEWHERE = "de.darksoon.radiowave.alarm.ENDED_ELSEWHERE"
+
+        /**
+         * How long the service watches the playing station from the foreground: the stream
+         * watch window plus the time a break-off needs to count as lost, with headroom.
+         */
+        internal const val WATCH_SERVICE_MS = AlarmStreamWatch.WATCH_MS + AlarmStreamWatch.LOST_MS + 30_000L
+
+        /** True while the service watches a playing alarm in the foreground. */
+        @Volatile
+        internal var watching = false
+            private set
+
+        /** The receiver ended the playing alarm: the watchdog leaves with the notification. */
+        internal fun endedElsewhere(context: Context) {
+            if (watching) send(context, intent(context, ACTION_ENDED_ELSEWHERE))
+        }
         private const val EXTRA_SNOOZE_MINUTES = "de.darksoon.radiowave.alarm.extra.SNOOZE_MINUTES"
         private const val EXTRA_STATION_NAME = "de.darksoon.radiowave.alarm.extra.STATION_NAME"
         private const val TONE_CHECK_MS = 1_000L
@@ -299,7 +358,7 @@ class AlarmToneService : Service() {
         /** The alarm is skipped (off, phone call): remove the alarm notification. */
         fun disarm(context: Context) = send(context, intent(context, ACTION_DISARM))
 
-        /** The station plays: plain "Snooze / Off" notification, the service ends. */
+        /** The station plays: "Snooze / Off", the service watches it for the first minutes. */
         fun playing(context: Context, snoozeMinutes: Int, stationName: String?) = send(
             context,
             intent(context, ACTION_PLAYING)
