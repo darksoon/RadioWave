@@ -67,7 +67,7 @@ data class AppSettingsState(
     val thermalMode: Boolean = false,
     // Opt-in: prepare the next/previous favourite while playing on Wi-Fi (see StationPreloader).
     val preloadNeighbors: Boolean = false,
-    val autoPlayOnAndroidAutoConnect: Boolean = true,
+    val autoPlayOnAndroidAutoConnect: Boolean = false,
     val autoPlayOnAppStart: Boolean = false,
     val resumeOnMediaButton: Boolean = true,
     val alarmEnabled: Boolean = false,
@@ -81,6 +81,8 @@ data class AppSettingsState(
     val alarmSnoozeMinutes: Int = AlarmSchedule.DEFAULT_SNOOZE_MINUTES,
     /** Media volume while the alarm plays, percent of the maximum. */
     val alarmVolumePercent: Int = AlarmSchedule.DEFAULT_VOLUME_PERCENT,
+    /** Alarm over the built-in speaker even with headphones / Bluetooth connected. */
+    val alarmSpeaker: Boolean = false,
     val restoreLastView: Boolean = false,
     val lastViewRoute: String? = null,
     val lastViewPlayerOpen: Boolean = false,
@@ -90,6 +92,8 @@ data class AppSettingsState(
     // behaviour doesn't change silently for existing users; see README "Privacy".
     val reportStationClicks: Boolean = true,
     val onlineCoverLookup: Boolean = true,
+    // Missing/broken station logo: look for one on the station's homepage (contacts that host).
+    val homepageLogoLookup: Boolean = true,
     // Local song history per station ("Zuletzt gespielt"), stored only on the device.
     val songHistoryEnabled: Boolean = true,
     val firstRunOnboardingDone: Boolean = false,
@@ -162,6 +166,7 @@ open class SettingsRepository @Inject constructor(
         val ALARM_RAMP_UP = booleanPreferencesKey(AppSettings.KEY_ALARM_RAMP_UP)
         val ALARM_SNOOZE_MINUTES = intPreferencesKey(AppSettings.KEY_ALARM_SNOOZE_MINUTES)
         val ALARM_VOLUME_PERCENT = intPreferencesKey(AppSettings.KEY_ALARM_VOLUME_PERCENT)
+        val ALARM_SPEAKER = booleanPreferencesKey(AppSettings.KEY_ALARM_SPEAKER)
         val RESTORE_LAST_VIEW = booleanPreferencesKey(AppSettings.KEY_RESTORE_LAST_VIEW)
         val LAST_VIEW_ROUTE = stringPreferencesKey(AppSettings.KEY_LAST_VIEW_ROUTE)
         val LAST_VIEW_PLAYER_OPEN = booleanPreferencesKey(AppSettings.KEY_LAST_VIEW_PLAYER_OPEN)
@@ -169,6 +174,7 @@ open class SettingsRepository @Inject constructor(
         val CONFIRM_REMOVE_FAVORITE = booleanPreferencesKey(AppSettings.KEY_CONFIRM_REMOVE_FAVORITE)
         val REPORT_STATION_CLICKS = booleanPreferencesKey(AppSettings.KEY_REPORT_STATION_CLICKS)
         val ONLINE_COVER_LOOKUP = booleanPreferencesKey(AppSettings.KEY_ONLINE_COVER_LOOKUP)
+        val HOMEPAGE_LOGO_LOOKUP = booleanPreferencesKey(AppSettings.KEY_HOMEPAGE_LOGO_LOOKUP)
         val SONG_HISTORY_ENABLED = booleanPreferencesKey(AppSettings.KEY_SONG_HISTORY_ENABLED)
         val FIRST_RUN_ONBOARDING_DONE = booleanPreferencesKey(AppSettings.KEY_FIRST_RUN_ONBOARDING_DONE)
         val LAST_STATION_UUID = stringPreferencesKey(AppSettings.KEY_LAST_STATION_UUID)
@@ -315,6 +321,7 @@ open class SettingsRepository @Inject constructor(
     suspend fun setAlarmVolumePercent(percent: Int) = edit {
         it[Keys.ALARM_VOLUME_PERCENT] = AlarmSchedule.sanitizeVolumePercent(percent)
     }
+    suspend fun setAlarmSpeaker(v: Boolean) = edit { it[Keys.ALARM_SPEAKER] = v }
     suspend fun setRestoreLastView(v: Boolean) = edit { it[Keys.RESTORE_LAST_VIEW] = v }
     suspend fun setLastView(route: String, playerOpen: Boolean) = edit {
         it[Keys.LAST_VIEW_ROUTE] = route
@@ -324,6 +331,7 @@ open class SettingsRepository @Inject constructor(
     suspend fun setConfirmRemoveFavorite(v: Boolean) = edit { it[Keys.CONFIRM_REMOVE_FAVORITE] = v }
     suspend fun setReportStationClicks(v: Boolean) = edit { it[Keys.REPORT_STATION_CLICKS] = v }
     suspend fun setOnlineCoverLookup(v: Boolean) = edit { it[Keys.ONLINE_COVER_LOOKUP] = v }
+    suspend fun setHomepageLogoLookup(v: Boolean) = edit { it[Keys.HOMEPAGE_LOGO_LOOKUP] = v }
     suspend fun setSongHistoryEnabled(v: Boolean) = edit { it[Keys.SONG_HISTORY_ENABLED] = v }
     suspend fun setFirstRunOnboardingDone(v: Boolean) = edit { it[Keys.FIRST_RUN_ONBOARDING_DONE] = v }
     suspend fun setStationMirrorEnabled(v: Boolean) = edit { it[Keys.STATION_MIRROR_ENABLED] = v }
@@ -385,7 +393,7 @@ open class SettingsRepository @Inject constructor(
             timeshiftGuard = this[Keys.TIMESHIFT_GUARD] ?: true,
             thermalMode = this[Keys.THERMAL_MODE] ?: false,
             preloadNeighbors = this[Keys.PRELOAD_NEIGHBORS] ?: false,
-            autoPlayOnAndroidAutoConnect = this[Keys.AUTO_PLAY_ON_ANDROID_AUTO_CONNECT] ?: true,
+            autoPlayOnAndroidAutoConnect = this[Keys.AUTO_PLAY_ON_ANDROID_AUTO_CONNECT] ?: false,
             autoPlayOnAppStart = this[Keys.AUTO_PLAY_ON_APP_START] ?: false,
             resumeOnMediaButton = this[Keys.RESUME_ON_MEDIA_BUTTON] ?: true,
             alarmEnabled = this[Keys.ALARM_ENABLED] ?: false,
@@ -400,6 +408,7 @@ open class SettingsRepository @Inject constructor(
             alarmVolumePercent = AlarmSchedule.sanitizeVolumePercent(
                 this[Keys.ALARM_VOLUME_PERCENT] ?: AlarmSchedule.DEFAULT_VOLUME_PERCENT,
             ),
+            alarmSpeaker = this[Keys.ALARM_SPEAKER] ?: false,
             restoreLastView = this[Keys.RESTORE_LAST_VIEW] ?: false,
             lastViewRoute = this[Keys.LAST_VIEW_ROUTE],
             lastViewPlayerOpen = this[Keys.LAST_VIEW_PLAYER_OPEN] ?: false,
@@ -407,6 +416,7 @@ open class SettingsRepository @Inject constructor(
             confirmRemoveFavorite = this[Keys.CONFIRM_REMOVE_FAVORITE] ?: false,
             reportStationClicks = this[Keys.REPORT_STATION_CLICKS] ?: true,
             onlineCoverLookup = this[Keys.ONLINE_COVER_LOOKUP] ?: true,
+            homepageLogoLookup = this[Keys.HOMEPAGE_LOGO_LOOKUP] ?: true,
             songHistoryEnabled = this[Keys.SONG_HISTORY_ENABLED] ?: true,
             firstRunOnboardingDone = this[Keys.FIRST_RUN_ONBOARDING_DONE] ?: false,
             stationMirrorEnabled = this[Keys.STATION_MIRROR_ENABLED] ?: false,

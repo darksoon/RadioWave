@@ -17,13 +17,37 @@ class AlarmFlowTest {
         assertFalse(step.endService)
     }
 
-    @Test fun `playing station leaves the foreground with the plain notification`() {
+    @Test fun `playing station shows snooze and off and keeps the watchdog in the foreground`() {
         val step = step(AlarmPhase.ARMED, AlarmCommand.PLAYING)
+        assertEquals(AlarmPhase.PLAYING, step.next)
+        assertTrue(step.showPlaying)
+        assertFalse(step.endService)
+        assertFalse(step.removeNotification)
+        assertFalse(step.restoreVolume)
+    }
+
+    @Test fun `stream lost during the watch rings the fallback tone`() {
+        val step = step(AlarmPhase.PLAYING, AlarmCommand.RING)
+        assertEquals(AlarmPhase.RINGING, step.next)
+        assertTrue(step.startTone)
+        assertFalse(step.endService)
+        assertFalse(step.restoreVolume)
+    }
+
+    @Test fun `end of the watch leaves the foreground with the plain notification`() {
+        val step = step(AlarmPhase.PLAYING, AlarmCommand.WATCH_END)
         assertEquals(AlarmPhase.PLAYING, step.next)
         assertTrue(step.showPlaying)
         assertTrue(step.endService)
         assertFalse(step.removeNotification)
+    }
+
+    @Test fun `alarm ended by the receiver ends the watchdog`() {
+        val step = step(AlarmPhase.PLAYING, AlarmCommand.ENDED_ELSEWHERE)
+        assertEquals(AlarmPhase.IDLE, step.next)
+        assertTrue(step.endService)
         assertFalse(step.restoreVolume)
+        assertFalse(step.stopRadio)
     }
 
     @Test fun `disarm and timeout while starting give the volume back`() {

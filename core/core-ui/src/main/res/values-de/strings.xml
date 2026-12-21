@@ -2,4 +2,6 @@
 <resources>
     <string name="core_ui_retry">Erneut versuchen</string>
     <string name="core_ui_play_station">Sender %1$s abspielen</string>
+    <string name="core_ui_add_to_home_screen">Zum Startbildschirm hinzufügen</string>
+    <string name="core_ui_shortcut_failed">Der Launcher konnte die Verknüpfung nicht anlegen.</string>
 </resources>

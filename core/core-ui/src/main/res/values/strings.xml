@@ -2,4 +2,6 @@
 <resources>
     <string name="core_ui_retry">Retry</string>
     <string name="core_ui_play_station">Play %1$s</string>
+    <string name="core_ui_add_to_home_screen">Add to home screen</string>
+    <string name="core_ui_shortcut_failed">The launcher could not add the shortcut.</string>
 </resources>

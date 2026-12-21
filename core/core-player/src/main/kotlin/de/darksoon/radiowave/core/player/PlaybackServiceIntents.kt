@@ -5,6 +5,7 @@ package de.darksoon.radiowave.core.player
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import de.darksoon.radiowave.core.model.StationShortcutIds
 import java.security.MessageDigest
 import java.security.SecureRandom
 
@@ -27,10 +28,47 @@ object PlaybackServiceIntents {
     /** Resume the current station, or the last played one when nothing is loaded. */
     const val ACTION_RESUME = "de.darksoon.radiowave.action.WIDGET_RESUME"
 
+    /**
+     * Play the station with [EXTRA_STATION_UUID] (home-screen shortcut): the favourite with
+     * that id if there is one, otherwise the station described by the extras
+     * ([EXTRA_STATION_NAME], [EXTRA_STREAM_URL], …), e.g. a recently played station.
+     */
+    const val ACTION_PLAY_STATION = "de.darksoon.radiowave.action.PLAY_STATION"
+
+    /**
+     * Invisible activity (app module) that starts this service for shortcuts and the tile.
+     * It runs in its own task that is gone as soon as it finishes — the service must not
+     * treat that as "app swiped away" (see [isTrampolineTask]).
+     */
+    const val TRAMPOLINE_ACTIVITY_CLASS = "de.darksoon.radiowave.PlaybackTrampolineActivity"
+
+    /**
+     * True when a removed task was only the playback trampoline. Its task is excluded from
+     * recents, so finishing it removes the task and Android calls onTaskRemoved() — which
+     * the playback service otherwise answers with stop() ("swiped away"), killing the
+     * playback the trampoline just started.
+     */
+    fun isTrampolineTask(rootIntent: Intent?): Boolean =
+        rootIntent?.component?.className == TRAMPOLINE_ACTIVITY_CLASS
+
     /** Radio alarm fired (AlarmManager.setAlarmClock, see [AlarmScheduler]). */
     const val ACTION_ALARM = "de.darksoon.radiowave.action.ALARM"
 
-    const val EXTRA_STATION_UUID = "de.darksoon.radiowave.extra.STATION_UUID"
+    const val EXTRA_STATION_UUID = StationShortcutIds.EXTRA_STATION_UUID
+    const val EXTRA_STATION_NAME = StationShortcutIds.EXTRA_STATION_NAME
+    const val EXTRA_STREAM_URL = StationShortcutIds.EXTRA_STREAM_URL
+    const val EXTRA_FAVICON_URL = StationShortcutIds.EXTRA_FAVICON_URL
+    const val EXTRA_HOMEPAGE_URL = StationShortcutIds.EXTRA_HOMEPAGE_URL
+    const val EXTRA_COUNTRY = StationShortcutIds.EXTRA_COUNTRY
+
+    /**
+     * Where a start request came from ([ORIGIN_SHORTCUT], [ORIGIN_TILE], [ORIGIN_BLUETOOTH]).
+     * Only changes the feedback, never the playback rules.
+     */
+    const val EXTRA_ORIGIN = "de.darksoon.radiowave.extra.ORIGIN"
+    const val ORIGIN_SHORTCUT = "shortcut"
+    const val ORIGIN_TILE = "tile"
+    const val ORIGIN_BLUETOOTH = "bluetooth"
 
     /** On [ACTION_ALARM]: this is a snoozed alarm ringing again, not the regular one. */
     const val EXTRA_SNOOZE = "de.darksoon.radiowave.extra.ALARM_SNOOZE"
@@ -71,15 +109,55 @@ object PlaybackServiceIntents {
     fun serviceComponent(context: Context): ComponentName =
         ComponentName(context.packageName, SERVICE_CLASS)
 
-    fun playFavorite(context: Context, stationUuid: String): Intent =
+    fun playFavorite(context: Context, stationUuid: String, origin: String? = null): Intent =
         Intent(ACTION_PLAY_FAVORITE)
             .setComponent(serviceComponent(context))
             .putExtra(EXTRA_STATION_UUID, stationUuid)
+            .apply { origin?.let { putExtra(EXTRA_ORIGIN, it) } }
             .putExtra(EXTRA_TOKEN, token(context))
 
-    fun resume(context: Context): Intent =
+    /** See [ACTION_PLAY_STATION]; [station] extras are copied from a shortcut intent. */
+    fun playStation(context: Context, station: Intent, origin: String? = null): Intent =
+        Intent(ACTION_PLAY_STATION)
+            .setComponent(serviceComponent(context))
+            .apply {
+                STATION_EXTRAS.forEach { key -> station.getStringExtra(key)?.let { putExtra(key, it) } }
+                origin?.let { putExtra(EXTRA_ORIGIN, it) }
+            }
+            .putExtra(EXTRA_TOKEN, token(context))
+
+    /** Copies the station description of [ACTION_PLAY_STATION] into [target]. */
+    fun putStationExtras(
+        target: Intent,
+        uuid: String,
+        name: String,
+        streamUrl: String,
+        faviconUrl: String?,
+        homepageUrl: String?,
+        country: String?,
+    ): Intent = target
+        .putExtra(EXTRA_STATION_UUID, uuid)
+        .putExtra(EXTRA_STATION_NAME, name)
+        .putExtra(EXTRA_STREAM_URL, streamUrl)
+        .apply {
+            faviconUrl?.let { putExtra(EXTRA_FAVICON_URL, it) }
+            homepageUrl?.let { putExtra(EXTRA_HOMEPAGE_URL, it) }
+            country?.let { putExtra(EXTRA_COUNTRY, it) }
+        }
+
+    private val STATION_EXTRAS = listOf(
+        EXTRA_STATION_UUID,
+        EXTRA_STATION_NAME,
+        EXTRA_STREAM_URL,
+        EXTRA_FAVICON_URL,
+        EXTRA_HOMEPAGE_URL,
+        EXTRA_COUNTRY,
+    )
+
+    fun resume(context: Context, origin: String? = null): Intent =
         Intent(ACTION_RESUME)
             .setComponent(serviceComponent(context))
+            .apply { origin?.let { putExtra(EXTRA_ORIGIN, it) } }
             .putExtra(EXTRA_TOKEN, token(context))
 
     fun alarm(context: Context, snooze: Boolean = false): Intent =

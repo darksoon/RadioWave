@@ -26,6 +26,10 @@ import kotlin.math.abs
  *    downgraded to an http mirror.
  *  - The result is the ORIGINAL station with the variant's streamUrl/codec/bitrate — name,
  *    UUID and logo stay those of the chosen station.
+ *  - Reliability on this device ([StreamHealthStore]) refines the choice: a variant that
+ *    failed far more often than it started is skipped while another one is left, and among
+ *    equally good variants the one with the better start record wins. "Unreliable" expires
+ *    a day after the last failure, so such a variant is tried again later.
  *
  * The internal constructor takes the metered check as a lambda for tests.
  */
@@ -33,6 +37,7 @@ import kotlin.math.abs
 class StreamQualityResolver internal constructor(
     private val stationRepository: StationRepository,
     private val settingsRepository: SettingsRepository,
+    private val streamHealth: StreamHealthStore? = null,
     private val isMeteredNetwork: () -> Boolean = { false },
 ) {
     @Inject
@@ -40,7 +45,8 @@ class StreamQualityResolver internal constructor(
         stationRepository: StationRepository,
         settingsRepository: SettingsRepository,
         networkInfo: StreamNetworkInfo,
-    ) : this(stationRepository, settingsRepository, networkInfo::isMetered)
+        streamHealth: StreamHealthStore,
+    ) : this(stationRepository, settingsRepository, streamHealth, networkInfo::isMetered)
 
     // Stations already looked up in the directory this process — a station with only one
     // stream must not pay the lookup on every start.
@@ -62,6 +68,10 @@ class StreamQualityResolver internal constructor(
         val variants = (if (cached.size > 1) cached else directoryVariantsQuickly(station) ?: cached)
             .filter { isAllowedVariantUrl(it.streamUrl, station.streamUrl, state.showInsecureStreams) }
             .ifEmpty { listOf(station) }
+            .let { allowed ->
+                // Never ends up empty: if every variant looks unreliable, all stay in.
+                allowed.filterNot { isUnreliable(it.streamUrl) }.ifEmpty { allowed }
+            }
         val quality = if (state.defaultAudioQuality == AppSettings.QUALITY_AUTO) {
             // Decided once at station start; a later network change doesn't switch streams
             // (settings_auto_quality_help: "laufende Wiedergabe wird nicht unterbrochen").
@@ -120,7 +130,13 @@ class StreamQualityResolver internal constructor(
     ): Station {
         if (candidates.size == 1) return originalStation.withStreamOf(candidates.first())
         val withKnownBitrate = candidates.filter { (it.bitrate ?: 0) > 0 }
-        if (withKnownBitrate.isEmpty()) return originalStation.withStreamOf(candidates.first())
+        if (withKnownBitrate.isEmpty()) {
+            // No bitrate to choose by: the first (directory order) unless another one has
+            // the clearly better start record on this device.
+            val best = candidates.maxBy { score(it.streamUrl) }
+            val first = candidates.first()
+            return originalStation.withStreamOf(if (score(best.streamUrl) > score(first.streamUrl)) best else first)
+        }
 
         val baseTargetKbps = when (quality) {
             AppSettings.QUALITY_LOW -> LOW_KBPS
@@ -138,13 +154,22 @@ class StreamQualityResolver internal constructor(
 
         val belowOrEqual = withKnownBitrate.filter { (it.bitrate ?: 0) <= targetKbps }
         val selected = if (belowOrEqual.isNotEmpty()) {
-            belowOrEqual.maxBy { it.bitrate ?: 0 }
+            belowOrEqual.maxWith(compareBy<Station> { it.bitrate ?: 0 }.thenBy { score(it.streamUrl) })
         } else {
-            withKnownBitrate.minBy { abs((it.bitrate ?: targetKbps) - targetKbps) }
+            withKnownBitrate.minWith(
+                compareBy<Station> { abs((it.bitrate ?: targetKbps) - targetKbps) }
+                    .thenByDescending { score(it.streamUrl) },
+            )
         }
 
         return originalStation.withStreamOf(selected)
     }
+
+    private fun isUnreliable(url: String): Boolean =
+        runCatching { streamHealth?.isUnreliable(url) == true }.getOrDefault(false)
+
+    private fun score(url: String): Double =
+        runCatching { streamHealth?.score(url) }.getOrNull() ?: 0.5
 
     /** Takes only streamUrl, codec and bitrate from the variant. */
     private fun Station.withStreamOf(variant: Station): Station = copy(

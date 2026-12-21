@@ -5,6 +5,7 @@ package de.darksoon.radiowave.core.player
 import android.os.SystemClock
 import de.darksoon.radiowave.core.model.PlayerState
 import de.darksoon.radiowave.core.model.Station
+import de.darksoon.radiowave.core.model.TitleStabilizer
 import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
 import de.darksoon.radiowave.core.player.coordination.PlaybackSource
 import kotlinx.coroutines.CoroutineScope
@@ -95,7 +96,7 @@ class RadioPlayerManager @Inject constructor(
         val endsAt = SystemClock.elapsedRealtime() + TRACK_END_CAP_MS
         _sleepTimerEndsAtElapsedMs.value = endsAt
         _sleepTimerMode.value = SleepTimerMode.END_OF_TRACK
-        val detector = TrackChangeDetector(state.currentStation?.uuid, title)
+        val detector = TrackChangeDetector(state.currentStation?.uuid, title, state.metadata?.isRecognized == true)
         sleepTimerJob = managerScope.launch {
             var fadeStarted = false
             try {
@@ -281,16 +282,24 @@ class RadioPlayerManager @Inject constructor(
         /** Short fade when the title changed (the next track has already begun). */
         const val TRACK_END_FADE_MS = 4_000L
 
-        /** True when [state] carries an ICY title, i.e. "until the end of the track" works. */
+        /**
+         * True when [state] carries a song title (from the station, or recognized by the
+         * phone), i.e. "until the end of the track" works.
+         */
         fun canSleepUntilTrackEnd(state: PlayerState): Boolean =
             state.currentStation != null && trackKey(state) != null
 
-        /** Identity of the current track from the ICY metadata; null without one. */
+        /**
+         * Identity of the current track as "Artist - Title" (the form [TitleStabilizer.isSameTitle]
+         * compares); null without one.
+         */
         internal fun trackKey(state: PlayerState): String? {
             val title = state.metadata?.title?.trim().orEmpty()
             val artist = state.metadata?.artist?.trim().orEmpty()
             if (title.isEmpty() && artist.isEmpty()) return null
-            return "$artist\u0000$title"
+            if (artist.isEmpty()) return title
+            if (title.isEmpty()) return artist
+            return "$artist - $title"
         }
     }
 }
@@ -298,25 +307,33 @@ class RadioPlayerManager @Inject constructor(
 /**
  * Detects the next track for the "until the end of the track" sleep timer. Only a different,
  * non-empty title of the same station counts; a gap without a title (ads, reconnect) does
- * not. Switching the station makes its current title the new reference.
+ * not, nor the same song spelled slightly differently ([TitleStabilizer.isSameTitle]).
+ * Switching the station makes its current title the new reference, and so does a switch
+ * between a recognized title (Pixel "Now Playing") and the station's own one: the two
+ * sources spell the same song differently, so that switch alone is no track change.
  */
 internal class TrackChangeDetector(
     private var stationUuid: String?,
     private var reference: String?,
+    private var referenceRecognized: Boolean = false,
 ) {
     fun hasChanged(state: PlayerState): Boolean {
         val uuid = state.currentStation?.uuid
         val key = RadioPlayerManager.trackKey(state)
+        val recognized = state.metadata?.isRecognized == true
         if (uuid != stationUuid) {
             stationUuid = uuid
             reference = key
+            referenceRecognized = recognized
             return false
         }
         if (key == null) return false
-        if (reference == null) {
+        val ref = reference
+        if (ref == null || recognized != referenceRecognized) {
             reference = key
+            referenceRecognized = recognized
             return false
         }
-        return key != reference
+        return !TitleStabilizer.isSameTitle(ref, key)
     }
 }

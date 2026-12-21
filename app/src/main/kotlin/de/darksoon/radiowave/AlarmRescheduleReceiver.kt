@@ -18,7 +18,9 @@ import kotlinx.coroutines.launch
 /**
  * Re-registers the radio alarm when AlarmManager forgot it (reboot, app update) or its
  * wall-clock time moved (time or time zone changed), and when the "Alarms & reminders"
- * access was granted.
+ * access was granted. [AlarmScheduler.update] also stores the plan for the missed-alarm
+ * check, so after an update from a version without plans (MY_PACKAGE_REPLACED is delivered
+ * without the app being opened) the plan exists before the next alarm.
  */
 @AndroidEntryPoint
 class AlarmRescheduleReceiver : BroadcastReceiver() {

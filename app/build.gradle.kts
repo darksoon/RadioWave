@@ -27,10 +27,21 @@ android {
 
     flavorDimensions += "distribution"
 
+    // For the emulator test hook in defaultConfig (resValue is off by default since AGP 9).
+    buildFeatures {
+        resValues = true
+    }
+
     defaultConfig {
         applicationId = "de.darksoon.radiowave"
         versionCode = appVersionCode
         versionName = appVersionName
+        // Emulator test only (.github/workflows/auto-browse-test.yml): lets the test client
+        // connect to the media library service like Android Auto does. Unset for every
+        // regular and release build, so the controller allowlist is unchanged there.
+        providers.gradleProperty("radiowave.autotestController").orNull
+            ?.takeIf { it.isNotBlank() }
+            ?.let { resValue("string", "auto_test_controller_package", it) }
     }
 
     productFlavors {
@@ -87,6 +98,8 @@ dependencies {
     implementation(project(":core:core-podcast"))
 
     implementation(libs.media3.cast)
+    // Shared OkHttpClient (core-network) handed to the homepage-logo image loader.
+    implementation(libs.okhttp)
     implementation(libs.google.material)
     
     implementation(project(":feature:feature-home"))

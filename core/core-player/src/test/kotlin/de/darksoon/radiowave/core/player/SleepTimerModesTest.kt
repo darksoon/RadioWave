@@ -363,6 +363,32 @@ class TrackChangeDetectorTest {
         assertTrue(detector.hasChanged(state(b, "B2")))
     }
 
+    private fun recognized(station: Station?, title: String, artist: String) =
+        PlayerState(currentStation = station, metadata = StreamMetadata(title = title, artist = artist, isRecognized = true))
+
+    @Test fun `same song in another spelling is no change`() {
+        val detector = TrackChangeDetector("a", RadioPlayerManager.trackKey(state(a, "Bohemian Rhapsody", "Queen")))
+        assertFalse(detector.hasChanged(state(a, "BOHEMIAN  RHAPSODY", "queen")))
+        assertTrue(detector.hasChanged(state(a, "Under Pressure", "Queen")))
+    }
+
+    @Test fun `switch between recognized and station title only moves the reference`() {
+        val start = recognized(a, "Bohemian Rhapsody", "Queen")
+        val detector = TrackChangeDetector("a", RadioPlayerManager.trackKey(start), referenceRecognized = true)
+        // The station now sends the same song in its own spelling: no change.
+        assertFalse(detector.hasChanged(state(a, "Bohemian Rhapsody (Remastered 2011)", "Queen")))
+        assertFalse(detector.hasChanged(state(a, "Bohemian Rhapsody (Remastered 2011)", "Queen")))
+        // The station's next song is.
+        assertTrue(detector.hasChanged(state(a, "Thunderstruck", "AC/DC")))
+    }
+
+    @Test fun `next recognized song is a change`() {
+        val start = recognized(a, "Bohemian Rhapsody", "Queen")
+        val detector = TrackChangeDetector("a", RadioPlayerManager.trackKey(start), referenceRecognized = true)
+        assertFalse(detector.hasChanged(start))
+        assertTrue(detector.hasChanged(recognized(a, "Under Pressure", "Queen & David Bowie")))
+    }
+
     @Test fun `stopped radio is not a track change`() {
         val detector = TrackChangeDetector("a", RadioPlayerManager.trackKey(state(a, "One")))
         assertFalse(detector.hasChanged(state(null, null)))

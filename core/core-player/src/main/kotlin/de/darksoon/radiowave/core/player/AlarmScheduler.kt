@@ -3,6 +3,7 @@
 package de.darksoon.radiowave.core.player
 
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -52,6 +53,23 @@ object AlarmScheduler {
     }
 
     /**
+     * Full-screen alarm on the lock screen (USE_FULL_SCREEN_INTENT). Granted below Android 14;
+     * from 14 on Play grants it only to some apps and the user can switch it on or off.
+     */
+    fun canUseFullScreenIntent(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return true
+        return context.getSystemService(NotificationManager::class.java)?.canUseFullScreenIntent() == true
+    }
+
+    /** System page to allow full-screen alarms (Android 14+), or null. */
+    fun fullScreenIntentSettingsIntent(context: Context): Intent? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
+        return Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
+            .setData(android.net.Uri.parse("package:${context.packageName}"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    /**
      * Registers the next alarm for [settings], or cancels it when the alarm is off or exact
      * alarms are not allowed. Returns the trigger time in epoch millis, or null.
      */
@@ -62,20 +80,31 @@ object AlarmScheduler {
     ): Long? {
         val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return null
         val operation = operation(context)
-        if (!settings.alarmEnabled || !canScheduleExact(context)) {
+        // Did the alarm planned last time ring? Judged before that plan is replaced.
+        MissedAlarms.checkPrevious(context, report = settings.alarmEnabled)
+        if (!settings.alarmEnabled) {
             alarmManager.cancel(operation)
+            MissedAlarms.clearPlan(context)
             return null
         }
         val triggerAt = AlarmSchedule
             .nextTrigger(now, settings.alarmHour, settings.alarmMinute, settings.alarmDays)
             .toInstant()
             .toEpochMilli()
+        if (!canScheduleExact(context)) {
+            alarmManager.cancel(operation)
+            // Still remembered: if the access stays off, the user hears about the silent alarm.
+            MissedAlarms.recordPlan(context, triggerAt, registered = false)
+            return null
+        }
         return try {
             alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAt, showIntent(context)), operation)
+            MissedAlarms.recordPlan(context, triggerAt, registered = true)
             triggerAt
         } catch (e: SecurityException) {
             // Access revoked between the check and the call.
             Log.w(LOG_TAG, "Exact alarm not permitted", e)
+            MissedAlarms.recordPlan(context, triggerAt, registered = false)
             null
         }
     }
@@ -105,6 +134,7 @@ object AlarmScheduler {
         context.getSystemService(AlarmManager::class.java)?.cancel(snoozeOperation(context))
         consumeSnooze(context)
         AlarmVolumeStore.restore(context)
+        AlarmSpeakerRoute.release()
     }
 
     /**

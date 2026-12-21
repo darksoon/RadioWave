@@ -3,7 +3,7 @@
     <string name="auto_root_title">RadioWave</string>
     <string name="auto_favorites">Favoriten</string>
     <string name="auto_quick_access">Schnellzugriff</string>
-    <string name="auto_top_stations">Top Sender</string>
+    <string name="auto_discover">Entdecken</string>
     <string name="auto_genres">Genres</string>
     <string name="auto_no_results_for">Keine Treffer fuer "%1$s"</string>
     <string name="auto_no_stations_available">Keine Sender verfuegbar</string>
@@ -39,4 +39,9 @@
     <string name="auto_podcast_minutes_left">noch %1$d Min.</string>
     <string name="auto_podcast_error_wifi_only">Nur WLAN – mobile Daten sind aus. Lade die Folge herunter oder erlaube mobile Daten in den Einstellungen.</string>
     <string name="auto_podcast_error_source">Diese Folge lässt sich gerade nicht abspielen.</string>
+    <!-- Bluetooth autoplay fallback notification (BluetoothAutoplayNotice). -->
+    <string name="auto_bt_channel_name">Bluetooth-Autoplay</string>
+    <string name="auto_bt_connected">Bluetooth-Gerät verbunden</string>
+    <string name="auto_bt_connected_named">%1$s verbunden</string>
+    <string name="auto_bt_tap_to_play">Tippen, um das Radio zu starten.</string>
 </resources>

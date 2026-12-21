@@ -52,4 +52,13 @@
     <!-- Voice search: "Hey Google, spiele … auf RadioWave" (MEDIA_PLAY_FROM_SEARCH) -->
     <string name="voice_no_station_for">Kein Sender für „%1$s“ gefunden</string>
     <string name="voice_nothing_to_resume">Noch kein Sender gehört – wähle einen Sender aus</string>
+    <!-- Vollbild-Radiowecker auf dem Sperrbildschirm (AlarmRingingActivity). -->
+    <string name="alarm_screen_title">Radiowecker</string>
+    <string name="alarm_screen_starting">Sender wird gestartet …</string>
+    <string name="alarm_screen_playing">Guten Morgen! Dein Radiowecker spielt.</string>
+    <string name="alarm_screen_tone">Der Sender war nicht erreichbar, stattdessen klingelt der Weckton.</string>
+    <string name="alarm_screen_snooze">Schlummern · %1$d Min.</string>
+    <string name="alarm_screen_off">Ausschalten</string>
+    <string name="tile_playing">Spielt</string>
+    <string name="tile_paused">Pausiert</string>
 </resources>

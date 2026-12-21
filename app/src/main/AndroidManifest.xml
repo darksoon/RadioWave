@@ -18,6 +18,16 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Re-register the alarm after a reboot (AlarmManager forgets alarms). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Radio alarm: full-screen alarm over the lock screen (AlarmRingingActivity). From
+         Android 14 on Play grants it only to alarm/calling apps; otherwise the user can switch
+         it on, and without it the alarm shows as a heads-up notification. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- Bluetooth autoplay (opt-in): A2DP connection broadcasts and the list of paired
+         audio devices. BLUETOOTH_CONNECT is only requested when the user turns it on. -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
     <!-- Package visibility (Android 11+) for androidx.car.app CarConnection: it reads
          the connection state from a ContentProvider hosted by the Android Auto app. -->
@@ -60,6 +70,33 @@
             </intent-filter>
         </activity>
 
+        <!-- Home-screen station shortcuts and the quick-settings tile start playback through
+             this invisible activity, i.e. from the foreground (see PlaybackTrampolineActivity). -->
+        <activity
+            android:name=".PlaybackTrampolineActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.RadioWave.Trampoline"
+            tools:targetApi="27" />
+
+        <!-- Quick-settings tile: play/pause of the current or last station. -->
+        <service
+            android:name=".PlaybackTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_radio"
+            android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+        </service>
+
         <!--
             Unified Media3 playback service: serves both the phone notification
             (via DefaultMediaNotificationProvider) and Android Auto / Automotive.
@@ -95,6 +132,19 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
+        <!-- Radio alarm: full-screen alarm over the lock screen. Own task, not in recents,
+             so it never brings the rest of the app over the lock screen. -->
+        <activity
+            android:name=".AlarmRingingActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/Theme.RadioWave"
+            tools:targetApi="27" />
+
         <!-- Radio alarm: "Off" in the "Snoozing until …" notification. -->
         <receiver
             android:name="de.darksoon.radiowave.auto.AlarmActionReceiver"
@@ -110,6 +160,17 @@
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Bluetooth autoplay: disabled until the user turns the feature on
+             (BluetoothAutoplayStore enables/disables the component). -->
+        <receiver
+            android:name=".BluetoothAutoplayReceiver"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
 

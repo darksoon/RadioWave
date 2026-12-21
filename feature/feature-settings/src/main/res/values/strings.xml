@@ -95,6 +95,8 @@
     <string name="settings_report_station_clicks_subtitle">Counts a successful station start once for the community popularity ranking. Sends only the station ID.</string>
     <string name="settings_online_cover_lookup_title">Look up song covers online</string>
     <string name="settings_online_cover_lookup_subtitle">Sends artist and title of the current song to the iTunes Search API. If disabled, the station logo is shown.</string>
+    <string name="settings_homepage_logo_title">Find missing station logos on the station website</string>
+    <string name="settings_homepage_logo_subtitle">If a station has no logo in the directory or it does not load, RadioWave loads the station’s homepage directly and uses its icon. The station’s web server sees your IP address. Not on mobile data when playback is Wi-Fi only.</string>
     <string name="settings_song_history_title">Save song history</string>
     <string name="settings_song_history_subtitle">Remembers the songs each station played while you listened (up to 200 per station, 30 days), shown under “Recently played” in the player. Stored only on this device, not included in the favourites backup. Turning it off keeps existing entries — use “Clear song history” to delete them.</string>
     <string name="settings_song_history_clear">Clear song history</string>
@@ -104,9 +106,6 @@
     <string name="settings_song_history_cleared">Song history cleared</string>
     <string name="settings_battery_optimization_title">Battery optimization</string>
     <string name="settings_battery_optimization_disabled">Disabled for RadioWave. Background playback is better protected.</string>
-    <string name="settings_battery_optimization_enabled">Enabled. Can aggressively stop background audio on some devices.</string>
-    <string name="settings_battery_check_again">Check again</string>
-    <string name="settings_battery_set_exception">Set exception</string>
     <string name="settings_battery_settings">Battery settings</string>
     <string name="settings_station_cache_cleared">Station cache cleared</string>
     <string name="settings_station_cache_cleared_mirror_kept">Search and cover cache cleared. The offline directory is kept – to remove it, turn it off and clear the cache again.</string>
@@ -255,4 +254,76 @@
         <item quantity="one">%1$d minute</item>
         <item quantity="other">%1$d minutes</item>
     </plurals>
+    <!-- Radio alarm: missed alarm, full screen, speaker, link to "Background & alarm". -->
+    <string name="settings_alarm_missed_title">Missed alarm</string>
+    <string name="settings_alarm_missed_dismiss">Got it</string>
+    <string name="settings_alarm_fullscreen_title">Show the alarm on the lock screen</string>
+    <string name="settings_alarm_fullscreen_subtitle">Without the “Full-screen notifications” access the alarm only appears as a notification, not as a full screen with big buttons.</string>
+    <string name="settings_alarm_speaker_title">Wake over the speaker</string>
+    <string name="settings_alarm_speaker_subtitle">The radio plays over the phone\'s speaker even when headphones or Bluetooth are connected. Most devices follow this, some send the sound to the connected device anyway. The fallback alarm tone always rings on the speaker too.</string>
+    <string name="settings_alarm_reliability_title">Does the alarm ring reliably?</string>
+    <string name="settings_alarm_reliability_subtitle">Some phones stop apps in the background. Check the battery and background settings for RadioWave.</string>
+    <string name="settings_alarm_reliability_action">Setup help</string>
+    <!-- "Background & alarm" page. -->
+    <string name="settings_reliability_category">Background &amp; alarm</string>
+    <string name="settings_reliability_summary_ok">Everything set up</string>
+    <string name="settings_reliability_summary_check">Check recommended</string>
+    <string name="settings_reliability_intro">So that the radio alarm rings and the radio keeps playing in the background, Android must not stop RadioWave. Here you see what is set and can open the matching system page.</string>
+    <string name="settings_reliability_allow">Allow</string>
+    <string name="settings_reliability_notifications_title">Notifications</string>
+    <string name="settings_reliability_notifications_ok">Allowed. The alarm can show “Snooze” and “Off”.</string>
+    <string name="settings_reliability_notifications_problem">Off. The alarm can\'t show its buttons, and the alarm tone has no way to stop it.</string>
+    <string name="settings_reliability_exact_title">Alarms &amp; reminders</string>
+    <string name="settings_reliability_exact_ok">Allowed. The alarm rings on time.</string>
+    <string name="settings_reliability_exact_problem">Not allowed. Without it the radio alarm can\'t ring at all.</string>
+    <string name="settings_reliability_fullscreen_title">Full-screen notifications</string>
+    <string name="settings_reliability_fullscreen_ok">Allowed. The ringing alarm fills the lock screen.</string>
+    <string name="settings_reliability_fullscreen_problem">Not allowed. The alarm still rings, but only as a notification.</string>
+    <string name="settings_reliability_battery_problem">Optimized. Usually fine for the alarm; on some phones it stops the radio in the background. Choose “Don\'t optimize” / “Unrestricted” for RadioWave in the list.</string>
+    <string name="settings_reliability_background_title">Background activity</string>
+    <string name="settings_reliability_background_ok">Not restricted.</string>
+    <string name="settings_reliability_background_problem">Restricted. Android may stop RadioWave in the background, the alarm can fail. Set battery usage to “Unrestricted” in the app info.</string>
+    <string name="settings_reliability_open_app_settings">App info</string>
+    <string name="settings_reliability_vendor_title">Tip for %1$s</string>
+    <string name="settings_reliability_vendor_xiaomi">MIUI/HyperOS stops apps hard: turn on “Autostart” for RadioWave, set “Battery saver” to “No restrictions” and lock the app in the recent apps.</string>
+    <string name="settings_reliability_vendor_huawei">EMUI stops apps hard: under Battery → App launch set RadioWave to “Manage manually” and allow all three options.</string>
+    <string name="settings_reliability_vendor_samsung">One UI can put apps to sleep: under Battery → Background usage limits make sure RadioWave is not under “Sleeping apps” or “Deep sleeping apps” and add it to “Never sleeping apps”.</string>
+    <string name="settings_reliability_vendor_oneplus">OxygenOS can stop apps: set the app\'s battery optimization to “Don\'t optimize” and lock RadioWave in the recent apps.</string>
+    <string name="settings_reliability_vendor_link">Step-by-step guide (dontkillmyapp.com)</string>
+    <string name="settings_reliability_footer">RadioWave only reads these settings and opens the system pages; it changes nothing by itself. The guide link opens an external website in your browser.</string>
+    <!-- Pixel "Now Playing" as title source (NowPlayingRecognitionSettings). -->
+    <string name="settings_now_playing_title">Song titles from Pixel “Now Playing”</string>
+    <string name="settings_now_playing_subtitle">If a station sends no song title, RadioWave can show the song your Pixel recognized itself with “Now Playing”. Needs notification access: RadioWave reads only the “Now Playing” notification (song and artist) and ignores all other notifications unread. Titles sent by the station always take priority; recognized songs are marked as such and, like other songs, go into the song history if that is on. Works only when the Pixel hears the music through its microphone (loudspeaker or car radio, not headphones); whether “Now Playing” recognizes sound played by the phone itself can differ between devices.</string>
+    <string name="settings_now_playing_unsupported">Only on Pixel phones with “Now Playing” turned on</string>
+    <string name="settings_now_playing_access_title">Notification access</string>
+    <string name="settings_now_playing_access_missing">Not granted yet. Android warns that apps with this access could read all notifications; RadioWave only looks at “Now Playing” and ignores everything else.</string>
+    <string name="settings_now_playing_restricted_hint">If the switch for RadioWave is greyed out on that page (Android 13+ for apps not installed from Google Play): open App info → ⋮ → “Allow restricted settings”, then try again.</string>
+    <string name="settings_now_playing_app_info">App info</string>
+    <string name="settings_now_playing_grant_access">Grant access</string>
+    <string name="settings_now_playing_active">Active. Works when “Now Playing” is turned on in the Pixel settings and the phone hears the music through its microphone.</string>
+    <string name="settings_now_playing_access_unused">Turned off. RadioWave still has notification access but no longer uses it; you can revoke it in system settings.</string>
+    <string name="settings_now_playing_revoke_access">Revoke access</string>
+    <string name="settings_now_playing_disclosure_title">Notification access for “Now Playing”</string>
+    <string name="settings_now_playing_disclosure_text">Why: to show the song your Pixel recognized with “Now Playing” while a station sends no title of its own.\n\nWhat RadioWave reads: only the title of the “Now Playing” notification (song and artist). All other notifications are ignored unread.\n\nWhat happens with it: the song is kept in memory and shown in the player; if “Save song history” is on, it is saved on this device like other songs. Notifications themselves are not stored, and nothing is sent to RadioWave or anyone else.\n\nAndroid will next ask you to allow notification access for RadioWave. You can revoke it at any time.</string>
+    <string name="settings_now_playing_disclosure_covers">“Look up song covers online” is on: as with station titles, artist and title of a recognized song are sent to the iTunes Search API to find its cover.</string>
+    <string name="settings_now_playing_disclosure_continue">Continue</string>
+    <!-- Bluetooth autoplay -->
+    <string name="settings_bt_autoplay_title">Start the radio when Bluetooth connects</string>
+    <string name="settings_bt_autoplay_subtitle">When one of the devices chosen below connects (headphones, speaker, car radio), the last station or the station chosen below starts. Android Auto has its own setting above.</string>
+    <string name="settings_bt_autoplay_permission">RadioWave needs the “Nearby devices” permission to notice Bluetooth connections. Turn the switch on again or allow it in the app settings.</string>
+    <string name="settings_bt_autoplay_no_devices">No paired audio devices. Pair headphones, a speaker or a car radio in the Bluetooth settings first.</string>
+    <string name="settings_bt_autoplay_station_title">Station to start</string>
+    <string name="settings_bt_autoplay_limits">Connections that drop within a few seconds are ignored, as is a device that already started the radio in the last two minutes; nothing starts during a call, while other audio plays or while Android Auto is connected. From Android 12 on, Android usually does not let an app start playback in the background: then a notification appears instead, tap it to play. Device names stay on this phone.</string>
+    <string name="settings_bt_device_headphones">Headphones or headset</string>
+    <string name="settings_bt_device_speaker">Speaker</string>
+    <string name="settings_bt_device_car">Car radio</string>
+    <string name="settings_bt_device_other">Audio device</string>
+    <string name="settings_bt_autoplay_open_app_settings">App permissions</string>
+    <string name="settings_bt_autoplay_open_app_settings_subtitle">Allow “Nearby devices” under Permissions in the app settings.</string>
+    <string name="settings_bt_autoplay_open_app_settings_action">Open</string>
+    <string name="settings_bt_autoplay_notifications_off">Notifications are off for RadioWave. From Android 12 on the radio usually can\'t start on its own and only a notification to tap appears — without notifications nothing happens.</string>
+    <string name="settings_bt_autoplay_notifications_title">Allow notifications</string>
+    <string name="settings_bt_autoplay_notifications_subtitle">Needed for the “tap to play” notification.</string>
+    <string name="settings_podcast_suggestions_title">Podcast suggestions</string>
+    <string name="settings_podcast_suggestions_subtitle">“Suggested for you” in the Podcasts tab loads, on its own, the feeds that the makers of your podcasts recommend (only on Wi-Fi, directly from their hosts) and Apple’s charts for the categories of your podcasts. Apple learns which categories are suggested to you; feed and image hosts see your IP address. Your podcast list is never sent.</string>
 </resources>

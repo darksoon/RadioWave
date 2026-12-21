@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.AddToHomeScreen
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccessTime
@@ -99,6 +100,7 @@ import coil3.request.allowHardware
 import coil3.request.crossfade
 import com.google.android.gms.cast.framework.CastButtonFactory
 import de.darksoon.radiowave.core.model.PlayerError
+import de.darksoon.radiowave.core.model.PlayerNotice
 import de.darksoon.radiowave.core.model.PlayerState
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.player.RadioPlayerManager
@@ -109,6 +111,7 @@ import de.darksoon.radiowave.core.ui.components.StationNameText
 import de.darksoon.radiowave.core.ui.components.asSafeHttpImageUrl
 import de.darksoon.radiowave.core.ui.components.StreamQualityBadge
 import de.darksoon.radiowave.core.ui.R as CoreUiR
+import de.darksoon.radiowave.core.ui.shortcut.rememberAddToHomeScreen
 import de.darksoon.radiowave.core.ui.theme.DarkBackground
 import de.darksoon.radiowave.core.ui.theme.DarkSurface
 import de.darksoon.radiowave.core.ui.theme.ErrorSoft
@@ -146,7 +149,7 @@ fun PlayerScreen(
     modifier: Modifier = Modifier,
     /** Kind of the active sleep timer (null: none). */
     sleepTimerMode: SleepTimerMode? = null,
-    /** "Until the end of the track"; offered only while the station sends a title. */
+    /** "Until the end of the track"; offered only while a song title is known (from the station or recognized by the phone). */
     onSleepTimerUntilTrackEnd: (() -> Unit)? = null,
     onSimilarStationClick: ((Station) -> Unit)? = null,
     /** Non-null while the current station is a favorite and another one exists. */
@@ -161,6 +164,7 @@ fun PlayerScreen(
     // LocalContextGetResourceValueCall flags Context.getString from LocalContext.current).
     val resources = LocalResources.current
     var showSleepTimerDialog by remember { mutableStateOf(false) }
+    val addToHomeScreen = rememberAddToHomeScreen()
     var showCustomSleepTimerDialog by rememberSaveable { mutableStateOf(false) }
     val isPlaying = playerState.isPlaying
     // "Previous" walks the favorites while one plays, otherwise the playback history.
@@ -354,10 +358,30 @@ fun PlayerScreen(
                             )
                         }
                     }
+                    if (addToHomeScreen != null) {
+                        Surface(
+                            onClick = { addToHomeScreen(station) },
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.06f),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.AddToHomeScreen,
+                                contentDescription = stringResource(CoreUiR.string.core_ui_add_to_home_screen),
+                                tint = Color.White.copy(alpha = 0.9f),
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .padding(6.dp)
+                                    .minimumInteractiveComponentSize(),
+                            )
+                        }
+                    }
                     Surface(
                         onClick = {
                             val shareText = buildString {
-                                if (metadataTitle != null && metadataArtist != null) {
+                                if (playerState.metadata?.isRecognized == true && metadataTitle != null && metadataArtist != null) {
+                                    // Recognized by the phone, not announced by the station: don't claim it.
+                                    append(resources.getString(R.string.player_share_recognized_track, metadataArtist, metadataTitle, station.name))
+                                } else if (metadataTitle != null && metadataArtist != null) {
                                     append(resources.getString(R.string.player_share_with_track, metadataArtist, metadataTitle, station.name))
                                 } else if (metadataTitle != null) {
                                     append(resources.getString(R.string.player_share_with_title, metadataTitle, station.name))
@@ -466,6 +490,7 @@ fun PlayerScreen(
                             isWifiRequired = isWifiRequiredError,
                             onRetry = onPlayPauseClick,
                         )
+                        PlayerNoticeLine(notice = playerState.notice)
                         MarqueeText(
                             text = titleArtistLine,
                             textStyle = MaterialTheme.typography.titleLarge.copy(
@@ -477,6 +502,9 @@ fun PlayerScreen(
                             enabled = true,
                             edgeFade = false,
                         )
+                        if (playerState.metadata?.isRecognized == true) {
+                            RecognizedTitleLabel(modifier = Modifier.padding(top = 2.dp))
+                        }
                         Spacer(modifier = Modifier.height(6.dp))
                         if (isCasting) {
                             Text(
@@ -632,6 +660,7 @@ fun PlayerScreen(
                     isWifiRequired = isWifiRequiredError,
                     onRetry = onPlayPauseClick,
                 )
+                PlayerNoticeLine(notice = playerState.notice)
 
                 MarqueeText(
                     text = titleArtistLine,
@@ -644,6 +673,9 @@ fun PlayerScreen(
                     enabled = true,
                     edgeFade = false,
                 )
+                if (playerState.metadata?.isRecognized == true) {
+                    RecognizedTitleLabel(modifier = Modifier.padding(top = 2.dp))
+                }
                 Spacer(modifier = Modifier.height(8.dp))
                 if (isCasting) {
                     Text(
@@ -940,6 +972,23 @@ private fun PlayerErrorBanner(error: PlayerError?, isWifiRequired: Boolean, onRe
     Spacer(modifier = Modifier.height(10.dp))
 }
 
+/** Non-fatal hint under the error banner; the stream keeps playing. */
+@Composable
+private fun PlayerNoticeLine(notice: PlayerNotice?) {
+    val message = when (notice) {
+        PlayerNotice.SilentStream -> stringResource(R.string.player_notice_silent_stream)
+        null -> return
+    }
+    Text(
+        text = message,
+        style = MaterialTheme.typography.bodySmall,
+        color = Color.White.copy(alpha = 0.78f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 10.dp),
+    )
+}
+
 @Composable
 private fun PlayerArtwork(
     modifier: Modifier,
@@ -1203,6 +1252,7 @@ private fun SimilarStationTile(
             )
             StationLogoImage(
                 imageUrl = station.faviconUrl,
+                homepageUrl = station.homepageUrl,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
             )

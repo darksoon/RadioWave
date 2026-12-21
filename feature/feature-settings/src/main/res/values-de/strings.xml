@@ -95,6 +95,8 @@
     <string name="settings_report_station_clicks_subtitle">Zählt einen erfolgreichen Senderstart einmal für die Beliebtheitsliste der Community. Übermittelt nur die Sender-ID.</string>
     <string name="settings_online_cover_lookup_title">Song-Cover online suchen</string>
     <string name="settings_online_cover_lookup_subtitle">Sendet Interpret und Titel des laufenden Songs an die iTunes Search API. Wenn deaktiviert, wird das Senderlogo angezeigt.</string>
+    <string name="settings_homepage_logo_title">Fehlende Senderlogos auf der Sender-Website suchen</string>
+    <string name="settings_homepage_logo_subtitle">Hat ein Sender im Verzeichnis kein Logo oder lädt es nicht, ruft RadioWave direkt die Homepage des Senders auf und nutzt deren Symbol. Der Webserver des Senders sieht dabei deine IP-Adresse. Nicht über mobile Daten, wenn die Wiedergabe nur über WLAN erlaubt ist.</string>
     <string name="settings_song_history_title">Songverlauf speichern</string>
     <string name="settings_song_history_subtitle">Merkt sich die Songs, die ein Sender beim Zuhören gespielt hat (bis zu 200 je Sender, 30 Tage), zu sehen unter „Zuletzt gespielt“ im Player. Wird nur auf diesem Gerät gespeichert und ist nicht Teil der Favoriten-Sicherung. Ausschalten löscht vorhandene Einträge nicht – dafür „Songverlauf löschen“ nutzen.</string>
     <string name="settings_song_history_clear">Songverlauf löschen</string>
@@ -104,9 +106,6 @@
     <string name="settings_song_history_cleared">Songverlauf gelöscht</string>
     <string name="settings_battery_optimization_title">Akku-Optimierung</string>
     <string name="settings_battery_optimization_disabled">Für RadioWave deaktiviert. Die Hintergrundwiedergabe ist besser abgesichert.</string>
-    <string name="settings_battery_optimization_enabled">Aktiv. Kann auf manchen Geräten die Audiowiedergabe im Hintergrund aggressiv beenden.</string>
-    <string name="settings_battery_check_again">Erneut prüfen</string>
-    <string name="settings_battery_set_exception">Ausnahme setzen</string>
     <string name="settings_battery_settings">Akku-Einstellungen</string>
     <string name="settings_station_cache_cleared">Sender-Cache geleert</string>
     <string name="settings_station_cache_cleared_mirror_kept">Such- und Cover-Cache geleert. Das Offline-Verzeichnis bleibt erhalten – zum Entfernen erst abschalten, dann erneut leeren.</string>
@@ -255,4 +254,76 @@
         <item quantity="one">%1$d Minute</item>
         <item quantity="other">%1$d Minuten</item>
     </plurals>
+    <!-- Radiowecker: verpasster Wecker, Vollbild, Lautsprecher, Link zu „Hintergrund & Wecker“. -->
+    <string name="settings_alarm_missed_title">Verpasster Wecker</string>
+    <string name="settings_alarm_missed_dismiss">Verstanden</string>
+    <string name="settings_alarm_fullscreen_title">Wecker auf dem Sperrbildschirm zeigen</string>
+    <string name="settings_alarm_fullscreen_subtitle">Ohne den Zugriff „Vollbild-Benachrichtigungen“ erscheint der Wecker nur als Benachrichtigung, nicht als Vollbild mit großen Knöpfen.</string>
+    <string name="settings_alarm_speaker_title">Über Lautsprecher wecken</string>
+    <string name="settings_alarm_speaker_subtitle">Das Radio spielt über den Lautsprecher des Handys, auch wenn Kopfhörer oder Bluetooth verbunden sind. Die meisten Geräte halten sich daran, manche geben den Ton trotzdem auf dem verbundenen Gerät aus. Der Ersatz-Weckton klingelt immer auch über den Lautsprecher.</string>
+    <string name="settings_alarm_reliability_title">Klingelt der Wecker zuverlässig?</string>
+    <string name="settings_alarm_reliability_subtitle">Manche Handys beenden Apps im Hintergrund. Prüfe die Akku- und Hintergrund-Einstellungen für RadioWave.</string>
+    <string name="settings_alarm_reliability_action">Einrichtungshilfe</string>
+    <!-- Seite „Hintergrund & Wecker“. -->
+    <string name="settings_reliability_category">Hintergrund &amp; Wecker</string>
+    <string name="settings_reliability_summary_ok">Alles eingerichtet</string>
+    <string name="settings_reliability_summary_check">Prüfen empfohlen</string>
+    <string name="settings_reliability_intro">Damit der Radiowecker klingelt und das Radio im Hintergrund weiterläuft, darf Android RadioWave nicht beenden. Hier siehst du, was eingestellt ist, und kannst die passende Systemseite öffnen.</string>
+    <string name="settings_reliability_allow">Erlauben</string>
+    <string name="settings_reliability_notifications_title">Benachrichtigungen</string>
+    <string name="settings_reliability_notifications_ok">Erlaubt. Der Wecker kann „Schlummern“ und „Aus“ anzeigen.</string>
+    <string name="settings_reliability_notifications_problem">Aus. Der Wecker kann seine Knöpfe nicht zeigen, und der Weckton lässt sich nicht beenden.</string>
+    <string name="settings_reliability_exact_title">Wecker und Erinnerungen</string>
+    <string name="settings_reliability_exact_ok">Erlaubt. Der Wecker klingelt pünktlich.</string>
+    <string name="settings_reliability_exact_problem">Nicht erlaubt. Ohne diesen Zugriff kann der Radiowecker gar nicht klingeln.</string>
+    <string name="settings_reliability_fullscreen_title">Vollbild-Benachrichtigungen</string>
+    <string name="settings_reliability_fullscreen_ok">Erlaubt. Der klingelnde Wecker füllt den Sperrbildschirm.</string>
+    <string name="settings_reliability_fullscreen_problem">Nicht erlaubt. Der Wecker klingelt trotzdem, aber nur als Benachrichtigung.</string>
+    <string name="settings_reliability_battery_problem">Optimiert. Für den Wecker meist kein Problem; auf manchen Handys stoppt das aber das Radio im Hintergrund. Wähle in der Liste für RadioWave „Nicht optimieren“ bzw. „Uneingeschränkt“.</string>
+    <string name="settings_reliability_background_title">Hintergrundaktivität</string>
+    <string name="settings_reliability_background_ok">Nicht eingeschränkt.</string>
+    <string name="settings_reliability_background_problem">Eingeschränkt. Android kann RadioWave im Hintergrund beenden, der Wecker kann ausfallen. Stelle in den App-Infos die Akkunutzung auf „Uneingeschränkt“.</string>
+    <string name="settings_reliability_open_app_settings">App-Infos</string>
+    <string name="settings_reliability_vendor_title">Tipp für %1$s</string>
+    <string name="settings_reliability_vendor_xiaomi">MIUI/HyperOS beendet Apps besonders hart: Schalte „Autostart“ für RadioWave ein, stelle „Energiesparmodus“ auf „Keine Einschränkungen“ und sperre die App in den letzten Apps.</string>
+    <string name="settings_reliability_vendor_huawei">EMUI beendet Apps besonders hart: Stelle unter Akku → App-Start RadioWave auf „Manuell verwalten“ und erlaube alle drei Optionen.</string>
+    <string name="settings_reliability_vendor_samsung">One UI legt Apps schlafen: Achte unter Akku → Hintergrundnutzungslimits darauf, dass RadioWave nicht bei „Inaktive Apps“ oder „Apps in Tiefschlaf“ steht, und füge sie bei „Nie inaktive Apps“ hinzu.</string>
+    <string name="settings_reliability_vendor_oneplus">OxygenOS kann Apps beenden: Stelle die Akku-Optimierung der App auf „Nicht optimieren“ und sperre RadioWave in den letzten Apps.</string>
+    <string name="settings_reliability_vendor_link">Schritt-für-Schritt-Anleitung (dontkillmyapp.com)</string>
+    <string name="settings_reliability_footer">RadioWave liest diese Einstellungen nur und öffnet die Systemseiten; selbst ändert die App nichts. Der Anleitungs-Link öffnet eine externe Website im Browser.</string>
+    <!-- Pixel "Now Playing" as title source (NowPlayingRecognitionSettings). -->
+    <string name="settings_now_playing_title">Songtitel von Pixel „Now Playing“</string>
+    <string name="settings_now_playing_subtitle">Sendet ein Sender keinen Songtitel, kann RadioWave den Song anzeigen, den dein Pixel selbst mit „Now Playing“ erkannt hat. Dafür braucht RadioWave Zugriff auf Benachrichtigungen: Gelesen wird nur die „Now Playing“-Benachrichtigung (Titel und Interpret), alle anderen Benachrichtigungen werden ungelesen verworfen. Titel vom Sender haben immer Vorrang; erkannte Songs sind als solche gekennzeichnet und landen wie andere Songs im Songverlauf, wenn er an ist. Funktioniert nur, wenn das Pixel die Musik über sein Mikrofon hört (Lautsprecher oder Autoradio, nicht Kopfhörer); ob „Now Playing“ den Ton erkennt, den das Handy selbst abspielt, kann je nach Gerät verschieden sein.</string>
+    <string name="settings_now_playing_unsupported">Nur auf Pixel-Telefonen mit eingeschaltetem „Now Playing“</string>
+    <string name="settings_now_playing_access_title">Zugriff auf Benachrichtigungen</string>
+    <string name="settings_now_playing_access_missing">Noch nicht erteilt. Android warnt, dass Apps mit diesem Zugriff alle Benachrichtigungen lesen könnten; RadioWave beachtet nur „Now Playing“ und verwirft alles andere.</string>
+    <string name="settings_now_playing_restricted_hint">Ist der Schalter für RadioWave dort ausgegraut (Android 13+ bei Apps, die nicht aus Google Play installiert wurden): App-Info öffnen → ⋮ → „Eingeschränkte Einstellungen zulassen“, dann erneut versuchen.</string>
+    <string name="settings_now_playing_app_info">App-Info</string>
+    <string name="settings_now_playing_grant_access">Zugriff erteilen</string>
+    <string name="settings_now_playing_active">Aktiv. Funktioniert, wenn „Now Playing“ in den Pixel-Einstellungen eingeschaltet ist und das Telefon die Musik über sein Mikrofon hört.</string>
+    <string name="settings_now_playing_access_unused">Ausgeschaltet. RadioWave hat noch Zugriff auf Benachrichtigungen, nutzt ihn aber nicht mehr; du kannst ihn in den Systemeinstellungen entziehen.</string>
+    <string name="settings_now_playing_revoke_access">Zugriff entziehen</string>
+    <string name="settings_now_playing_disclosure_title">Benachrichtigungszugriff für „Now Playing“</string>
+    <string name="settings_now_playing_disclosure_text">Wozu: um den Song anzuzeigen, den dein Pixel mit „Now Playing“ erkannt hat, solange ein Sender keinen eigenen Titel sendet.\n\nWas RadioWave liest: nur den Titel der „Now Playing“-Benachrichtigung (Titel und Interpret). Alle anderen Benachrichtigungen werden ungelesen verworfen.\n\nWas damit passiert: Der Song wird im Speicher gehalten und im Player angezeigt; ist „Songverlauf speichern“ an, wird er wie andere Songs auf diesem Gerät gespeichert. Die Benachrichtigungen selbst werden nicht gespeichert, und nichts wird an RadioWave oder Dritte gesendet.\n\nAls Nächstes fragt Android, ob RadioWave Zugriff auf Benachrichtigungen bekommen soll. Du kannst ihn jederzeit wieder entziehen.</string>
+    <string name="settings_now_playing_disclosure_covers">„Song-Cover online suchen“ ist an: Wie bei Sendertiteln werden Interpret und Titel eines erkannten Songs an die iTunes Search API gesendet, um das Cover zu finden.</string>
+    <string name="settings_now_playing_disclosure_continue">Weiter</string>
+    <!-- Bluetooth autoplay -->
+    <string name="settings_bt_autoplay_title">Radio starten, wenn Bluetooth verbindet</string>
+    <string name="settings_bt_autoplay_subtitle">Verbindet sich eines der unten gewählten Geräte (Kopfhörer, Lautsprecher, Autoradio), startet der zuletzt gehörte oder der unten gewählte Sender. Für Android Auto gibt es oben eine eigene Einstellung.</string>
+    <string name="settings_bt_autoplay_permission">RadioWave braucht die Berechtigung „Geräte in der Nähe“, um Bluetooth-Verbindungen zu erkennen. Schalte den Schalter erneut ein oder erlaube sie in den App-Einstellungen.</string>
+    <string name="settings_bt_autoplay_no_devices">Keine gekoppelten Audiogeräte. Kopple zuerst Kopfhörer, Lautsprecher oder Autoradio in den Bluetooth-Einstellungen.</string>
+    <string name="settings_bt_autoplay_station_title">Sender zum Starten</string>
+    <string name="settings_bt_autoplay_limits">Verbindungen, die nach wenigen Sekunden wieder abbrechen, werden ignoriert, ebenso ein Gerät, das das Radio in den letzten zwei Minuten schon gestartet hat; während eines Anrufs, wenn schon etwas anderes spielt oder Android Auto verbunden ist, startet nichts. Ab Android 12 lässt Android eine App die Wiedergabe im Hintergrund meist nicht selbst starten: Dann erscheint stattdessen eine Benachrichtigung, ein Tippen startet das Radio. Gerätenamen bleiben auf diesem Gerät.</string>
+    <string name="settings_bt_device_headphones">Kopfhörer oder Headset</string>
+    <string name="settings_bt_device_speaker">Lautsprecher</string>
+    <string name="settings_bt_device_car">Autoradio</string>
+    <string name="settings_bt_device_other">Audiogerät</string>
+    <string name="settings_bt_autoplay_open_app_settings">App-Berechtigungen</string>
+    <string name="settings_bt_autoplay_open_app_settings_subtitle">Erlaube in den App-Einstellungen unter Berechtigungen „Geräte in der Nähe“.</string>
+    <string name="settings_bt_autoplay_open_app_settings_action">Öffnen</string>
+    <string name="settings_bt_autoplay_notifications_off">Benachrichtigungen sind für RadioWave aus. Ab Android 12 kann das Radio meist nicht selbst starten, es erscheint nur eine Benachrichtigung zum Antippen – ohne Benachrichtigungen passiert nichts.</string>
+    <string name="settings_bt_autoplay_notifications_title">Benachrichtigungen erlauben</string>
+    <string name="settings_bt_autoplay_notifications_subtitle">Nötig für die Benachrichtigung „Tippen, um das Radio zu starten“.</string>
+    <string name="settings_podcast_suggestions_title">Podcast-Vorschläge</string>
+    <string name="settings_podcast_suggestions_subtitle">„Passend zu deinen Podcasts“ im Podcasts-Tab lädt selbstständig die Feeds, die die Macher deiner Podcasts empfehlen (nur im WLAN, direkt vom Anbieter), und Apples Charts zu den Kategorien deiner Podcasts. Apple erfährt dadurch, welche Kategorien dir vorgeschlagen werden; Feed- und Bild-Server sehen deine IP-Adresse. Deine Podcast-Liste wird nie übertragen.</string>
 </resources>

@@ -36,6 +36,10 @@ object Opml {
         val entries = LinkedHashMap<String, OpmlEntry>()
         try {
             parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+            // Never read a DOCTYPE's declarations or external DTDs (XmlSafety already rejects
+            // internal subsets and entities; a bare PUBLIC/SYSTEM DOCTYPE is only skipped).
+            runCatching { parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false) }
+            runCatching { parser.setFeature(XmlPullParser.FEATURE_VALIDATION, false) }
             runCatching { parser.setFeature(FEATURE_RELAXED, true) }
             parser.setInput(ByteArrayInputStream(RssParser.stripLeadingJunk(bytes)), null)
             var sawOpml = false

@@ -53,6 +53,8 @@ object AppSettings {
     const val KEY_ALARM_SNOOZE_MINUTES = "alarm_snooze_minutes"
     // Media volume (percent) the alarm sets; restored on "Off".
     const val KEY_ALARM_VOLUME_PERCENT = "alarm_volume_percent"
+    // Alarm prefers the built-in speaker even with headphones / Bluetooth connected.
+    const val KEY_ALARM_SPEAKER = "alarm_speaker"
     const val KEY_RESTORE_LAST_VIEW = "restore_last_view"
     const val KEY_LAST_VIEW_ROUTE = "last_view_route"
     const val KEY_LAST_VIEW_PLAYER_OPEN = "last_view_player_open"
@@ -60,6 +62,8 @@ object AppSettings {
     const val KEY_CONFIRM_REMOVE_FAVORITE = "confirm_remove_favorite"
     const val KEY_REPORT_STATION_CLICKS = "report_station_clicks"
     const val KEY_ONLINE_COVER_LOOKUP = "online_cover_lookup"
+    // Fallback for missing station logos: read the logo from the station's homepage.
+    const val KEY_HOMEPAGE_LOGO_LOOKUP = "homepage_logo_lookup"
     // Local per-station song history ("Zuletzt gespielt"); never leaves the device.
     const val KEY_SONG_HISTORY_ENABLED = "song_history_enabled"
     const val KEY_FIRST_RUN_ONBOARDING_DONE = "first_run_onboarding_done"

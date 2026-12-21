@@ -55,10 +55,28 @@ internal object AlarmNotices {
      * it could not be shown (notifications off).
      */
     fun showPlaying(context: Context, stationName: String?, snoozeMinutes: Int): Boolean {
+        markPlaying(context, snoozeMinutes)
+        return post(context, ALARM_NOTIFICATION_ID, playingNotification(context, stationName, snoozeMinutes))
+    }
+
+    /** The playing phase starts: its buttons (receiver) act from now on. */
+    fun markPlaying(context: Context, snoozeMinutes: Int) {
         prefs(context).edit()
             .putBoolean(KEY_PLAYING, true)
             .putInt(KEY_SNOOZE_MINUTES, snoozeMinutes)
             .apply()
+    }
+
+    /**
+     * "Snooze / Off" while the station plays; posted plainly ([showPlaying]) or as the tone
+     * service's foreground notification during its watch.
+     */
+    fun playingNotification(
+        context: Context,
+        stationName: String?,
+        snoozeMinutes: Int,
+        fullScreen: Boolean = false,
+    ): Notification {
         val text = stationName?.takeIf { it.isNotBlank() }
             ?.let { context.getString(R.string.alarm_notification_playing, it) }
             ?: context.getString(R.string.alarm_notification_playing_generic)
@@ -69,6 +87,11 @@ internal object AlarmNotices {
             // Backstop; the watcher in RadioAlarmRequests normally ends it first.
             .setTimeoutAfter(PLAYING_NOTICE_MS + 60_000L)
             .setDeleteIntent(receiverIntent(context, AlarmActionReceiver.ACTION_PLAYING_DISMISS))
+            // Tap: the full-screen alarm with big "Snooze" / "Off" buttons.
+            .setContentIntent(AlarmRinging.activityIntent(context))
+            // While the alarm starts (watchdog in the foreground): screen off or locked opens
+            // the full-screen alarm, otherwise a heads-up notification.
+            .apply { if (fullScreen) setFullScreenIntent(AlarmRinging.activityIntent(context), true) }
             .addAction(
                 0,
                 context.getString(R.string.alarm_notification_snooze, snoozeMinutes),
@@ -80,7 +103,7 @@ internal object AlarmNotices {
                 receiverIntent(context, AlarmActionReceiver.ACTION_PLAYING_OFF),
             )
             .build()
-        return post(context, ALARM_NOTIFICATION_ID, notification)
+        return notification
     }
 
     fun isPlaying(context: Context): Boolean = prefs(context).getBoolean(KEY_PLAYING, false)

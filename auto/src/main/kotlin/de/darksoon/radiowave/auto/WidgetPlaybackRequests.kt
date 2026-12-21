@@ -13,6 +13,7 @@ import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
+import de.darksoon.radiowave.core.data.policy.StationDirectoryBlocklist
 import de.darksoon.radiowave.core.data.repository.FavoriteRepository
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
 import de.darksoon.radiowave.core.model.PlayerError
@@ -62,12 +63,16 @@ internal class WidgetPlaybackRequests(
 
     fun isWidgetRequest(intent: Intent?): Boolean =
         intent?.action == PlaybackServiceIntents.ACTION_PLAY_FAVORITE ||
+            intent?.action == PlaybackServiceIntents.ACTION_PLAY_STATION ||
             intent?.action == PlaybackServiceIntents.ACTION_RESUME
 
     fun handle(intent: Intent, startId: Int) {
+        val fromBluetooth = intent.getStringExtra(PlaybackServiceIntents.EXTRA_ORIGIN) ==
+            PlaybackServiceIntents.ORIGIN_BLUETOOTH
         if (!enterForeground()) {
             // Without the foreground state playback can't start (and the system would kill
             // the service for not calling startForeground in time) — drop the request.
+            if (fromBluetooth) BluetoothAutoplayNotice.show(service, intent)
             service.stopSelf(startId)
             return
         }
@@ -78,6 +83,7 @@ internal class WidgetPlaybackRequests(
                     PlaybackServiceIntents.ACTION_PLAY_FAVORITE -> playFavorite(
                         intent.getStringExtra(PlaybackServiceIntents.EXTRA_STATION_UUID),
                     )
+                    PlaybackServiceIntents.ACTION_PLAY_STATION -> playStation(intent)
                     else -> resume()
                 }
             } catch (cancelled: CancellationException) {
@@ -87,7 +93,7 @@ internal class WidgetPlaybackRequests(
                 Log.w(LOG_TAG, "Widget playback request failed", error)
                 Outcome.FAILED
             }
-            finish(outcome, startId)
+            finish(outcome, startId, intent.takeIf { fromBluetooth })
         }
     }
 
@@ -121,20 +127,36 @@ internal class WidgetPlaybackRequests(
         return Outcome.ATTEMPTED
     }
 
-    private suspend fun resume(): Outcome {
+    /**
+     * Home-screen shortcut: the favourite with that id (it may have a newer stream URL),
+     * otherwise the station the shortcut was made for. Already playing → leave it running.
+     */
+    private suspend fun playStation(intent: Intent): Outcome {
+        val uuid = intent.getStringExtra(PlaybackServiceIntents.EXTRA_STATION_UUID)
+        if (uuid.isNullOrBlank()) return Outcome.NO_STATION
         val state = playerController.playerState.value
-        if (state.isActive()) return Outcome.ATTEMPTED
-        val current = state.currentStation
-        if (current != null && playerController.sessionPlayer() != null) {
-            radioPlayerManager.togglePlayPause()
-            return Outcome.ATTEMPTED
-        }
-        val station = current ?: lastStation() ?: return Outcome.NO_STATION
+        if (state.currentStation?.uuid == uuid && state.isActive()) return Outcome.ATTEMPTED
+        val station = ShortcutStations.pick(
+            uuid = uuid,
+            favorites = favoriteRepository.getFavorites().first(),
+            fromShortcut = ShortcutStations.fromIntent(intent, uuid),
+        ) ?: return Outcome.NO_STATION
         radioPlayerManager.playStation(station, automotiveMode = isAutomotiveSession())
         return Outcome.ATTEMPTED
     }
 
-    private suspend fun finish(outcome: Outcome, startId: Int) {
+    private suspend fun resume(): Outcome {
+        val station = when (val target = ResumeTarget.of(playerController.playerState.value, lastStation)) {
+            ResumeTarget.AlreadyActive -> return Outcome.ATTEMPTED
+            ResumeTarget.Nothing -> return Outcome.NO_STATION
+            is ResumeTarget.Start -> target.station
+        }
+        radioPlayerManager.playStation(station, automotiveMode = isAutomotiveSession())
+        return Outcome.ATTEMPTED
+    }
+
+    /** [bluetoothIntent]: set for Bluetooth autoplay — no toasts, a "tap to play" notice instead. */
+    private suspend fun finish(outcome: Outcome, startId: Int, bluetoothIntent: Intent? = null) {
         if (outcome == Outcome.ATTEMPTED && awaitPlaybackActive()) return
         currentCoroutineContext().ensureActive()
         val state = playerController.playerState.value
@@ -161,7 +183,15 @@ internal class WidgetPlaybackRequests(
             blockedByDataPolicy -> R.string.auto_widget_wifi_only
             else -> null
         }
-        message?.let { Toast.makeText(service, it, Toast.LENGTH_LONG).show() }
+        if (bluetoothIntent != null) {
+            // Nothing to play or the Wi-Fi-only lock: stay silent. Otherwise Android most
+            // likely refused background audio (Android 17): let the user start it with a tap.
+            if (outcome == Outcome.ATTEMPTED && !blockedByDataPolicy) {
+                BluetoothAutoplayNotice.show(service, bluetoothIntent)
+            }
+        } else {
+            message?.let { Toast.makeText(service, it, Toast.LENGTH_LONG).show() }
+        }
         service.stopSelf(startId)
     }
 
@@ -230,5 +260,59 @@ internal class WidgetPlaybackRequests(
     private companion object {
         const val LOG_TAG = "RadioWaveWidget"
         const val ACTIVE_WAIT_MS = 3_000L
+    }
+}
+
+/** Station of a home-screen shortcut start ([PlaybackServiceIntents.ACTION_PLAY_STATION]). */
+internal object ShortcutStations {
+    fun fromIntent(intent: Intent, uuid: String): Station? {
+        val name = intent.getStringExtra(PlaybackServiceIntents.EXTRA_STATION_NAME)?.takeIf { it.isNotBlank() }
+            ?: return null
+        val streamUrl = intent.getStringExtra(PlaybackServiceIntents.EXTRA_STREAM_URL)?.trim()
+            ?.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
+            ?: return null
+        return Station(
+            uuid = uuid,
+            name = name,
+            streamUrl = streamUrl,
+            faviconUrl = intent.getStringExtra(PlaybackServiceIntents.EXTRA_FAVICON_URL),
+            homepageUrl = intent.getStringExtra(PlaybackServiceIntents.EXTRA_HOMEPAGE_URL),
+            country = intent.getStringExtra(PlaybackServiceIntents.EXTRA_COUNTRY),
+        )
+    }
+
+    /**
+     * The favourite with that id (it may have a newer stream URL), otherwise the shortcut's
+     * own copy. Shortcuts bypass the directory read paths, so the content-policy blocklist
+     * is checked here in full — on both copies.
+     */
+    fun pick(uuid: String, favorites: List<Station>, fromShortcut: Station?): Station? {
+        if (fromShortcut != null && StationDirectoryBlocklist.isBlocked(fromShortcut)) return null
+        val station = favorites.firstOrNull { it.uuid == uuid } ?: fromShortcut ?: return null
+        return station.takeUnless { StationDirectoryBlocklist.isBlocked(it) }
+    }
+}
+
+/**
+ * What a resume request (widget play button, quick-settings tile, Bluetooth autoplay)
+ * starts.
+ *
+ * Always a fresh start of the station, never a toggle of the paused player: after a pause
+ * the playback service may have stopped and come back with a new session, and flipping
+ * playWhenReady on the old player then left the session idle ("NONE") — nothing played and
+ * the request gave up after a moment (emulator, API 37). A live stream also belongs at the
+ * live edge after a pause, which is what a fresh start gives (same path as the media key).
+ */
+internal sealed interface ResumeTarget {
+    data object AlreadyActive : ResumeTarget
+    data object Nothing : ResumeTarget
+    data class Start(val station: Station) : ResumeTarget
+
+    companion object {
+        fun of(state: PlayerState, lastStation: () -> Station?): ResumeTarget {
+            if (state.isPlaying || state.isLoading || state.isBuffering) return AlreadyActive
+            val station = state.currentStation ?: lastStation() ?: return Nothing
+            return Start(station)
+        }
     }
 }

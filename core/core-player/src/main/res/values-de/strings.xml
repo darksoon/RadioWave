@@ -3,4 +3,14 @@
     <string name="notification_channel_name">Radio-Wiedergabe</string>
     <string name="player_error_unknown">Unbekannter Fehler</string>
     <string name="player_error_audio_focus_unavailable">Audio-Fokus nicht verfügbar</string>
+    <!-- Radiowecker, der nicht geklingelt hat (MissedAlarms). -->
+    <string name="alarm_missed_channel_name">Verpasster Wecker</string>
+    <string name="alarm_missed_title">Radiowecker hat nicht geklingelt</string>
+    <string name="alarm_missed_not_fired">Dein Wecker um %1$s hat nicht geklingelt. Wahrscheinlich hat Android RadioWave im Hintergrund beendet.</string>
+    <string name="alarm_missed_not_allowed">Dein Wecker um %1$s konnte nicht klingeln: Der Zugriff „Wecker und Erinnerungen“ ist aus.</string>
+    <string name="alarm_missed_tap">Tippe hier für die Einrichtungshilfe.</string>
+    <string name="alarm_missed_rebooted">Dein Wecker um %1$s hat nicht geklingelt: Das Handy hat vorher neu gestartet (z. B. für ein Update) und wurde nicht entsperrt. Android lässt Apps ihre Wecker erst nach dem ersten Entsperren wieder stellen.</string>
+    <string name="alarm_missed_device_off">Dein Wecker um %1$s hat nicht geklingelt, weil das Handy aus war oder neu gestartet ist.</string>
+    <!-- Name of the notification listener in the system list of apps with notification access. -->
+    <string name="now_playing_listener_label">RadioWave-Songerkennung (Pixel „Now Playing“)</string>
 </resources>
