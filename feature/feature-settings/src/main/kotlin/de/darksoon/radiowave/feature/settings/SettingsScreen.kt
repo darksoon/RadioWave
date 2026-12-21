@@ -786,6 +786,18 @@ fun SettingsScreen(
             )
         },
         SettingsEntry(
+            key = "homepage_logo_lookup",
+            category = SettingsCategory.PRIVACY,
+            searchTerms = listOf(R.string.settings_homepage_logo_title, R.string.settings_homepage_logo_subtitle),
+        ) {
+            SettingToggleRow(
+                title = stringResource(R.string.settings_homepage_logo_title),
+                subtitle = stringResource(R.string.settings_homepage_logo_subtitle),
+                checked = settingsFlow.value.homepageLogoLookup,
+                onCheckedChange = { checked -> viewModel.setHomepageLogoLookup(checked) },
+            )
+        },
+        SettingsEntry(
             key = "DATA_5",
             category = SettingsCategory.PRIVACY,
             searchTerms = listOf(R.string.settings_report_station_clicks_title, R.string.settings_report_station_clicks_subtitle),

@@ -65,6 +65,7 @@ fun StationItem(
             ) {
                 StationLogoImage(
                     imageUrl = station.faviconUrl,
+                    homepageUrl = station.homepageUrl,
                     contentDescription = station.name,
                     modifier = Modifier.fillMaxWidth(),
                     contentScale = ContentScale.Crop,

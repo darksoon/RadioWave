@@ -611,6 +611,7 @@ private fun FavoriteStationCard(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     StationLogo(
                         imageUrl = station.faviconUrl,
+                        homepageUrl = station.homepageUrl,
                         stationName = station.name,
                         isActive = isActive,
                         modifier = Modifier.size(logoSize),
@@ -760,6 +761,7 @@ private fun FavoriteStationCard(
 @Composable
 private fun StationLogo(
     imageUrl: String?,
+    homepageUrl: String? = null,
     stationName: String,
     isActive: Boolean,
     modifier: Modifier = Modifier,
@@ -774,11 +776,12 @@ private fun StationLogo(
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
-        if (imageUrl.isNullOrBlank()) {
+        if (imageUrl.isNullOrBlank() && homepageUrl.isNullOrBlank()) {
             LogoFallback(stationName = stationName)
         } else {
             StationLogoImage(
                 imageUrl = imageUrl,
+                homepageUrl = homepageUrl,
                 contentDescription = stationName,
                 modifier = Modifier.fillMaxSize(),
                 loading = { LogoFallback(stationName = stationName) },

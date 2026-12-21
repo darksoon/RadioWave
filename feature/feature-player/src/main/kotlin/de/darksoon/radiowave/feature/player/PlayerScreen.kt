@@ -1203,6 +1203,7 @@ private fun SimilarStationTile(
             )
             StationLogoImage(
                 imageUrl = station.faviconUrl,
+                homepageUrl = station.homepageUrl,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
             )

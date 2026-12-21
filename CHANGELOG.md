@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- Missing station logos: if a station has no logo in the directory or it does not load, RadioWave looks for one on the station's homepage (touch icon, site icon or preview image, otherwise `/favicon.ico`). Only when a station is shown, at most once per station every 30 days (3 days if nothing was found), never on mobile data when playback is Wi-Fi only, and only public internet addresses are contacted. The station's web server sees your IP address; turn it off under Settings → Privacy & data (“Find missing station logos on the station website”).
+
 ## [1.0.23] - 2026-12-21
 
 1.0.22 was never published; its changes ship in 1.0.23 together with 1.0.21, which did not reach users before it was replaced.

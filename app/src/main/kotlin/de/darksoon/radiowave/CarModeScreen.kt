@@ -247,6 +247,7 @@ private fun CarModeContent(
             ) {
                 StationLogoImage(
                     imageUrl = currentStation.faviconUrl,
+                    homepageUrl = currentStation.homepageUrl,
                     contentDescription = currentStation.name,
                     modifier = Modifier
                         .size(60.dp)
@@ -316,6 +317,7 @@ private fun CarStationTile(
         ) {
             StationLogoImage(
                 imageUrl = station.faviconUrl,
+                homepageUrl = station.homepageUrl,
                 contentDescription = station.name,
                 modifier = Modifier
                     .size(52.dp)

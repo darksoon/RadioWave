@@ -3,6 +3,11 @@
 package de.darksoon.radiowave
 
 import android.app.Application
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
 import de.darksoon.radiowave.core.cast.CastManager
 import de.darksoon.radiowave.core.data.policy.BlockedStationPurger
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
@@ -11,6 +16,7 @@ import de.darksoon.radiowave.core.data.repository.StationMirrorRepository
 import de.darksoon.radiowave.core.data.update.LocalIssueReporter
 import de.darksoon.radiowave.core.player.AlarmScheduler
 import de.darksoon.radiowave.core.player.SongHistoryRecorder
+import de.darksoon.radiowave.core.ui.logo.HomepageLogos
 import dagger.hilt.android.HiltAndroidApp
 import de.darksoon.radiowave.feature.widget.FavoritesWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
@@ -21,9 +27,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import okhttp3.OkHttpClient
 
 @HiltAndroidApp
-class RadioWaveApp : Application() {
+class RadioWaveApp : Application(), SingletonImageLoader.Factory {
     @Inject
     lateinit var castManager: CastManager
 
@@ -48,7 +55,35 @@ class RadioWaveApp : Application() {
     @Inject
     lateinit var songHistoryRepository: SongHistoryRepository
 
+    @Inject
+    lateinit var okHttpClient: OkHttpClient
+
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    // Read by the homepage-logo fallback on Coil's threads; kept current from the settings flow.
+    @Volatile
+    private var homepageLogoLookup = true
+
+    @Volatile
+    private var allowMobileData = false
+
+    /** App-wide Coil loader: Coil defaults plus the station-homepage logo fallback. */
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        HomepageLogos.newImageLoader(
+            context = context,
+            okHttpClient = okHttpClient,
+            isEnabled = { homepageLogoLookup },
+            isNetworkAllowed = { allowMobileData || !isOnMobileData() },
+        )
+
+    /** Same rule as the playback data lock: only Wi-Fi/Ethernet count as "not mobile". */
+    private fun isOnMobileData(): Boolean {
+        val manager = getSystemService(ConnectivityManager::class.java) ?: return true
+        val network = manager.activeNetwork ?: return true
+        val capabilities = manager.getNetworkCapabilities(network) ?: return true
+        return !(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -61,6 +96,12 @@ class RadioWaveApp : Application() {
         // cache. Must stay after applyPersistedLanguage(): the first DataStore access
         // runs the SharedPreferences migration, which deletes the legacy file it reads.
         applicationScope.launch { settingsRepository.warmUpInitialSnapshot() }
+        applicationScope.launch {
+            settingsRepository.data.collect { settings ->
+                homepageLogoLookup = settings.homepageLogoLookup
+                allowMobileData = settings.allowMobileData
+            }
+        }
         // Home-screen widget follows favorites and playback (event-driven, no-op without widget).
         favoritesWidgetUpdater.start(applicationScope)
         // Local song history ("Zuletzt gespielt"): records stable title changes of the playing

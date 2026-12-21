@@ -445,6 +445,7 @@ private fun ContinueListeningCard(
         ) {
             StationArtwork(
                 imageUrl = station.faviconUrl,
+                homepageUrl = station.homepageUrl,
                 stationName = station.name,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.size(64.dp),
@@ -794,6 +795,7 @@ private fun FavoriteStationTile(
         ) {
             StationArtwork(
                 imageUrl = station.faviconUrl,
+                homepageUrl = station.homepageUrl,
                 stationName = station.name,
                 contentDescription = null,
                 shape = RoundedCornerShape(16.dp),
@@ -988,6 +990,7 @@ private fun RecentStationCard(
                 ) {
                     StationArtwork(
                         imageUrl = station.faviconUrl,
+                        homepageUrl = station.homepageUrl,
                         stationName = station.name,
                         shape = CircleShape,
                         modifier = Modifier
@@ -1022,6 +1025,7 @@ private fun RecentStationCard(
 @Composable
 private fun StationArtwork(
     imageUrl: String?,
+    homepageUrl: String? = null,
     stationName: String,
     shape: Shape,
     contentDescription: String? = stationName,
@@ -1035,7 +1039,7 @@ private fun StationArtwork(
             .background(MaterialTheme.colorScheme.surface),
         contentAlignment = Alignment.Center,
     ) {
-        if (imageUrl.isNullOrBlank()) {
+        if (imageUrl.isNullOrBlank() && homepageUrl.isNullOrBlank()) {
             ArtworkFallback(
                 stationName = stationName,
                 colors = fallbackColors,
@@ -1043,6 +1047,7 @@ private fun StationArtwork(
         } else {
             StationLogoImage(
                 imageUrl = imageUrl,
+                homepageUrl = homepageUrl,
                 contentDescription = contentDescription,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = contentScale,

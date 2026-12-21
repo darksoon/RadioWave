@@ -95,6 +95,8 @@
     <string name="settings_report_station_clicks_subtitle">Zählt einen erfolgreichen Senderstart einmal für die Beliebtheitsliste der Community. Übermittelt nur die Sender-ID.</string>
     <string name="settings_online_cover_lookup_title">Song-Cover online suchen</string>
     <string name="settings_online_cover_lookup_subtitle">Sendet Interpret und Titel des laufenden Songs an die iTunes Search API. Wenn deaktiviert, wird das Senderlogo angezeigt.</string>
+    <string name="settings_homepage_logo_title">Fehlende Senderlogos auf der Sender-Website suchen</string>
+    <string name="settings_homepage_logo_subtitle">Hat ein Sender im Verzeichnis kein Logo oder lädt es nicht, ruft RadioWave direkt die Homepage des Senders auf und nutzt deren Symbol. Der Webserver des Senders sieht dabei deine IP-Adresse. Nicht über mobile Daten, wenn die Wiedergabe nur über WLAN erlaubt ist.</string>
     <string name="settings_song_history_title">Songverlauf speichern</string>
     <string name="settings_song_history_subtitle">Merkt sich die Songs, die ein Sender beim Zuhören gespielt hat (bis zu 200 je Sender, 30 Tage), zu sehen unter „Zuletzt gespielt“ im Player. Wird nur auf diesem Gerät gespeichert und ist nicht Teil der Favoriten-Sicherung. Ausschalten löscht vorhandene Einträge nicht – dafür „Songverlauf löschen“ nutzen.</string>
     <string name="settings_song_history_clear">Songverlauf löschen</string>
