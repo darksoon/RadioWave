@@ -20,6 +20,7 @@ import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
 import de.darksoon.radiowave.core.model.Station
+import de.darksoon.radiowave.core.model.StationShortcutIds
 import de.darksoon.radiowave.core.player.PlaybackServiceIntents
 import de.darksoon.radiowave.core.ui.components.asSafeHttpImageUrl
 import de.darksoon.radiowave.core.ui.logo.HomepageLogo
@@ -48,12 +49,12 @@ object StationShortcuts {
     /** Lives in the app module; referenced by name because core-ui can't see it. */
     const val TRAMPOLINE_CLASS = "de.darksoon.radiowave.PlaybackTrampolineActivity"
 
-    const val ID_PREFIX = "station:"
+    const val ID_PREFIX = StationShortcutIds.PREFIX
     const val MAX_RECENT = 4
     private const val ICON_PX = 216
     private const val LOGO_FRACTION = 0.58f
 
-    fun shortcutId(uuid: String) = ID_PREFIX + uuid
+    fun shortcutId(uuid: String) = StationShortcutIds.forStation(uuid)
 
     fun isPinSupported(context: Context): Boolean =
         runCatching { ShortcutManagerCompat.isRequestPinShortcutSupported(context) }.getOrDefault(false)

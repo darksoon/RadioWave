@@ -5,6 +5,7 @@ package de.darksoon.radiowave.core.player
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import de.darksoon.radiowave.core.model.StationShortcutIds
 import java.security.MessageDigest
 import java.security.SecureRandom
 
@@ -37,12 +38,12 @@ object PlaybackServiceIntents {
     /** Radio alarm fired (AlarmManager.setAlarmClock, see [AlarmScheduler]). */
     const val ACTION_ALARM = "de.darksoon.radiowave.action.ALARM"
 
-    const val EXTRA_STATION_UUID = "de.darksoon.radiowave.extra.STATION_UUID"
-    const val EXTRA_STATION_NAME = "de.darksoon.radiowave.extra.STATION_NAME"
-    const val EXTRA_STREAM_URL = "de.darksoon.radiowave.extra.STREAM_URL"
-    const val EXTRA_FAVICON_URL = "de.darksoon.radiowave.extra.FAVICON_URL"
-    const val EXTRA_HOMEPAGE_URL = "de.darksoon.radiowave.extra.HOMEPAGE_URL"
-    const val EXTRA_COUNTRY = "de.darksoon.radiowave.extra.COUNTRY"
+    const val EXTRA_STATION_UUID = StationShortcutIds.EXTRA_STATION_UUID
+    const val EXTRA_STATION_NAME = StationShortcutIds.EXTRA_STATION_NAME
+    const val EXTRA_STREAM_URL = StationShortcutIds.EXTRA_STREAM_URL
+    const val EXTRA_FAVICON_URL = StationShortcutIds.EXTRA_FAVICON_URL
+    const val EXTRA_HOMEPAGE_URL = StationShortcutIds.EXTRA_HOMEPAGE_URL
+    const val EXTRA_COUNTRY = StationShortcutIds.EXTRA_COUNTRY
 
     /**
      * Where a start request came from ([ORIGIN_SHORTCUT], [ORIGIN_TILE], [ORIGIN_BLUETOOTH]).

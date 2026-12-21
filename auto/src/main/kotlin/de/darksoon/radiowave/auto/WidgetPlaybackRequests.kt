@@ -13,6 +13,7 @@ import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
+import de.darksoon.radiowave.core.data.policy.StationDirectoryBlocklist
 import de.darksoon.radiowave.core.data.repository.FavoriteRepository
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
 import de.darksoon.radiowave.core.model.PlayerError
@@ -135,27 +136,13 @@ internal class WidgetPlaybackRequests(
         if (uuid.isNullOrBlank()) return Outcome.NO_STATION
         val state = playerController.playerState.value
         if (state.currentStation?.uuid == uuid && state.isActive()) return Outcome.ATTEMPTED
-        val station = favoriteRepository.getFavorites().first().firstOrNull { it.uuid == uuid }
-            ?: shortcutStation(intent, uuid)
-            ?: return Outcome.NO_STATION
+        val station = ShortcutStations.pick(
+            uuid = uuid,
+            favorites = favoriteRepository.getFavorites().first(),
+            fromShortcut = ShortcutStations.fromIntent(intent, uuid),
+        ) ?: return Outcome.NO_STATION
         radioPlayerManager.playStation(station, automotiveMode = isAutomotiveSession())
         return Outcome.ATTEMPTED
-    }
-
-    private fun shortcutStation(intent: Intent, uuid: String): Station? {
-        val name = intent.getStringExtra(PlaybackServiceIntents.EXTRA_STATION_NAME)?.takeIf { it.isNotBlank() }
-            ?: return null
-        val streamUrl = intent.getStringExtra(PlaybackServiceIntents.EXTRA_STREAM_URL)?.trim()
-            ?.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
-            ?: return null
-        return Station(
-            uuid = uuid,
-            name = name,
-            streamUrl = streamUrl,
-            faviconUrl = intent.getStringExtra(PlaybackServiceIntents.EXTRA_FAVICON_URL),
-            homepageUrl = intent.getStringExtra(PlaybackServiceIntents.EXTRA_HOMEPAGE_URL),
-            country = intent.getStringExtra(PlaybackServiceIntents.EXTRA_COUNTRY),
-        )
     }
 
     private suspend fun resume(): Outcome {
@@ -276,5 +263,35 @@ internal class WidgetPlaybackRequests(
     private companion object {
         const val LOG_TAG = "RadioWaveWidget"
         const val ACTIVE_WAIT_MS = 3_000L
+    }
+}
+
+/** Station of a home-screen shortcut start ([PlaybackServiceIntents.ACTION_PLAY_STATION]). */
+internal object ShortcutStations {
+    fun fromIntent(intent: Intent, uuid: String): Station? {
+        val name = intent.getStringExtra(PlaybackServiceIntents.EXTRA_STATION_NAME)?.takeIf { it.isNotBlank() }
+            ?: return null
+        val streamUrl = intent.getStringExtra(PlaybackServiceIntents.EXTRA_STREAM_URL)?.trim()
+            ?.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
+            ?: return null
+        return Station(
+            uuid = uuid,
+            name = name,
+            streamUrl = streamUrl,
+            faviconUrl = intent.getStringExtra(PlaybackServiceIntents.EXTRA_FAVICON_URL),
+            homepageUrl = intent.getStringExtra(PlaybackServiceIntents.EXTRA_HOMEPAGE_URL),
+            country = intent.getStringExtra(PlaybackServiceIntents.EXTRA_COUNTRY),
+        )
+    }
+
+    /**
+     * The favourite with that id (it may have a newer stream URL), otherwise the shortcut's
+     * own copy. Shortcuts bypass the directory read paths, so the content-policy blocklist
+     * is checked here in full — on both copies.
+     */
+    fun pick(uuid: String, favorites: List<Station>, fromShortcut: Station?): Station? {
+        if (fromShortcut != null && StationDirectoryBlocklist.isBlocked(fromShortcut)) return null
+        val station = favorites.firstOrNull { it.uuid == uuid } ?: fromShortcut ?: return null
+        return station.takeUnless { StationDirectoryBlocklist.isBlocked(it) }
     }
 }
