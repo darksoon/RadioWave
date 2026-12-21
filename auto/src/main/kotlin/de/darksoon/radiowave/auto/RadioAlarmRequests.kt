@@ -15,7 +15,9 @@ import de.darksoon.radiowave.core.model.AlarmSchedule
 import de.darksoon.radiowave.core.model.PlayerState
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.player.AlarmScheduler
+import de.darksoon.radiowave.core.player.AlarmSpeakerRoute
 import de.darksoon.radiowave.core.player.AlarmVolumeStore
+import de.darksoon.radiowave.core.player.MissedAlarms
 import de.darksoon.radiowave.core.player.PlaybackServiceIntents
 import de.darksoon.radiowave.core.player.PlayerController
 import de.darksoon.radiowave.core.player.RadioPlayerManager
@@ -58,7 +60,7 @@ internal class RadioAlarmRequests(
     fun handle(intent: Intent, startId: Int) {
         val snooze = intent.getBooleanExtra(PlaybackServiceIntents.EXTRA_SNOOZE, false)
         // A snooze rings once: it is used up now (time and "Snoozing until …" notification).
-        if (snooze) AlarmScheduler.consumeSnooze(service)
+        if (snooze) AlarmScheduler.consumeSnooze(service) else MissedAlarms.recordFired(service)
         // startForegroundService() obligation of this service: the media notification, as for
         // a widget tap.
         if (!widgetRequests.enterForeground()) {
@@ -84,8 +86,10 @@ internal class RadioAlarmRequests(
         // earlier playing alarm must not end anything any more.
         stopPlayingWatch(endAlarm = false)
         AlarmNotices.endPlaying(service)
-        // Arm the tone service now, while the alarm's foreground-start exemption holds.
-        val armed = AlarmToneService.arm(service)
+        // Arm the tone service now, while the alarm's foreground-start exemption holds. Not
+        // during a call: ring() skips the alarm then, and the full-screen alarm must not
+        // flash up over the call screen.
+        val armed = !isCallActive() && AlarmToneService.arm(service)
         ringJob?.cancel()
         ringJob = scope.launch {
             // Local, so a newer alarm can't release this job's lock (or the other way round).
@@ -141,6 +145,7 @@ internal class RadioAlarmRequests(
         ensureAudible(settings.alarmVolumePercent)
 
         val current = playerController.playerState.value
+        val speaker = settings.alarmSpeaker && !isAutomotiveSession()
         val playing = if (current.isActive()) {
             // Fell asleep with the radio (sleep timer): keep the station, just wake up.
             playerController.sessionPlayer()?.volume = 1f
@@ -149,9 +154,11 @@ internal class RadioAlarmRequests(
             val station = settings.alarmStationUuid
                 ?.let { uuid -> favoriteRepository.getFavorites().first().firstOrNull { it.uuid == uuid } }
                 ?: lastStation()
-            station != null && startStream(station, settings.alarmRampUp)
+            station != null && startStream(station, settings.alarmRampUp, speaker)
         }
         if (playing) {
+            // Again after the start: the player may have been (re)created for the stream.
+            if (speaker) AlarmSpeakerRoute.apply(service, playerController.sessionPlayer())
             AlarmToneService.playing(
                 service,
                 settings.alarmSnoozeMinutes,
@@ -162,19 +169,22 @@ internal class RadioAlarmRequests(
             return
         }
         Log.w(LOG_TAG, "Alarm stream did not start, ringing the fallback tone")
+        AlarmSpeakerRoute.release()
         // Stop the stream attempt (retries, failover) so it can't start over the tone.
         runCatching { playerController.pauseForExternalPlayback() }
         if (toneArmed) AlarmToneService.ring(service, settings.alarmSnoozeMinutes)
         leave(startId)
     }
 
-    private suspend fun startStream(station: Station, rampUp: Boolean): Boolean {
+    private suspend fun startStream(station: Station, rampUp: Boolean, speaker: Boolean): Boolean {
         try {
             radioPlayerManager.playStation(station, automotiveMode = isAutomotiveSession())
         } catch (e: Exception) {
             Log.w(LOG_TAG, "Alarm playStation failed", e)
             return false
         }
+        // Before the first audio, so nothing reaches the headphones first.
+        if (speaker) AlarmSpeakerRoute.apply(service, playerController.sessionPlayer())
         if (rampUp) playerController.sessionPlayer()?.volume = FADE_START_VOLUME
         // Ends early on an error (focus refused, Wi-Fi-only lock, no station) instead of
         // waiting the full time; only this station counts as "playing".

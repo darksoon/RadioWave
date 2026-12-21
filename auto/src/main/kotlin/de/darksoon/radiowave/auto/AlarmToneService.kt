@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.os.Build
@@ -41,13 +42,26 @@ class AlarmToneService : Service() {
     private var phase = AlarmPhase.IDLE
     private var snoozeMinutes = AlarmSchedule.DEFAULT_SNOOZE_MINUTES
     private var tone: Ringtone? = null
+    /** The tone is wanted but silenced for a phone call. */
+    private var pausedForCall = false
     private var wakeLock: PowerManager.WakeLock? = null
     private val safetyStop = Runnable { command(AlarmCommand.TIMEOUT, null) }
     private val keepRinging = object : Runnable {
         override fun run() {
-            val current = tone ?: return
-            // Android 8.x has no looping ringtone: restart it.
-            if (!current.isPlaying) current.play()
+            if (isCallActive()) {
+                // Never ring into a call: silence the tone, ring again once the call ended.
+                if (!pausedForCall) {
+                    pausedForCall = true
+                    tone?.stop()
+                    tone = null
+                }
+            } else if (pausedForCall) {
+                pausedForCall = false
+                tone = createTone()?.also { it.play() }
+            } else {
+                // Android 8.x has no looping ringtone: restart it.
+                tone?.let { if (!it.isPlaying) it.play() }
+            }
             handler.postDelayed(this, TONE_CHECK_MS)
         }
     }
@@ -79,6 +93,7 @@ class AlarmToneService : Service() {
         }
         stopTone()
         phase = AlarmPhase.ARMED
+        AlarmRinging.set(AlarmRinging.State(AlarmRinging.Phase.STARTING, null, snoozeMinutes))
         acquireWakeLock()
         scheduleSafetyStop(ARMED_TIMEOUT_MS)
     }
@@ -92,6 +107,18 @@ class AlarmToneService : Service() {
             command(AlarmCommand.OFF, null)
             return
         }
+        AlarmRinging.set(
+            when {
+                step.showPlaying -> AlarmRinging.State(
+                    AlarmRinging.Phase.PLAYING,
+                    intent?.getStringExtra(EXTRA_STATION_NAME),
+                    snoozeMinutes,
+                )
+                phase == AlarmPhase.RINGING -> AlarmRinging.State(AlarmRinging.Phase.TONE, null, snoozeMinutes)
+                phase == AlarmPhase.ARMED -> AlarmRinging.state.value
+                else -> null
+            },
+        )
         // Radio, snooze registration, volume (the service never plays the radio itself).
         AlarmActionReceiver.perform(this, step.copy(removeNotification = false), snoozeMinutes, stopRadio = {})
         if (!step.endService) return
@@ -111,22 +138,32 @@ class AlarmToneService : Service() {
         stopSelf()
     }
 
-    private fun startTone(): Boolean {
+    /**
+     * The system alarm tone as an alarm sound (USAGE_ALARM): alarm volume, and Android plays
+     * alarm sounds on the speaker too when headphones are connected.
+     */
+    private fun createTone(): Ringtone? {
         val uri = RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-        val ringtone = uri?.let { RingtoneManager.getRingtone(this, it) }
-        if (ringtone == null) {
-            Log.w(LOG_TAG, "No alarm tone available")
-            return false
-        }
+        val ringtone = uri?.let { RingtoneManager.getRingtone(this, it) } ?: return null
         ringtone.audioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) ringtone.isLooping = true
+        return ringtone
+    }
+
+    private fun startTone(): Boolean {
+        val ringtone = createTone()
+        if (ringtone == null) {
+            Log.w(LOG_TAG, "No alarm tone available")
+            return false
+        }
         tone?.stop()
         tone = ringtone
+        pausedForCall = false
         // Already foreground (ARM); this only swaps in the text with the buttons.
         enterForeground(notification(getString(R.string.alarm_notification_fallback), withButtons = true))
         ringtone.play()
@@ -140,13 +177,23 @@ class AlarmToneService : Service() {
         handler.removeCallbacks(keepRinging)
         tone?.stop()
         tone = null
+        pausedForCall = false
     }
+
+    private fun isCallActive(): Boolean =
+        getSystemService(AudioManager::class.java)?.mode in setOf(
+            AudioManager.MODE_IN_CALL,
+            AudioManager.MODE_IN_COMMUNICATION,
+            AudioManager.MODE_RINGTONE,
+        )
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         tone?.stop()
         tone = null
         releaseWakeLock()
+        // Starting or ringing ends with this service; a playing alarm lives on without it.
+        if (AlarmRinging.state.value?.phase != AlarmRinging.Phase.PLAYING) AlarmRinging.set(null)
         super.onDestroy()
     }
 
@@ -184,10 +231,15 @@ class AlarmToneService : Service() {
     }
 
     private fun notification(text: String, withButtons: Boolean): Notification {
+        val screen = AlarmRinging.activityIntent(this)
         val builder = AlarmNotices.builder(this)
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)
+            // Lock screen / screen off: opens the full-screen alarm. Screen in use, or no
+            // full-screen access (Android 14+): Android shows a heads-up notification instead.
+            .setFullScreenIntent(screen, true)
+            .setContentIntent(screen)
         if (withButtons) {
             val stopIntent = serviceIntent(this, ACTION_STOP, STOP_REQUEST_CODE)
             // Swiping the ringing tone away silences it.
@@ -220,6 +272,10 @@ class AlarmToneService : Service() {
         /** Stream wait (30 s) + fade-in with generous headroom. */
         private const val ARMED_TIMEOUT_MS = 2 * 60_000L
         private const val TONE_TIMEOUT_MS = 5 * 60_000L
+
+        /** "Snooze" or "Off" of the ringing tone, for the full-screen alarm. */
+        internal fun buttonIntent(context: Context, snooze: Boolean): Intent =
+            intent(context, if (snooze) ACTION_SNOOZE else ACTION_STOP)
 
         /** Must be called while the alarm's foreground-start exemption still holds. */
         fun arm(context: Context): Boolean = try {

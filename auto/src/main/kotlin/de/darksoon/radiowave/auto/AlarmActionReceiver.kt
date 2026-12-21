@@ -12,6 +12,7 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import de.darksoon.radiowave.core.model.AlarmSchedule
 import de.darksoon.radiowave.core.player.AlarmScheduler
+import de.darksoon.radiowave.core.player.AlarmSpeakerRoute
 import de.darksoon.radiowave.core.player.AlarmVolumeStore
 import de.darksoon.radiowave.core.player.RadioPlayerManager
 
@@ -57,6 +58,8 @@ class AlarmActionReceiver : BroadcastReceiver() {
         internal fun playing(context: Context, command: AlarmCommand, stopRadio: () -> Unit) {
             val phase = if (AlarmNotices.isPlaying(context)) AlarmPhase.PLAYING else AlarmPhase.IDLE
             val step = AlarmFlow.step(phase, command)
+            // The full-screen alarm closes: the playing phase ends with every command here.
+            if (AlarmRinging.state.value?.phase == AlarmRinging.Phase.PLAYING) AlarmRinging.set(null)
             if (phase == AlarmPhase.IDLE) {
                 // A stale button (the phase already ended): just tidy up.
                 AlarmNotices.removeAlarmNotification(context)
@@ -86,6 +89,8 @@ class AlarmActionReceiver : BroadcastReceiver() {
                 }
             }
             if (step.restoreVolume) AlarmVolumeStore.restore(context)
+            // The alarm is over: the radio follows Android's audio routing again.
+            if (step.next == AlarmPhase.IDLE) AlarmSpeakerRoute.release()
         }
     }
 }

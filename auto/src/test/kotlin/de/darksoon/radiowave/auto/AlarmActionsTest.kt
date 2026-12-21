@@ -172,4 +172,39 @@ class AlarmActionsTest {
         assertEquals(2, volume())
         assertFalse(AlarmNotices.isPlaying(context))
     }
+
+    @Test fun `full-screen state follows the alarm from start to playing to off`() {
+        AlarmRinging.set(null)
+        val controller = Robolectric.buildService(
+            AlarmToneService::class.java,
+            Intent(context, AlarmToneService::class.java).setAction("de.darksoon.radiowave.alarm.ARM"),
+        ).create().startCommand(0, 1)
+        assertEquals(AlarmRinging.Phase.STARTING, AlarmRinging.state.value?.phase)
+        // The starting notification opens the full-screen alarm.
+        assertNotNull(notifications.getNotification(AlarmNotices.ALARM_NOTIFICATION_ID).fullScreenIntent)
+
+        AlarmToneService.playing(context, 9, "Radio X")
+        controller.withIntent(shadowOf(context as Application).nextStartedService).startCommand(0, 2)
+        val playing = AlarmRinging.state.value
+        assertEquals(AlarmRinging.Phase.PLAYING, playing?.phase)
+        assertEquals("Radio X", playing?.stationName)
+        controller.destroy()
+        // The playing alarm outlives the tone service.
+        assertEquals(AlarmRinging.Phase.PLAYING, AlarmRinging.state.value?.phase)
+
+        send(AlarmActionReceiver.ACTION_PLAYING_OFF)
+        assertNull(AlarmRinging.state.value)
+    }
+
+    @Test fun `full-screen state ends when the alarm is disarmed`() {
+        val controller = Robolectric.buildService(
+            AlarmToneService::class.java,
+            Intent(context, AlarmToneService::class.java).setAction("de.darksoon.radiowave.alarm.ARM"),
+        ).create().startCommand(0, 1)
+
+        AlarmToneService.disarm(context)
+        controller.withIntent(shadowOf(context as Application).nextStartedService).startCommand(0, 2)
+
+        assertNull(AlarmRinging.state.value)
+    }
 }
