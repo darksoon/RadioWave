@@ -228,6 +228,11 @@ class AutoBrowseTest {
         val done = CountDownLatch(1)
         val outcome = AtomicReference<String>()
         val started = SystemClock.elapsedRealtime()
+        if (query.isEmpty()) {
+            // MediaBrowserCompat refuses an empty query on the client side already.
+            log("compat search '': rejected by the client")
+            return
+        }
         onMain {
             browser.search(query, Bundle(), object : MediaBrowserCompat.SearchCallback() {
                 override fun onSearchResult(query: String, extras: Bundle?, items: MutableList<MediaBrowserCompat.MediaItem>) {

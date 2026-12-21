@@ -6,8 +6,6 @@ name: Android Auto browse test
 
 on:
   workflow_dispatch:
-  push:
-    branches: ["fix/auto-review"]
   pull_request:
     branches: ["main"]
     paths:

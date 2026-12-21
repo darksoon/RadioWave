@@ -603,7 +603,7 @@ class RadioWaveAutoService : MediaLibraryService() {
 
     private inner class RadioWaveLibraryCallback : MediaLibrarySession.Callback {
         /**
-         * Only trusted system/media packages may connect (see [isTrustedController]); this keeps
+         * Only known or system-trusted media controllers may connect (see [isTrustedController]); this keeps
          * rogue apps from binding to the exported service and injecting playback commands.
          * Accepted controllers get the full library, session and player commands — see
          * [AutoConnection] for why this must not start from Media3's default result.
@@ -613,7 +613,9 @@ class RadioWaveAutoService : MediaLibraryService() {
             controller: MediaSession.ControllerInfo,
         ): ListenableFuture<ConnectionResult> {
             val pkg = controller.packageName
-            if (pkg != packageName && !isTrustedController(pkg)) {
+            // isTrusted: system, MEDIA_CONTENT_CONTROL holders (e.g. a car's media app or an
+            // assistant not in the list) and apps the user gave notification access.
+            if (pkg != packageName && !isTrustedController(pkg) && !controller.isTrusted) {
                 Log.w(LOG_TAG, "Rejected media controller $pkg")
                 return Futures.immediateFuture(ConnectionResult.reject())
             }
@@ -1959,7 +1961,9 @@ class RadioWaveAutoService : MediaLibraryService() {
      */
     private fun asStationChildren(result: Result<List<Station>>): List<MediaItem> {
         val stations = result.getOrNull()
-        if (stations == null) {
+        // The repository reports a failed fetch as an empty list: offline, that is a
+        // connection problem and not an empty directory.
+        if (stations == null || (stations.isEmpty() && !hasInternet())) {
             return listOf(
                 infoItem(
                     id = "info:network-error:${SystemClock.elapsedRealtime()}",
@@ -1988,7 +1992,7 @@ class RadioWaveAutoService : MediaLibraryService() {
 
     private fun asGenreChildren(result: Result<List<Genre>>): List<MediaItem> {
         val genres = result.getOrNull()
-        if (genres == null) {
+        if (genres == null || (genres.isEmpty() && !hasInternet())) {
             return listOf(
                 infoItem(
                     id = "info:network-error:${SystemClock.elapsedRealtime()}",
@@ -1998,6 +2002,12 @@ class RadioWaveAutoService : MediaLibraryService() {
         }
         return asGenreChildren(genres)
     }
+
+    private fun hasInternet(): Boolean = runCatching {
+        val connectivity = getSystemService(android.net.ConnectivityManager::class.java)
+        connectivity?.getNetworkCapabilities(connectivity.activeNetwork)
+            ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    }.getOrDefault(true)
 
     private fun infoItem(id: String, title: String): MediaItem {
         return MediaItem.Builder()
