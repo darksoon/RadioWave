@@ -34,25 +34,48 @@ object HomepageLogoParser {
     private const val MAX_USEFUL_SIZE = 1024
     const val MAX_CANDIDATES = 6
 
-    private val tagRegex = Regex("<(link|meta|base)\\b([^>]*)>", RegexOption.IGNORE_CASE)
-    private val attrRegex = Regex(
-        "([a-zA-Z_:][-a-zA-Z0-9_:.]*)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s\"'>]+))",
-    )
-    private val sizeRegex = Regex("(\\d{1,4})\\s*[xX×]\\s*(\\d{1,4})")
-    private val headEnd = Regex("</head\\s*>", RegexOption.IGNORE_CASE)
+    private val sizeRegex = Regex("(\\d{1,4})\\s{0,4}[xX×]\\s{0,4}(\\d{1,4})")
 
+    /** Only the document head matters; pages put icons there. Bounds the work per page. */
+    const val MAX_HEAD_CHARS = 64 * 1024
+
+    /** A single tag longer than this is skipped (real link/meta tags are far shorter). */
+    const val MAX_TAG_CHARS = 4096
+
+    private val interestingTags = setOf("link", "meta", "base")
+
+    /**
+     * Linear scan (no regular expressions over the page): every `<` and `>` is looked at
+     * at most a constant number of times, so hostile input like 512 KB of `<link<link…`
+     * costs milliseconds, not minutes.
+     */
     fun candidates(html: String, pageUrl: HttpUrl): List<Candidate> {
-        val head = headEnd.find(html)?.let { html.substring(0, it.range.first) } ?: html
+        val headEnd = html.indexOf("</head", ignoreCase = true).let { if (it < 0) html.length else it }
+        val head = html.substring(0, minOf(headEnd, MAX_HEAD_CHARS))
         var base = pageUrl
         val found = ArrayList<Candidate>()
-        for (tag in tagRegex.findAll(head)) {
-            val name = tag.groupValues[1].lowercase()
-            val attrs = parseAttributes(tag.groupValues[2])
+        var cursor = 0
+        var nextGt = -1
+        while (cursor < head.length) {
+            val lt = head.indexOf('<', cursor)
+            if (lt < 0) break
+            // '>' positions only move forward: reuse the last one while it lies ahead.
+            if (nextGt <= lt) {
+                nextGt = head.indexOf('>', lt + 1)
+                if (nextGt < 0) break
+            }
+            val name = tagName(head, lt + 1)
+            if (name == null || nextGt - lt > MAX_TAG_CHARS) {
+                cursor = lt + 1
+                continue
+            }
+            val attrs = parseAttributes(head.substring(lt + 1 + name.length, nextGt))
             when (name) {
                 "base" -> attrs["href"]?.let { href -> resolve(pageUrl, href)?.let { base = it } }
                 "link" -> linkCandidate(attrs, base)?.let(found::add)
                 "meta" -> metaCandidate(attrs, base)?.let(found::add)
             }
+            cursor = nextGt + 1
         }
         val ranked = found
             .distinctBy { it.url }
@@ -98,11 +121,47 @@ object HomepageLogoParser {
         return Candidate(url, Kind.OPEN_GRAPH, null)
     }
 
+    /** `link`/`meta`/`base` when a tag of that name starts at [start], else null. */
+    private fun tagName(text: String, start: Int): String? {
+        var end = start
+        while (end < text.length && end - start < 5 && text[end].isLetter()) end++
+        if (end == start || end >= text.length) return null
+        val next = text[end]
+        if (!(next.isWhitespace() || next == '/' || next == '>')) return null
+        return text.substring(start, end).lowercase().takeIf { it in interestingTags }
+    }
+
+    /** Attribute parser for one tag body; linear, first occurrence of a name wins. */
     internal fun parseAttributes(raw: String): Map<String, String> {
         val result = HashMap<String, String>()
-        for (match in attrRegex.findAll(raw)) {
-            val name = match.groupValues[1].lowercase()
-            val value = match.groupValues[2].ifEmpty { match.groupValues[3] }.ifEmpty { match.groupValues[4] }
+        var i = 0
+        val n = raw.length
+        while (i < n) {
+            while (i < n && (raw[i].isWhitespace() || raw[i] == '/')) i++
+            val nameStart = i
+            while (i < n && !raw[i].isWhitespace() && raw[i] != '=' && raw[i] != '/' && raw[i] != '>') i++
+            if (i == nameStart) {
+                i++
+                continue
+            }
+            val name = raw.substring(nameStart, i).lowercase()
+            while (i < n && raw[i].isWhitespace()) i++
+            var value = ""
+            if (i < n && raw[i] == '=') {
+                i++
+                while (i < n && raw[i].isWhitespace()) i++
+                if (i < n && (raw[i] == '"' || raw[i] == '\'')) {
+                    val quote = raw[i]
+                    val close = raw.indexOf(quote, i + 1)
+                    val end = if (close < 0) n else close
+                    value = raw.substring(i + 1, end)
+                    i = if (close < 0) n else close + 1
+                } else {
+                    val valueStart = i
+                    while (i < n && !raw[i].isWhitespace() && raw[i] != '>') i++
+                    value = raw.substring(valueStart, i)
+                }
+            }
             result.putIfAbsent(name, decodeEntities(value.trim()))
         }
         return result

@@ -82,7 +82,14 @@ object PublicAddressPolicy {
         ) {
             return isPublicV4(b.copyOfRange(12, 16))
         }
+        val b2 = b[2].toInt() and 0xff
+        val b3 = b[3].toInt() and 0xff
         return when {
+            first == 0x20 && second == 0x02 -> false // 2002::/16 6to4 (embeds arbitrary IPv4)
+            first == 0x20 && second == 0x01 && b2 == 0 && b3 == 0 -> false // 2001::/32 Teredo
+            first == 0x01 && second == 0x00 && (2 until 8).all { b[it].toInt() == 0 } -> false // 100::/64 discard
+            first == 0x00 && second == 0x64 && b2 == 0xff && b3 == 0x9b &&
+                (b[4].toInt() and 0xff) == 0x00 && (b[5].toInt() and 0xff) == 0x01 -> false // 64:ff9b:1::/48 local NAT64
             (first and 0xfe) == 0xfc -> false // fc00::/7 unique local
             first == 0xfe && (second and 0xc0) == 0x80 -> false // fe80::/10 link-local
             first == 0xfe && (second and 0xc0) == 0xc0 -> false // fec0::/10 site-local (deprecated)

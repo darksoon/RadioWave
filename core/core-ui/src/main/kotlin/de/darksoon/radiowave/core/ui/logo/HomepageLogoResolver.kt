@@ -4,6 +4,7 @@ package de.darksoon.radiowave.core.ui.logo
 
 import android.graphics.BitmapFactory
 import java.io.IOException
+import java.net.Proxy
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -14,16 +15,31 @@ import okhttp3.Request
 import okhttp3.Response
 import okio.Buffer
 
+/** What [HomepageLogoLoader] needs from the network (an interface so the loader is testable). */
+interface HomepageLogoSource {
+    suspend fun resolve(homepageUrl: String): HomepageLogoResolver.Outcome
+    suspend fun downloadImage(imageUrl: String): HomepageLogoResolver.Logo?
+}
+
 /**
  * Network side of the homepage logo fallback: loads the station homepage (capped size,
  * timeouts, at most [MAX_REDIRECTS] redirects, public addresses only — see
  * [PublicAddressPolicy]), ranks the logo candidates ([HomepageLogoParser]) and downloads
  * them until one is a real raster image (an image content type that also decodes).
+ *
+ * An image is only taken when it came straight from a URL in the page (or `/favicon.ico`),
+ * or when its redirects end on the homepage's own registrable domain — so a homepage can't
+ * bounce the request to arbitrary third-party hosts.
+ *
+ * [isAllowedUrl] and [publicNetworkOnly] exist for tests with a local server; production
+ * code uses the defaults.
  */
 class HomepageLogoResolver(
     baseClient: OkHttpClient,
     private val imageSize: (ByteArray) -> Pair<Int, Int>? = ::decodeBounds,
-) {
+    private val isAllowedUrl: (HttpUrl) -> Boolean = PublicAddressPolicy::isAllowedUrl,
+    publicNetworkOnly: Boolean = true,
+) : HomepageLogoSource {
     data class Logo(val imageUrl: String, val bytes: ByteArray, val mimeType: String?)
 
     sealed interface Outcome {
@@ -37,8 +53,14 @@ class HomepageLogoResolver(
     }
 
     private val client: OkHttpClient = baseClient.newBuilder()
-        .dns(PublicOnlyDns())
-        .addNetworkInterceptor(PublicAddressInterceptor())
+        // A system/VPN proxy would hide the real target address from the checks below.
+        .proxy(Proxy.NO_PROXY)
+        .apply {
+            if (publicNetworkOnly) {
+                dns(PublicOnlyDns())
+                addNetworkInterceptor(PublicAddressInterceptor())
+            }
+        }
         .followRedirects(false)
         .followSslRedirects(false)
         .connectTimeout(6, TimeUnit.SECONDS)
@@ -47,27 +69,30 @@ class HomepageLogoResolver(
         .build()
 
     /** Resolves the best logo of [homepageUrl]. */
-    suspend fun resolve(homepageUrl: String): Outcome = withContext(Dispatchers.IO) {
+    override suspend fun resolve(homepageUrl: String): Outcome = withContext(Dispatchers.IO) {
         val start = homepageUrl.trim().toHttpUrlOrNull() ?: return@withContext Outcome.NothingUsable
-        if (!PublicAddressPolicy.isAllowedUrl(start)) return@withContext Outcome.NothingUsable
-        val candidates = runCatching { loadPage(start) }
+        if (!isAllowedUrl(start)) return@withContext Outcome.NothingUsable
+        var pageUrl = start
+        val candidates = runCatching { loadPage(start).also { pageUrl = it.first }.second }
             .getOrElse { error ->
                 if (error is IOException && error !is BlockedException && error !is NotHtmlException) {
                     // Homepage unreachable: its /favicon.ico is on the same host, don't bother.
                     return@withContext Outcome.Unreachable
                 }
-                (error as? NotHtmlException)?.finalUrl?.let(HomepageLogoParser::faviconOnly) ?: emptyList()
+                (error as? NotHtmlException)?.finalUrl?.let {
+                    pageUrl = it
+                    HomepageLogoParser.faviconOnly(it)
+                } ?: emptyList()
             }
+        val homeDomains = setOfNotNull(registrableDomain(start), registrableDomain(pageUrl))
         var best: Logo? = null
         var bestSide = 0
         var downloads = 0
         for (candidate in candidates) {
             if (downloads >= MAX_IMAGE_DOWNLOADS) break
             downloads++
-            val logo = runCatching { download(candidate.url) }.getOrNull() ?: continue
-            val (w, h) = imageSize(logo.bytes) ?: continue
-            val side = minOf(w, h)
-            if (side < MIN_SIDE_PX) continue
+            val logo = runCatching { download(candidate.url, homeDomains) }.getOrNull() ?: continue
+            val side = usableSide(logo) ?: continue
             if (side >= GOOD_ENOUGH_SIDE_PX) return@withContext Outcome.Found(logo)
             if (side > bestSide) {
                 best = logo
@@ -78,14 +103,22 @@ class HomepageLogoResolver(
     }
 
     /** Downloads an image URL found earlier (e.g. from the cache) with the same rules. */
-    suspend fun downloadImage(imageUrl: String): Logo? = withContext(Dispatchers.IO) {
+    override suspend fun downloadImage(imageUrl: String): Logo? = withContext(Dispatchers.IO) {
         val url = imageUrl.toHttpUrlOrNull() ?: return@withContext null
-        val logo = runCatching { download(url) }.getOrNull() ?: return@withContext null
-        val (w, h) = imageSize(logo.bytes) ?: return@withContext null
-        logo.takeIf { minOf(w, h) >= MIN_SIDE_PX }
+        if (!isAllowedUrl(url)) return@withContext null
+        val logo = runCatching { download(url, setOfNotNull(registrableDomain(url))) }.getOrNull()
+            ?: return@withContext null
+        logo.takeIf { usableSide(logo) != null }
     }
 
-    private fun loadPage(url: HttpUrl): List<HomepageLogoParser.Candidate> {
+    /** Shorter side of a decodable image within [MIN_SIDE_PX]..[MAX_SIDE_PX], else null. */
+    private fun usableSide(logo: Logo): Int? {
+        val (w, h) = imageSize(logo.bytes) ?: return null
+        if (maxOf(w, h) > MAX_SIDE_PX) return null
+        return minOf(w, h).takeIf { it >= MIN_SIDE_PX }
+    }
+
+    private fun loadPage(url: HttpUrl): Pair<HttpUrl, List<HomepageLogoParser.Candidate>> {
         val (finalUrl, response) = execute(url, accept = "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5")
         response.use {
             val type = it.body.contentType()
@@ -94,13 +127,14 @@ class HomepageLogoResolver(
             val bytes = readCapped(it, MAX_HTML_BYTES, failWhenLarger = false) ?: ByteArray(0)
             val charset = type?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
             val html = String(bytes, charset)
-            return HomepageLogoParser.candidates(html, finalUrl)
+            return finalUrl to HomepageLogoParser.candidates(html, finalUrl)
         }
     }
 
-    private fun download(url: HttpUrl): Logo? {
+    private fun download(url: HttpUrl, homeDomains: Set<String>): Logo? {
         val (finalUrl, response) = execute(url, accept = "image/png,image/webp,image/jpeg,image/*;q=0.8")
         response.use {
+            if (finalUrl != url && !redirectTargetAllowed(url, finalUrl, homeDomains)) return null
             if (!it.isSuccessful) return null
             val type = it.body.contentType() ?: return null
             // Only images, and not SVG (no decoder here; and it may carry scripts).
@@ -116,7 +150,7 @@ class HomepageLogoResolver(
     private fun execute(start: HttpUrl, accept: String): Pair<HttpUrl, Response> {
         var url = start
         repeat(MAX_REDIRECTS + 1) {
-            if (!PublicAddressPolicy.isAllowedUrl(url)) throw BlockedException()
+            if (!isAllowedUrl(url)) throw BlockedException()
             val request = Request.Builder()
                 .url(url)
                 .header("User-Agent", USER_AGENT)
@@ -151,9 +185,35 @@ class HomepageLogoResolver(
         const val MAX_REDIRECTS = 3
         const val MAX_IMAGE_DOWNLOADS = 4
         const val MIN_SIDE_PX = 16
+        const val MAX_SIDE_PX = 2048
         const val GOOD_ENOUGH_SIDE_PX = 96
         private const val READ_CHUNK = 8L * 1024
         private const val USER_AGENT = "RadioWave/1.0"
+
+        /**
+         * A redirected image counts only if it stays on the host it was requested from or
+         * ends on the homepage's registrable domain (e.g. `www.radio.de` → `cdn.radio.de`).
+         */
+        internal fun redirectTargetAllowed(requested: HttpUrl, final: HttpUrl, homeDomains: Set<String>): Boolean {
+            if (final.host == requested.host) return true
+            val domain = registrableDomain(final) ?: return false
+            return domain in homeDomains
+        }
+
+        /**
+         * eTLD+1 via OkHttp's public-suffix list. Without the list (or for IP literals) a
+         * stricter fallback: the last two labels, or the whole host for `co.uk`-like suffixes.
+         */
+        internal fun registrableDomain(url: HttpUrl): String? {
+            runCatching { url.topPrivateDomain() }.getOrNull()?.let { return it }
+            val host = url.host.takeIf { it.isNotEmpty() } ?: return null
+            if (host.contains(':') || host.all { it.isDigit() || it == '.' }) return host
+            val labels = host.split('.')
+            if (labels.size <= 2) return host
+            val twoLabels = labels.takeLast(2)
+            // "co.uk", "com.au", …: two short labels — keep the full host rather than guess.
+            return if (twoLabels[0].length <= 3 && twoLabels[1].length == 2) host else twoLabels.joinToString(".")
+        }
 
         private fun decodeBounds(bytes: ByteArray): Pair<Int, Int>? {
             val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }

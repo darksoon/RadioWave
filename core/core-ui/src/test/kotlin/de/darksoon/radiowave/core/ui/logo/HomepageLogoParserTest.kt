@@ -102,4 +102,36 @@ class HomepageLogoParserTest {
             HomepageLogoParser.faviconOnly(page).single().url.toString(),
         )
     }
+
+    @Test
+    fun hostileMarkupIsScannedInLinearTime() {
+        // 512 KB of "<link" without a closing ">" took minutes with a regex scanner.
+        val noClose = "<link".repeat(512 * 1024 / 5)
+        val spaced = ("<link ".repeat(700) + ">").repeat(130)
+        val unclosedQuote = "<meta content=\"".repeat(40_000) + ">"
+        for (html in listOf(noClose, spaced, unclosedQuote, "<head>$noClose")) {
+            val started = System.nanoTime()
+            val result = HomepageLogoParser.candidates(html, page)
+            val millis = (System.nanoTime() - started) / 1_000_000
+            assertTrue("took $millis ms", millis < 2_000)
+            assertEquals(listOf("https://radio.example.org/favicon.ico"), result.map { it.url.toString() })
+        }
+    }
+
+    @Test
+    fun onlyTheFirst64KbOfTheHeadAndShortTagsCount() {
+        val padding = " ".repeat(HomepageLogoParser.MAX_HEAD_CHARS)
+        val late = "<head>$padding<link rel=icon sizes=192x192 href=/late.png></head>"
+        assertEquals(listOf("https://radio.example.org/favicon.ico"), urls(late))
+
+        val longTag = "<link rel=icon sizes=192x192 href=/long.png data-x=\"${"x".repeat(HomepageLogoParser.MAX_TAG_CHARS)}\">"
+        assertEquals(listOf("https://radio.example.org/favicon.ico"), urls("<head>$longTag</head>"))
+
+        // Tags glued together / without spaces still parse.
+        val glued = "<head><link rel=\"icon\"href=\"/a.png\"/><LINK REL=apple-touch-icon HREF=/b.png></head>"
+        assertEquals(
+            listOf("https://radio.example.org/b.png", "https://radio.example.org/a.png", "https://radio.example.org/favicon.ico"),
+            urls(glued),
+        )
+    }
 }

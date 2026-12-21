@@ -9,6 +9,7 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import de.darksoon.radiowave.core.cast.CastManager
+import de.darksoon.radiowave.core.data.bluetooth.BluetoothAutoplayStore
 import de.darksoon.radiowave.core.data.policy.BlockedStationPurger
 import de.darksoon.radiowave.core.data.repository.RecentRepository
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
@@ -18,6 +19,7 @@ import de.darksoon.radiowave.core.data.update.LocalIssueReporter
 import de.darksoon.radiowave.core.player.AlarmScheduler
 import de.darksoon.radiowave.core.player.RadioPlayerManager
 import de.darksoon.radiowave.core.player.SongHistoryRecorder
+import de.darksoon.radiowave.core.ui.logo.HomepageLogoLoader
 import de.darksoon.radiowave.core.ui.logo.HomepageLogos
 import de.darksoon.radiowave.core.ui.shortcut.StationShortcuts
 import dagger.hilt.android.HiltAndroidApp
@@ -69,29 +71,43 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
 
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    // Read by the homepage-logo fallback on Coil's threads; kept current from the settings flow.
-    @Volatile
-    private var homepageLogoLookup = true
+    @Inject
+    lateinit var bluetoothAutoplayStore: BluetoothAutoplayStore
 
-    @Volatile
-    private var allowMobileData = false
+    /**
+     * Homepage-logo fallback. Reads the settings store on every decision (DataStore caches
+     * after the first read), so a cold start never contacts a homepage before the privacy
+     * switch is known.
+     */
+    private val homepageLogoLoader: HomepageLogoLoader by lazy {
+        HomepageLogos.createLoader(
+            context = this,
+            okHttpClient = okHttpClient,
+            isEnabled = { settingsRepository.data.first().homepageLogoLookup },
+            isNetworkAllowed = { isHomepageNetworkAllowed(settingsRepository.data.first().allowMobileData) },
+        )
+    }
 
     /** App-wide Coil loader: Coil defaults plus the station-homepage logo fallback. */
     override fun newImageLoader(context: PlatformContext): ImageLoader =
-        HomepageLogos.newImageLoader(
-            context = context,
-            okHttpClient = okHttpClient,
-            isEnabled = { homepageLogoLookup },
-            isNetworkAllowed = { allowMobileData || !isOnMobileData() },
-        )
+        HomepageLogos.newImageLoader(context, homepageLogoLoader)
 
-    /** Same rule as the playback data lock: only Wi-Fi/Ethernet count as "not mobile". */
-    private fun isOnMobileData(): Boolean {
-        val manager = getSystemService(ConnectivityManager::class.java) ?: return true
-        val network = manager.activeNetwork ?: return true
-        val capabilities = manager.getNetworkCapabilities(network) ?: return true
-        return !(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+    /**
+     * Validated internet only (no captive portal, no offline network); with "Wi-Fi only"
+     * only Wi-Fi/Ethernet — same rule as the playback data lock.
+     */
+    private fun isHomepageNetworkAllowed(allowMobileData: Boolean): Boolean {
+        val manager = getSystemService(ConnectivityManager::class.java) ?: return false
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+            !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        ) {
+            return false
+        }
+        return allowMobileData ||
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
     }
 
     override fun onCreate() {
@@ -105,12 +121,18 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
         // cache. Must stay after applyPersistedLanguage(): the first DataStore access
         // runs the SharedPreferences migration, which deletes the legacy file it reads.
         applicationScope.launch { settingsRepository.warmUpInitialSnapshot() }
+        // Homepage logos switched off: forget the results and drop the cached logos.
         applicationScope.launch {
-            settingsRepository.data.collect { settings ->
-                homepageLogoLookup = settings.homepageLogoLookup
-                allowMobileData = settings.allowMobileData
+            settingsRepository.data.map { it.homepageLogoLookup }.distinctUntilChanged().collect { enabled ->
+                if (!enabled) {
+                    val imageLoader = SingletonImageLoader.get(this@RadioWaveApp)
+                    homepageLogoLoader.clearAll(imageLoader.diskCache, imageLoader.memoryCache)
+                }
             }
         }
+        // Component state of the Bluetooth-autoplay receiver is not part of backups or
+        // device transfer; re-apply it from the stored setting.
+        applicationScope.launch { bluetoothAutoplayStore.syncReceiver() }
         // Home-screen widget follows favorites and playback (event-driven, no-op without widget).
         favoritesWidgetUpdater.start(applicationScope)
         // Quick-settings tile follows playback (label = station, active while playing).

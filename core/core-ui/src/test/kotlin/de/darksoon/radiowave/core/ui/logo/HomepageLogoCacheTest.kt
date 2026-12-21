@@ -5,6 +5,8 @@ package de.darksoon.radiowave.core.ui.logo
 import java.io.File
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HomepageLogoCacheTest {
@@ -25,6 +27,7 @@ class HomepageLogoCacheTest {
         val first = cache()
         first.putFound("https://a.example/", "https://a.example/icon.png")
         first.putNothingUsable("https://b.example/")
+        first.flush()
 
         val reloaded = cache()
         assertEquals(HomepageLogoCache.Lookup.Found("https://a.example/icon.png"), reloaded.lookup("https://a.example/"))
@@ -53,10 +56,28 @@ class HomepageLogoCacheTest {
         cache.putNothingUsable("k1"); now++
         cache.putNothingUsable("k2"); now++
         cache.putNothingUsable("k3")
+        cache.flush()
         assertEquals(HomepageLogoCache.Lookup.Unknown, cache.lookup("k1"))
-        assertEquals(HomepageLogoCache.Lookup.NothingUsable, cache.lookup("k3"))
+        assertEquals(HomepageLogoCache.Lookup.NothingUsable, cache().lookup("k3"))
         cache.remove("k3")
+        cache.flush()
         assertEquals(HomepageLogoCache.Lookup.Unknown, cache().lookup("k3"))
+    }
+
+    @Test
+    fun writesOnlyOnFlushAndClearDeletesEverything() {
+        val cache = cache()
+        cache.putFound("https://a.example/", "https://a.example/icon.png")
+        cache.putNothingUsable("https://b.example/")
+        assertFalse(file.exists())
+        cache.flush()
+        assertTrue(file.exists())
+        assertEquals(listOf("https://a.example/icon.png"), cache.foundImageUrls())
+
+        cache.clear()
+        assertFalse(file.exists())
+        assertEquals(HomepageLogoCache.Lookup.Unknown, cache.lookup("https://a.example/"))
+        assertEquals(HomepageLogoCache.Lookup.Unknown, cache().lookup("https://b.example/"))
     }
 
     @Test

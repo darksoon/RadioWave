@@ -11,6 +11,9 @@ import java.io.File
  * A plain tab-separated file in the cache directory (no Room table, no migration): one line
  * per homepage, `checkedAtMillis \t homepageKey \t imageUrl-or-"-"`. Android may delete it
  * under storage pressure; the worst case is one more homepage request.
+ *
+ * Changes stay in memory until [flush] (the loader batches writes), so a list full of new
+ * stations doesn't rewrite the file for every entry.
  */
 class HomepageLogoCache(
     private val file: File?,
@@ -29,6 +32,7 @@ class HomepageLogoCache(
 
     private val lock = Any()
     private var entries: LinkedHashMap<String, Entry>? = null
+    private var dirty = false
 
     fun lookup(homepageKey: String): Lookup = synchronized(lock) {
         val entry = loaded()[homepageKey] ?: return Lookup.Unknown
@@ -44,7 +48,26 @@ class HomepageLogoCache(
     fun putNothingUsable(homepageKey: String) = put(homepageKey, null)
 
     fun remove(homepageKey: String) = synchronized(lock) {
-        if (loaded().remove(homepageKey) != null) persist()
+        if (loaded().remove(homepageKey) != null) dirty = true
+    }
+
+    /** Image URLs currently remembered (to drop their cached bytes on [clear]). */
+    fun foundImageUrls(): List<String> = synchronized(lock) { loaded().values.mapNotNull { it.imageUrl } }
+
+    /** Forgets everything and deletes the file (feature switched off). */
+    fun clear() = synchronized(lock) {
+        entries = LinkedHashMap()
+        dirty = false
+        file?.let { runCatching { it.delete() } }
+        Unit
+    }
+
+    /** Writes pending changes; no-op when nothing changed. */
+    fun flush() = synchronized(lock) {
+        if (dirty) {
+            persist()
+            dirty = false
+        }
     }
 
     private fun put(homepageKey: String, imageUrl: String?) = synchronized(lock) {
@@ -56,7 +79,7 @@ class HomepageLogoCache(
             val oldest = map.entries.minByOrNull { it.value.checkedAt }?.key ?: break
             map.remove(oldest)
         }
-        persist()
+        dirty = true
     }
 
     private fun loaded(): LinkedHashMap<String, Entry> {

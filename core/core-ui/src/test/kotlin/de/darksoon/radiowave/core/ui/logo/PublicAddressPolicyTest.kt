@@ -34,12 +34,14 @@ class PublicAddressPolicyTest {
         listOf(
             "::1", "::", "fc00::1", "fd12:3456:789a::1", "fe80::1", "febf::1", "ff02::1",
             "::ffff:192.168.0.1", "::ffff:127.0.0.1", "64:ff9b::a00:1", "2001:db8::1",
+            // Tunnels/translation that can point at private IPv4, and the discard prefix.
+            "2002:c0a8:101::1", "2001:0:4136:e378::1", "100::1", "64:ff9b:1::808:808",
         ).forEach { assertFalse(it, PublicAddressPolicy.isPublic(ip(it))) }
     }
 
     @Test
     fun acceptsPublicIpv6() {
-        listOf("2606:4700:4700::1111", "2a00:1450:4001:81c::200e", "64:ff9b::808:808")
+        listOf("2606:4700:4700::1111", "2a00:1450:4001:81c::200e", "64:ff9b::808:808", "2001:4860::8888", "100:0:0:1::1")
             .forEach { assertTrue(it, PublicAddressPolicy.isPublic(ip(it))) }
     }
 
