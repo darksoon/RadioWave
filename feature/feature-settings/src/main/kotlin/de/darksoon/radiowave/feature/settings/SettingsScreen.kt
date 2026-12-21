@@ -703,6 +703,14 @@ fun SettingsScreen(
             )
         },
         SettingsEntry(
+            key = "bluetooth_autoplay",
+            category = SettingsCategory.CAR,
+            searchTerms = listOf(R.string.settings_bt_autoplay_title, R.string.settings_bt_autoplay_subtitle),
+        ) {
+            val favorites by viewModel.alarmStations.collectAsStateWithLifecycle()
+            BluetoothAutoplaySettings(favorites = favorites)
+        },
+        SettingsEntry(
             key = "DATA_0",
             category = SettingsCategory.NETWORK,
             searchTerms = listOf(R.string.settings_mobile_data_title, R.string.settings_mobile_data_subtitle),

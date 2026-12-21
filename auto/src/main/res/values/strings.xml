@@ -39,4 +39,9 @@
     <string name="auto_podcast_minutes_left">%1$d min left</string>
     <string name="auto_podcast_error_wifi_only">Wi-Fi only – mobile data is off. Download the episode or allow mobile data in the settings.</string>
     <string name="auto_podcast_error_source">This episode can\'t be played right now.</string>
+    <!-- Bluetooth autoplay fallback notification (BluetoothAutoplayNotice). -->
+    <string name="auto_bt_channel_name">Bluetooth autoplay</string>
+    <string name="auto_bt_connected">Bluetooth device connected</string>
+    <string name="auto_bt_connected_named">%1$s connected</string>
+    <string name="auto_bt_tap_to_play">Tap to play the radio.</string>
 </resources>

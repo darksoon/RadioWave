@@ -257,4 +257,15 @@
         <item quantity="one">%1$d Minute</item>
         <item quantity="other">%1$d Minuten</item>
     </plurals>
+    <!-- Bluetooth autoplay -->
+    <string name="settings_bt_autoplay_title">Radio starten, wenn Bluetooth verbindet</string>
+    <string name="settings_bt_autoplay_subtitle">Verbindet sich eines der unten gewählten Geräte (Kopfhörer, Lautsprecher, Autoradio), startet der zuletzt gehörte oder der unten gewählte Sender. Für Android Auto gibt es oben eine eigene Einstellung.</string>
+    <string name="settings_bt_autoplay_permission">RadioWave braucht die Berechtigung „Geräte in der Nähe“, um Bluetooth-Verbindungen zu erkennen. Schalte den Schalter erneut ein oder erlaube sie in den App-Einstellungen.</string>
+    <string name="settings_bt_autoplay_no_devices">Keine gekoppelten Audiogeräte. Kopple zuerst Kopfhörer, Lautsprecher oder Autoradio in den Bluetooth-Einstellungen.</string>
+    <string name="settings_bt_autoplay_station_title">Sender zum Starten</string>
+    <string name="settings_bt_autoplay_limits">Verbindungen, die nach wenigen Sekunden wieder abbrechen, werden ignoriert, ebenso ein Gerät, das das Radio in den letzten zwei Minuten schon gestartet hat; während eines Anrufs oder wenn schon etwas anderes spielt, startet nichts. Ab Android 12 kann Android den Start im Hintergrund verweigern: Dann erscheint stattdessen eine Benachrichtigung, ein Tippen startet das Radio.</string>
+    <string name="settings_bt_device_headphones">Kopfhörer oder Headset</string>
+    <string name="settings_bt_device_speaker">Lautsprecher</string>
+    <string name="settings_bt_device_car">Autoradio</string>
+    <string name="settings_bt_device_other">Audiogerät</string>
 </resources>

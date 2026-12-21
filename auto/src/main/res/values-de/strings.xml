@@ -39,4 +39,9 @@
     <string name="auto_podcast_minutes_left">noch %1$d Min.</string>
     <string name="auto_podcast_error_wifi_only">Nur WLAN – mobile Daten sind aus. Lade die Folge herunter oder erlaube mobile Daten in den Einstellungen.</string>
     <string name="auto_podcast_error_source">Diese Folge lässt sich gerade nicht abspielen.</string>
+    <!-- Bluetooth autoplay fallback notification (BluetoothAutoplayNotice). -->
+    <string name="auto_bt_channel_name">Bluetooth-Autoplay</string>
+    <string name="auto_bt_connected">Bluetooth-Gerät verbunden</string>
+    <string name="auto_bt_connected_named">%1$s verbunden</string>
+    <string name="auto_bt_tap_to_play">Tippen, um das Radio zu starten.</string>
 </resources>

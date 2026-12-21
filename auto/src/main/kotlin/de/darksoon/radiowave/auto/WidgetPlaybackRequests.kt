@@ -66,9 +66,12 @@ internal class WidgetPlaybackRequests(
             intent?.action == PlaybackServiceIntents.ACTION_RESUME
 
     fun handle(intent: Intent, startId: Int) {
+        val fromBluetooth = intent.getStringExtra(PlaybackServiceIntents.EXTRA_ORIGIN) ==
+            PlaybackServiceIntents.ORIGIN_BLUETOOTH
         if (!enterForeground()) {
             // Without the foreground state playback can't start (and the system would kill
             // the service for not calling startForeground in time) — drop the request.
+            if (fromBluetooth) BluetoothAutoplayNotice.show(service, intent)
             service.stopSelf(startId)
             return
         }
@@ -89,7 +92,7 @@ internal class WidgetPlaybackRequests(
                 Log.w(LOG_TAG, "Widget playback request failed", error)
                 Outcome.FAILED
             }
-            finish(outcome, startId)
+            finish(outcome, startId, intent.takeIf { fromBluetooth })
         }
     }
 
@@ -168,7 +171,8 @@ internal class WidgetPlaybackRequests(
         return Outcome.ATTEMPTED
     }
 
-    private suspend fun finish(outcome: Outcome, startId: Int) {
+    /** [bluetoothIntent]: set for Bluetooth autoplay — no toasts, a "tap to play" notice instead. */
+    private suspend fun finish(outcome: Outcome, startId: Int, bluetoothIntent: Intent? = null) {
         if (outcome == Outcome.ATTEMPTED && awaitPlaybackActive()) return
         currentCoroutineContext().ensureActive()
         val state = playerController.playerState.value
@@ -195,7 +199,15 @@ internal class WidgetPlaybackRequests(
             blockedByDataPolicy -> R.string.auto_widget_wifi_only
             else -> null
         }
-        message?.let { Toast.makeText(service, it, Toast.LENGTH_LONG).show() }
+        if (bluetoothIntent != null) {
+            // Nothing to play or the Wi-Fi-only lock: stay silent. Otherwise Android most
+            // likely refused background audio (Android 17): let the user start it with a tap.
+            if (outcome == Outcome.ATTEMPTED && !blockedByDataPolicy) {
+                BluetoothAutoplayNotice.show(service, bluetoothIntent)
+            }
+        } else {
+            message?.let { Toast.makeText(service, it, Toast.LENGTH_LONG).show() }
+        }
         service.stopSelf(startId)
     }
 

@@ -257,4 +257,15 @@
         <item quantity="one">%1$d minute</item>
         <item quantity="other">%1$d minutes</item>
     </plurals>
+    <!-- Bluetooth autoplay -->
+    <string name="settings_bt_autoplay_title">Start the radio when Bluetooth connects</string>
+    <string name="settings_bt_autoplay_subtitle">When one of the devices chosen below connects (headphones, speaker, car radio), the last station or the station chosen below starts. Android Auto has its own setting above.</string>
+    <string name="settings_bt_autoplay_permission">RadioWave needs the “Nearby devices” permission to notice Bluetooth connections. Turn the switch on again or allow it in the app settings.</string>
+    <string name="settings_bt_autoplay_no_devices">No paired audio devices. Pair headphones, a speaker or a car radio in the Bluetooth settings first.</string>
+    <string name="settings_bt_autoplay_station_title">Station to start</string>
+    <string name="settings_bt_autoplay_limits">Connections that drop within a few seconds are ignored, as is a device that already started the radio in the last two minutes; nothing starts during a call or while other audio plays. Android 12 and later may refuse to start playback in the background: then a notification appears instead, tap it to play.</string>
+    <string name="settings_bt_device_headphones">Headphones or headset</string>
+    <string name="settings_bt_device_speaker">Speaker</string>
+    <string name="settings_bt_device_car">Car radio</string>
+    <string name="settings_bt_device_other">Audio device</string>
 </resources>

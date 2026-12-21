@@ -18,6 +18,12 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Re-register the alarm after a reboot (AlarmManager forgets alarms). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Bluetooth autoplay (opt-in): A2DP connection broadcasts and the list of paired
+         audio devices. BLUETOOTH_CONNECT is only requested when the user turns it on. -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
     <!-- Package visibility (Android 11+) for androidx.car.app CarConnection: it reads
          the connection state from a ContentProvider hosted by the Android Auto app. -->
@@ -137,6 +143,17 @@
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Bluetooth autoplay: disabled until the user turns the feature on
+             (BluetoothAutoplayStore enables/disables the component). -->
+        <receiver
+            android:name=".BluetoothAutoplayReceiver"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
 
