@@ -22,6 +22,7 @@ import de.darksoon.radiowave.core.data.repository.SongHistoryRepository
 import de.darksoon.radiowave.core.data.repository.StationMirrorRepository
 import de.darksoon.radiowave.core.model.FavoritesImportOutcome
 import de.darksoon.radiowave.core.player.AlarmScheduler
+import de.darksoon.radiowave.core.player.MissedAlarms
 import de.darksoon.radiowave.core.model.Station
 import java.io.BufferedReader
 import java.io.StringReader
@@ -104,7 +105,14 @@ class SettingsViewModel @Inject constructor(
     fun setAlarmRampUp(v: Boolean) = viewModelScope.launch { settingsRepository.setAlarmRampUp(v) }
     fun setAlarmSnoozeMinutes(minutes: Int) = viewModelScope.launch { settingsRepository.setAlarmSnoozeMinutes(minutes) }
     fun setAlarmVolumePercent(percent: Int) = viewModelScope.launch { settingsRepository.setAlarmVolumePercent(percent) }
+    fun setAlarmSpeaker(v: Boolean) = viewModelScope.launch { settingsRepository.setAlarmSpeaker(v) }
     fun canScheduleExactAlarms(): Boolean = AlarmScheduler.canScheduleExact(context)
+    fun canUseFullScreenAlarm(): Boolean = AlarmScheduler.canUseFullScreenIntent(context)
+    fun fullScreenAlarmSettingsIntent(): android.content.Intent? = AlarmScheduler.fullScreenIntentSettingsIntent(context)
+
+    /** A radio alarm that did not ring and the user hasn't acknowledged yet. */
+    fun missedAlarm(): MissedAlarms.Missed? = MissedAlarms.missed(context)
+    fun dismissMissedAlarm() = MissedAlarms.dismiss(context)
     fun exactAlarmSettingsIntent(): android.content.Intent? = AlarmScheduler.exactAlarmSettingsIntent(context)
     fun setAutoPlayOnAppStart(v: Boolean) = viewModelScope.launch { settingsRepository.setAutoPlayOnAppStart(v) }
     fun setRestoreLastView(v: Boolean) = viewModelScope.launch { settingsRepository.setRestoreLastView(v) }

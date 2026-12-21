@@ -81,6 +81,8 @@ data class AppSettingsState(
     val alarmSnoozeMinutes: Int = AlarmSchedule.DEFAULT_SNOOZE_MINUTES,
     /** Media volume while the alarm plays, percent of the maximum. */
     val alarmVolumePercent: Int = AlarmSchedule.DEFAULT_VOLUME_PERCENT,
+    /** Alarm over the built-in speaker even with headphones / Bluetooth connected. */
+    val alarmSpeaker: Boolean = false,
     val restoreLastView: Boolean = false,
     val lastViewRoute: String? = null,
     val lastViewPlayerOpen: Boolean = false,
@@ -162,6 +164,7 @@ open class SettingsRepository @Inject constructor(
         val ALARM_RAMP_UP = booleanPreferencesKey(AppSettings.KEY_ALARM_RAMP_UP)
         val ALARM_SNOOZE_MINUTES = intPreferencesKey(AppSettings.KEY_ALARM_SNOOZE_MINUTES)
         val ALARM_VOLUME_PERCENT = intPreferencesKey(AppSettings.KEY_ALARM_VOLUME_PERCENT)
+        val ALARM_SPEAKER = booleanPreferencesKey(AppSettings.KEY_ALARM_SPEAKER)
         val RESTORE_LAST_VIEW = booleanPreferencesKey(AppSettings.KEY_RESTORE_LAST_VIEW)
         val LAST_VIEW_ROUTE = stringPreferencesKey(AppSettings.KEY_LAST_VIEW_ROUTE)
         val LAST_VIEW_PLAYER_OPEN = booleanPreferencesKey(AppSettings.KEY_LAST_VIEW_PLAYER_OPEN)
@@ -315,6 +318,7 @@ open class SettingsRepository @Inject constructor(
     suspend fun setAlarmVolumePercent(percent: Int) = edit {
         it[Keys.ALARM_VOLUME_PERCENT] = AlarmSchedule.sanitizeVolumePercent(percent)
     }
+    suspend fun setAlarmSpeaker(v: Boolean) = edit { it[Keys.ALARM_SPEAKER] = v }
     suspend fun setRestoreLastView(v: Boolean) = edit { it[Keys.RESTORE_LAST_VIEW] = v }
     suspend fun setLastView(route: String, playerOpen: Boolean) = edit {
         it[Keys.LAST_VIEW_ROUTE] = route
@@ -400,6 +404,7 @@ open class SettingsRepository @Inject constructor(
             alarmVolumePercent = AlarmSchedule.sanitizeVolumePercent(
                 this[Keys.ALARM_VOLUME_PERCENT] ?: AlarmSchedule.DEFAULT_VOLUME_PERCENT,
             ),
+            alarmSpeaker = this[Keys.ALARM_SPEAKER] ?: false,
             restoreLastView = this[Keys.RESTORE_LAST_VIEW] ?: false,
             lastViewRoute = this[Keys.LAST_VIEW_ROUTE],
             lastViewPlayerOpen = this[Keys.LAST_VIEW_PLAYER_OPEN] ?: false,

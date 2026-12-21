@@ -12,10 +12,7 @@ import de.darksoon.radiowave.feature.podcasts.rememberPodcastDownloadSettings
 import de.darksoon.radiowave.feature.podcasts.rememberPodcastOpmlActions
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
-import android.os.PowerManager
-import android.provider.Settings
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -55,6 +52,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -69,7 +67,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -102,9 +99,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.darksoon.radiowave.core.data.repository.AppSettingsState
 import de.darksoon.radiowave.core.data.repository.StationMirrorRepository
@@ -130,6 +125,7 @@ private enum class SettingsCategory(val titleRes: Int, val icon: ImageVector) {
     DISPLAY(R.string.settings_display_category, Icons.Filled.Tune),
     PLAYBACK(R.string.settings_playback_category, Icons.AutoMirrored.Filled.VolumeUp),
     ALARM(R.string.settings_alarm_category, Icons.Filled.Alarm),
+    RELIABILITY(R.string.settings_reliability_category, Icons.Filled.VerifiedUser),
     CAR(R.string.settings_car_category, Icons.Filled.DirectionsCar),
     NETWORK(R.string.settings_network_category, Icons.Filled.Storage),
     PRIVACY(R.string.settings_privacy_category, Icons.Filled.Security),
@@ -202,10 +198,6 @@ fun SettingsScreen(
     val confirmRemoveFavorite = settings.confirmRemoveFavorite
     val appVersion = rememberAppVersion(context)
     val dynamicColorsSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    var batteryOptimizationExcluded by remember {
-        mutableStateOf(isBatteryOptimizationExcluded(context))
-    }
-    val lifecycleOwner = LocalLifecycleOwner.current
     var selectedCategory by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     // Verlauf löschen fragt jetzt per Dialog nach (settings_history_explanation);
@@ -303,15 +295,20 @@ fun SettingsScreen(
         }
     }
 
-    DisposableEffect(lifecycleOwner, context) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                batteryOptimizationExcluded = isBatteryOptimizationExcluded(context)
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
+    // Summary of "Background & alarm": read once and again on every return to the screen.
+    var reliabilityBlocked by remember { mutableStateOf(ReliabilityStatus.read(context).hasBlocker) }
+    LifecycleResumeEffect(Unit) {
+        reliabilityBlocked = ReliabilityStatus.read(context).hasBlocker
+        onPauseOrDispose { }
+    }
+
+    // Missed-alarm notification: open "Background & alarm" directly.
+    val reliabilityRequested by SettingsPageRequests.reliabilityRequested.collectAsStateWithLifecycle()
+    LaunchedEffect(reliabilityRequested) {
+        if (reliabilityRequested) {
+            query = ""
+            selectedCategory = SettingsCategory.RELIABILITY
+            SettingsPageRequests.consumeReliability()
         }
     }
 
@@ -688,7 +685,30 @@ fun SettingsScreen(
                 R.string.settings_alarm_snooze_title,
             ),
         ) {
-            AlarmSettings(viewModel = viewModel, settings = settingsFlow.value)
+            AlarmSettings(
+                viewModel = viewModel,
+                settings = settingsFlow.value,
+                onOpenReliability = {
+                    query = ""
+                    selectedCategory = SettingsCategory.RELIABILITY
+                },
+            )
+        },
+        SettingsEntry(
+            key = "reliability",
+            category = SettingsCategory.RELIABILITY,
+            searchTerms = listOf(
+                R.string.settings_reliability_category,
+                R.string.settings_reliability_intro,
+                R.string.settings_battery_optimization_title,
+                R.string.settings_battery_settings,
+                R.string.settings_reliability_background_title,
+                R.string.settings_reliability_exact_title,
+                R.string.settings_reliability_fullscreen_title,
+                R.string.settings_reliability_notifications_title,
+            ),
+        ) {
+            ReliabilitySettings()
         },
         SettingsEntry(
             key = "resume_media_button",
@@ -976,38 +996,6 @@ fun SettingsScreen(
                 subtitle = stringResource(R.string.settings_thermal_mode_subtitle),
                 checked = thermalMode,
                 onCheckedChange = { checked -> viewModel.setThermalMode(checked) },
-            )
-        },
-        SettingsEntry(
-            key = "DATA_8",
-            category = SettingsCategory.ADVANCED,
-            searchTerms = listOf(
-                R.string.settings_battery_optimization_title,
-                R.string.settings_battery_optimization_disabled,
-                R.string.settings_battery_optimization_enabled,
-                R.string.settings_battery_check_again,
-                R.string.settings_battery_set_exception,
-                R.string.settings_battery_settings,
-            ),
-        ) {
-            SettingActionRow(
-                title = stringResource(R.string.settings_battery_optimization_title),
-                subtitle = if (batteryOptimizationExcluded) {
-                    stringResource(R.string.settings_battery_optimization_disabled)
-                } else {
-                    stringResource(R.string.settings_battery_optimization_enabled)
-                },
-                actionLabel = if (batteryOptimizationExcluded) {
-                    stringResource(R.string.settings_battery_check_again)
-                } else {
-                    stringResource(R.string.settings_battery_set_exception)
-                },
-                onActionClick = {
-                    requestDisableBatteryOptimization(context)
-                    batteryOptimizationExcluded = isBatteryOptimizationExcluded(context)
-                },
-                secondaryActionLabel = stringResource(R.string.settings_battery_settings),
-                onSecondaryActionClick = { openBatteryOptimizationSettings(context) },
             )
         },
         SettingsEntry(
@@ -1315,7 +1303,7 @@ fun SettingsScreen(
                 ) { category ->
                     SettingsCategoryCard(
                         title = context.getString(category.titleRes),
-                        subtitle = categorySummary(category, settings, appVersion),
+                        subtitle = categorySummary(category, settings, appVersion, reliabilityBlocked),
                         icon = category.icon,
                         onClick = { selectedCategory = category },
                     )
@@ -1461,7 +1449,12 @@ private fun StationMirrorSettings(viewModel: SettingsViewModel, settings: AppSet
  * Fixed per category.
  */
 @Composable
-private fun categorySummary(category: SettingsCategory, settings: AppSettingsState, appVersion: String): String =
+private fun categorySummary(
+    category: SettingsCategory,
+    settings: AppSettingsState,
+    appVersion: String,
+    reliabilityBlocked: Boolean,
+): String =
     when (category) {
         SettingsCategory.DISPLAY -> listOf(
             stringResource(
@@ -1495,6 +1488,13 @@ private fun categorySummary(category: SettingsCategory, settings: AppSettingsSta
         } else {
             stringResource(R.string.settings_alarm_summary_off)
         }
+        SettingsCategory.RELIABILITY -> stringResource(
+            if (reliabilityBlocked) {
+                R.string.settings_reliability_summary_check
+            } else {
+                R.string.settings_reliability_summary_ok
+            },
+        )
         SettingsCategory.CAR -> stringResource(
             if (settings.autoPlayOnAndroidAutoConnect) R.string.settings_auto_on else R.string.settings_auto_off,
         )
@@ -2044,33 +2044,6 @@ private fun rememberAppVersion(context: Context): String {
 private fun defaultFavoritesExportFileName(): String {
     val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
     return "radiowave-favorites-$date.json"
-}
-
-private fun isBatteryOptimizationExcluded(context: Context): Boolean {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
-    val powerManager = context.getSystemService(PowerManager::class.java) ?: return false
-    return powerManager.isIgnoringBatteryOptimizations(context.packageName)
-}
-
-private fun requestDisableBatteryOptimization(context: Context) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
-    val packageUri = Uri.parse("package:${context.packageName}")
-    val requestIntent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    val listIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    runCatching {
-        context.startActivity(requestIntent)
-    }.onFailure {
-        runCatching { context.startActivity(listIntent) }
-    }
-}
-
-private fun openBatteryOptimizationSettings(context: Context) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
-    val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    runCatching { context.startActivity(intent) }
 }
 
 private fun startActivitySafely(context: Context, intent: Intent): Boolean {

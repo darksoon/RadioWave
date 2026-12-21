@@ -53,6 +53,8 @@ object AppSettings {
     const val KEY_ALARM_SNOOZE_MINUTES = "alarm_snooze_minutes"
     // Media volume (percent) the alarm sets; restored on "Off".
     const val KEY_ALARM_VOLUME_PERCENT = "alarm_volume_percent"
+    // Alarm prefers the built-in speaker even with headphones / Bluetooth connected.
+    const val KEY_ALARM_SPEAKER = "alarm_speaker"
     const val KEY_RESTORE_LAST_VIEW = "restore_last_view"
     const val KEY_LAST_VIEW_ROUTE = "last_view_route"
     const val KEY_LAST_VIEW_PLAYER_OPEN = "last_view_player_open"

@@ -18,6 +18,10 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Re-register the alarm after a reboot (AlarmManager forgets alarms). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Radio alarm: full-screen alarm over the lock screen (AlarmRingingActivity). From
+         Android 14 on Play grants it only to alarm/calling apps; otherwise the user can switch
+         it on, and without it the alarm shows as a heads-up notification. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <!-- Package visibility (Android 11+) for androidx.car.app CarConnection: it reads
          the connection state from a ContentProvider hosted by the Android Auto app. -->
@@ -94,6 +98,19 @@
             android:name="de.darksoon.radiowave.auto.AlarmToneService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <!-- Radio alarm: full-screen alarm over the lock screen. Own task, not in recents,
+             so it never brings the rest of the app over the lock screen. -->
+        <activity
+            android:name=".AlarmRingingActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/Theme.RadioWave"
+            tools:targetApi="27" />
 
         <!-- Radio alarm: "Off" in the "Snoozing until …" notification. -->
         <receiver

@@ -52,4 +52,11 @@
     <!-- Voice search: "Hey Google, spiele … auf RadioWave" (MEDIA_PLAY_FROM_SEARCH) -->
     <string name="voice_no_station_for">No station found for “%1$s”</string>
     <string name="voice_nothing_to_resume">No station played yet – pick a station first</string>
+    <!-- Full-screen radio alarm on the lock screen (AlarmRingingActivity). -->
+    <string name="alarm_screen_title">Radio alarm</string>
+    <string name="alarm_screen_starting">Starting the station…</string>
+    <string name="alarm_screen_playing">Good morning! Your radio alarm is playing.</string>
+    <string name="alarm_screen_tone">The station could not be reached, the alarm tone is ringing instead.</string>
+    <string name="alarm_screen_snooze">Snooze · %1$d min</string>
+    <string name="alarm_screen_off">Turn off</string>
 </resources>

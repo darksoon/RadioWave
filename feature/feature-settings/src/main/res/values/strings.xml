@@ -104,9 +104,6 @@
     <string name="settings_song_history_cleared">Song history cleared</string>
     <string name="settings_battery_optimization_title">Battery optimization</string>
     <string name="settings_battery_optimization_disabled">Disabled for RadioWave. Background playback is better protected.</string>
-    <string name="settings_battery_optimization_enabled">Enabled. Can aggressively stop background audio on some devices.</string>
-    <string name="settings_battery_check_again">Check again</string>
-    <string name="settings_battery_set_exception">Set exception</string>
     <string name="settings_battery_settings">Battery settings</string>
     <string name="settings_station_cache_cleared">Station cache cleared</string>
     <string name="settings_station_cache_cleared_mirror_kept">Search and cover cache cleared. The offline directory is kept – to remove it, turn it off and clear the cache again.</string>
@@ -255,4 +252,41 @@
         <item quantity="one">%1$d minute</item>
         <item quantity="other">%1$d minutes</item>
     </plurals>
+    <!-- Radio alarm: missed alarm, full screen, speaker, link to "Background & alarm". -->
+    <string name="settings_alarm_missed_title">Missed alarm</string>
+    <string name="settings_alarm_missed_dismiss">Got it</string>
+    <string name="settings_alarm_fullscreen_title">Show the alarm on the lock screen</string>
+    <string name="settings_alarm_fullscreen_subtitle">Without the “Full-screen notifications” access the alarm only appears as a notification, not as a full screen with big buttons.</string>
+    <string name="settings_alarm_speaker_title">Wake over the speaker</string>
+    <string name="settings_alarm_speaker_subtitle">The radio plays over the phone\'s speaker even when headphones or Bluetooth are connected. Most devices follow this, some send the sound to the connected device anyway. The fallback alarm tone always rings on the speaker too.</string>
+    <string name="settings_alarm_reliability_title">Does the alarm ring reliably?</string>
+    <string name="settings_alarm_reliability_subtitle">Some phones stop apps in the background. Check the battery and background settings for RadioWave.</string>
+    <string name="settings_alarm_reliability_action">Setup help</string>
+    <!-- "Background & alarm" page. -->
+    <string name="settings_reliability_category">Background &amp; alarm</string>
+    <string name="settings_reliability_summary_ok">Everything set up</string>
+    <string name="settings_reliability_summary_check">Check recommended</string>
+    <string name="settings_reliability_intro">So that the radio alarm rings and the radio keeps playing in the background, Android must not stop RadioWave. Here you see what is set and can open the matching system page.</string>
+    <string name="settings_reliability_allow">Allow</string>
+    <string name="settings_reliability_notifications_title">Notifications</string>
+    <string name="settings_reliability_notifications_ok">Allowed. The alarm can show “Snooze” and “Off”.</string>
+    <string name="settings_reliability_notifications_problem">Off. The alarm can\'t show its buttons, and the alarm tone has no way to stop it.</string>
+    <string name="settings_reliability_exact_title">Alarms &amp; reminders</string>
+    <string name="settings_reliability_exact_ok">Allowed. The alarm rings on time.</string>
+    <string name="settings_reliability_exact_problem">Not allowed. Without it the radio alarm can\'t ring at all.</string>
+    <string name="settings_reliability_fullscreen_title">Full-screen notifications</string>
+    <string name="settings_reliability_fullscreen_ok">Allowed. The ringing alarm fills the lock screen.</string>
+    <string name="settings_reliability_fullscreen_problem">Not allowed. The alarm still rings, but only as a notification.</string>
+    <string name="settings_reliability_battery_problem">Optimized. Usually fine for the alarm; on some phones it stops the radio in the background. Choose “Don\'t optimize” / “Unrestricted” for RadioWave in the list.</string>
+    <string name="settings_reliability_background_title">Background activity</string>
+    <string name="settings_reliability_background_ok">Not restricted.</string>
+    <string name="settings_reliability_background_problem">Restricted. Android may stop RadioWave in the background, the alarm can fail. Set battery usage to “Unrestricted” in the app info.</string>
+    <string name="settings_reliability_open_app_settings">App info</string>
+    <string name="settings_reliability_vendor_title">Tip for %1$s</string>
+    <string name="settings_reliability_vendor_xiaomi">MIUI/HyperOS stops apps hard: turn on “Autostart” for RadioWave, set “Battery saver” to “No restrictions” and lock the app in the recent apps.</string>
+    <string name="settings_reliability_vendor_huawei">EMUI stops apps hard: under Battery → App launch set RadioWave to “Manage manually” and allow all three options.</string>
+    <string name="settings_reliability_vendor_samsung">One UI can put apps to sleep: under Battery → Background usage limits make sure RadioWave is not under “Sleeping apps” or “Deep sleeping apps” and add it to “Never sleeping apps”.</string>
+    <string name="settings_reliability_vendor_oneplus">OxygenOS can stop apps: set the app\'s battery optimization to “Don\'t optimize” and lock RadioWave in the recent apps.</string>
+    <string name="settings_reliability_vendor_link">Step-by-step guide (dontkillmyapp.com)</string>
+    <string name="settings_reliability_footer">RadioWave only reads these settings and opens the system pages; it changes nothing by itself. The guide link opens an external website in your browser.</string>
 </resources>

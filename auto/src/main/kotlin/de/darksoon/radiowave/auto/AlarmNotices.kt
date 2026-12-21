@@ -69,6 +69,8 @@ internal object AlarmNotices {
             // Backstop; the watcher in RadioAlarmRequests normally ends it first.
             .setTimeoutAfter(PLAYING_NOTICE_MS + 60_000L)
             .setDeleteIntent(receiverIntent(context, AlarmActionReceiver.ACTION_PLAYING_DISMISS))
+            // Tap: the full-screen alarm with big "Snooze" / "Off" buttons.
+            .setContentIntent(AlarmRinging.activityIntent(context))
             .addAction(
                 0,
                 context.getString(R.string.alarm_notification_snooze, snoozeMinutes),

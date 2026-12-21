@@ -12,6 +12,7 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import de.darksoon.radiowave.core.model.AlarmSchedule
 import de.darksoon.radiowave.core.player.AlarmScheduler
+import de.darksoon.radiowave.core.player.AlarmSpeakerRoute
 import de.darksoon.radiowave.core.player.AlarmVolumeStore
 import de.darksoon.radiowave.core.player.RadioPlayerManager
 
@@ -57,6 +58,8 @@ class AlarmActionReceiver : BroadcastReceiver() {
         internal fun playing(context: Context, command: AlarmCommand, stopRadio: () -> Unit) {
             val phase = if (AlarmNotices.isPlaying(context)) AlarmPhase.PLAYING else AlarmPhase.IDLE
             val step = AlarmFlow.step(phase, command)
+            // The full-screen alarm closes: the playing phase ends with every command here.
+            if (AlarmRinging.state.value?.phase == AlarmRinging.Phase.PLAYING) AlarmRinging.set(null)
             if (phase == AlarmPhase.IDLE) {
                 // A stale button (the phase already ended): just tidy up.
                 AlarmNotices.removeAlarmNotification(context)
@@ -65,6 +68,9 @@ class AlarmActionReceiver : BroadcastReceiver() {
             AlarmNotices.endPlaying(context)
             perform(context, step, AlarmNotices.playingSnoozeMinutes(context), stopRadio)
         }
+
+        /** True unless [step] ends only the alarm and leaves its station playing. */
+        internal fun radioEnds(step: AlarmStep): Boolean = step.stopRadio || step.snooze || step.endService
 
         /** The effects of [step] that don't belong to the foreground service. */
         internal fun perform(context: Context, step: AlarmStep, snoozeMinutes: Int, stopRadio: () -> Unit) {
@@ -86,6 +92,9 @@ class AlarmActionReceiver : BroadcastReceiver() {
                 }
             }
             if (step.restoreVolume) AlarmVolumeStore.restore(context)
+            // The alarm is over. If its station keeps playing (notification swiped away or
+            // timed out) the speaker stays until the radio stops (AlarmSpeakerRoute's listener).
+            if (step.next == AlarmPhase.IDLE && radioEnds(step)) AlarmSpeakerRoute.release()
         }
     }
 }
