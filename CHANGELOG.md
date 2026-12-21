@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- Android Auto showed "content could not be loaded" since 1.0.23: after the Media3 update the car (and the Assistant, Bluetooth and the media notification) was connected without permission to browse or control playback. All allowed controllers get full access again.
+- Android Auto: browsing and search never fail anymore; if a list can't be loaded in time (no or slow connection on a first start) the car shows "Couldn't load — check connection" after at most 9 seconds instead of an error screen.
+- Voice command "play RadioWave" without a station name and with nothing played yet starts the most popular station instead of reporting that nothing can be resumed.
+
 ## [1.0.23] - 2026-12-21
 
 1.0.22 was never published; its changes ship in 1.0.23 together with 1.0.21, which did not reach users before it was replaced.

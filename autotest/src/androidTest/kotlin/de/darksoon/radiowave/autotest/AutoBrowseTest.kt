@@ -375,7 +375,9 @@ class AutoBrowseTest {
                         .forEach { queue += it.mediaId to depth + 1 }
                 }
             }
-            await("media3 search ''") { browser.search("", params) }
+            // An empty query is refused by the Media3 client itself (IllegalArgumentException).
+            runCatching { await("media3 search ''") { browser.search("", params) } }
+                .onFailure { log("media3 search '': rejected by the client ($it)") }
             for (query in listOf("swr3")) {
                 val searched = await("media3 search '$query'") { browser.search(query, params) }
                 if (searched != null) {
