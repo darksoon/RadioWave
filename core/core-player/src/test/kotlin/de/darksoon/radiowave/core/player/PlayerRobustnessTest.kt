@@ -12,11 +12,22 @@ import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
 import de.darksoon.radiowave.core.player.preload.PreloadedRedirects
 import de.darksoon.radiowave.core.player.visualizer.AudioVisualizerTap
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist
+import androidx.media3.exoplayer.hls.playlist.HlsPlaylistParser
+import de.darksoon.radiowave.core.model.PlayerNotice
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import org.robolectric.shadows.ShadowSystemClock
+import java.lang.reflect.Proxy
+import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -105,5 +116,125 @@ class PlayerRobustnessTest {
         assertEquals(AppSettings.BUFFER_LARGE, controller.testSelectedBufferProfile("s1"))
         // Other stations keep the user's profile.
         assertEquals(AppSettings.BUFFER_MEDIUM, controller.testSelectedBufferProfile("s2"))
+    }
+
+    // ---- silence ----
+
+    /** A session player that plays (READY + playWhenReady); everything else returns defaults. */
+    private fun playingPlayer(): Player = Proxy.newProxyInstance(
+        Player::class.java.classLoader,
+        arrayOf(Player::class.java),
+    ) { _, method, _ ->
+        when (method.name) {
+            "isPlaying", "getPlayWhenReady" -> true
+            "getPlaybackState" -> Player.STATE_READY
+            else -> when (method.returnType) {
+                java.lang.Boolean.TYPE -> false
+                Integer.TYPE -> 0
+                java.lang.Long.TYPE -> 0L
+                java.lang.Float.TYPE -> 0f
+                else -> null
+            }
+        }
+    } as Player
+
+    @Test fun `first silence switches the stream, the second only shows a notice`() = runTest {
+        val controller = createController()
+        controller.testSetPlayerState(PlayerState(currentStation = station, isPlaying = true))
+
+        controller.testHandleStreamSilence(playingPlayer())
+        assertTrue("failover started", controller.testIsStreamFailoverActive())
+        assertTrue(controller.playerState.value.isLoading)
+        assertNull(controller.playerState.value.notice)
+        // A silent stream is no failed start: the URL keeps a clean record.
+        assertNull(health.stats(station.streamUrl))
+
+        advanceUntilIdle()
+        controller.testSetPlayerState(controller.playerState.value.copy(isPlaying = true, isLoading = false, isBuffering = false))
+        controller.testHandleStreamSilence(playingPlayer())
+        assertFalse("no second failover", controller.testIsStreamFailoverActive())
+        assertEquals(PlayerNotice.SilentStream, controller.playerState.value.notice)
+    }
+
+    @Test fun `stale silence report of an earlier stream is ignored`() = runTest {
+        val controller = createController()
+        controller.testSetPlayerState(PlayerState(currentStation = station, isPlaying = true))
+
+        controller.testHandleStreamSilence(playingPlayer(), stale = true)
+
+        assertFalse(controller.testIsStreamFailoverActive())
+        assertFalse(controller.playerState.value.isLoading)
+    }
+
+    @Test fun `silence while muted does nothing`() = runTest {
+        val controller = createController()
+        controller.testSetPlayerState(PlayerState(currentStation = station, isPlaying = true, isMuted = true))
+
+        controller.testHandleStreamSilence(playingPlayer())
+
+        assertFalse(controller.testIsStreamFailoverActive())
+        assertNull(controller.playerState.value.notice)
+    }
+
+    // ---- HLS #EXTINF ----
+
+    private fun playlist(title: String): HlsMediaPlaylist {
+        val text = """
+            #EXTM3U
+            #EXT-X-VERSION:3
+            #EXT-X-TARGETDURATION:10
+            #EXT-X-MEDIA-SEQUENCE:1
+            #EXTINF:10,$title
+            seg1.aac
+            #EXTINF:10,$title
+            seg2.aac
+        """.trimIndent()
+        return HlsPlaylistParser().parse(
+            android.net.Uri.parse("https://example.test/live.m3u8"),
+            text.byteInputStream(),
+        ) as HlsMediaPlaylist
+    }
+
+    @Test fun `extinf title is used only after a grace period without ID3`() = runTest {
+        val controller = createController()
+        controller.testSetPlayerState(PlayerState(currentStation = station, isPlaying = true))
+        val list = playlist("Band - Song")
+
+        controller.testUseHlsPlaylistTitle(list, 0L)
+        controller.testUseHlsPlaylistTitle(list, 0L)
+        assertNull("still in the grace period", controller.playerState.value.metadata)
+
+        controller.testUseHlsPlaylistTitle(list, 0L)
+        assertEquals("Song", controller.playerState.value.metadata?.title)
+    }
+
+    @Test fun `ID3 titles win over extinf`() = runTest {
+        val controller = createController()
+        controller.testSetPlayerState(PlayerState(currentStation = station, isPlaying = true))
+        controller.testOnInStreamMetadata(
+            Metadata(TextInformationFrame("TIT2", null, listOf("Real Song")), TextInformationFrame("TPE1", null, listOf("Real Band"))),
+        )
+        val list = playlist("Other - Thing")
+
+        repeat(4) { controller.testUseHlsPlaylistTitle(list, 0L) }
+
+        assertEquals("Real Song", controller.playerState.value.metadata?.title)
+    }
+
+    // ---- low-load throttle ----
+
+    @Test fun `in low-load mode a title inside the throttle window is delivered afterwards`() = runTest {
+        val controller = createController()
+        controller.testSetLowLoadMode(true)
+        controller.testSetPlayerState(PlayerState(currentStation = station, isPlaying = true))
+
+        controller.testOfferStreamTitle("Band - One")
+        assertEquals("One", controller.playerState.value.metadata?.title)
+        controller.testOfferStreamTitle("Band - Two")
+        assertEquals("throttled for now", "One", controller.playerState.value.metadata?.title)
+
+        ShadowSystemClock.advanceBy(Duration.ofMillis(3_000))
+        advanceTimeBy(3_000)
+        assertEquals("delivered after the window", "Two", controller.playerState.value.metadata?.title)
     }
 }

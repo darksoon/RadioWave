@@ -14,8 +14,11 @@ import javax.inject.Singleton
  * phone; it lives in a private SharedPreferences file (no Room table).
  *
  *  1. **Start reliability per stream URL** — successful starts (the URL reached READY) and
- *     failures (the URL was given up for another variant or a reconnect). Used to prefer
- *     the most reliable variant when a station has several ([isUnreliable], [score]).
+ *     failed starts (given up before it ever played; drop-outs after READY and silent
+ *     streams do not count). Used to prefer the most reliable variant when a station has
+ *     several ([isUnreliable], [score]). Records fade: one not touched for [STATS_TTL_MS]
+ *     is ignored, and "unreliable" lasts only [UNRELIABLE_TTL_MS] after the last failure,
+ *     so a stream that was broken for a while gets a new chance.
  *  2. **Adaptive buffer per station** — a station that ran its buffer dry at least
  *     [REBUFFER_LIMIT] times within [REBUFFER_WINDOW_MS] gets the larger buffer profile on
  *     its next start, remembered for [BOOST_TTL_MS] ([recordRebuffer], [isBufferBoosted]).
@@ -52,10 +55,18 @@ class StreamHealthStore internal constructor(
     @Synchronized
     fun recordStartFailure(url: String) = update(url) { it.copy(failures = (it.failures + 1).coerceAtMost(MAX_COUNT)) }
 
+    /** Loads the file once, off the main thread (called from a background dispatcher). */
+    @Synchronized
+    fun prewarm() {
+        loadStats()
+        loadBoosts()
+    }
+
     @Synchronized
     fun stats(url: String): UrlStats? {
         loadStats()
-        return stats[key(url)]
+        val s = stats[key(url)] ?: return null
+        return s.takeIf { wallClock() - it.updatedAtMs <= STATS_TTL_MS }
     }
 
     /** Laplace-smoothed success rate, 0.5 for a stream that was never tried. */
@@ -64,9 +75,10 @@ class StreamHealthStore internal constructor(
         return (s.successes + 1.0) / (s.successes + s.failures + 2.0)
     }
 
-    /** Failed clearly more often than it worked, and not just once. */
+    /** Failed clearly more often than it worked, not just once, and within the last day. */
     fun isUnreliable(url: String): Boolean {
         val s = stats(url) ?: return false
+        if (wallClock() - s.updatedAtMs > UNRELIABLE_TTL_MS) return false
         return s.failures >= UNRELIABLE_MIN_FAILURES && s.failures > s.successes * 2
     }
 
@@ -74,7 +86,9 @@ class StreamHealthStore internal constructor(
         if (url.isBlank()) return
         loadStats()
         val k = key(url)
-        val next = change(stats[k] ?: UrlStats(0, 0, 0L)).copy(updatedAtMs = wallClock())
+        // An expired record starts from zero instead of carrying old failures along.
+        val current = stats[k]?.takeIf { wallClock() - it.updatedAtMs <= STATS_TTL_MS } ?: UrlStats(0, 0, 0L)
+        val next = change(current).copy(updatedAtMs = wallClock())
         stats[k] = next
         if (stats.size > MAX_URL_ENTRIES) {
             stats.entries.sortedBy { it.value.updatedAtMs }
@@ -167,6 +181,8 @@ class StreamHealthStore internal constructor(
         private const val MAX_URL_ENTRIES = 300
         private const val MAX_BOOST_ENTRIES = 100
         internal const val UNRELIABLE_MIN_FAILURES = 3
+        internal const val STATS_TTL_MS = 21L * 24 * 60 * 60_000L
+        internal const val UNRELIABLE_TTL_MS = 24L * 60 * 60_000L
         internal const val REBUFFER_LIMIT = 2
         internal const val REBUFFER_WINDOW_MS = 10 * 60_000L
         internal const val BOOST_TTL_MS = 3L * 24 * 60 * 60_000L

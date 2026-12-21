@@ -66,9 +66,21 @@ class StreamRobustnessPolicyTest {
         assertEquals(AppSettings.BUFFER_LARGE, selectBufferProfile(AppSettings.BUFFER_SMALL, false, false, true))
         assertEquals(AppSettings.BUFFER_LARGE, selectBufferProfile(AppSettings.BUFFER_LARGE, false, false, false))
         assertEquals(AppSettings.BUFFER_SMALL, selectBufferProfile(AppSettings.BUFFER_LARGE, true, false, false))
-        // Android Auto / thermal: a station that keeps running dry still gets the large buffer.
-        assertEquals(AppSettings.BUFFER_LARGE, selectBufferProfile(AppSettings.BUFFER_MEDIUM, true, false, true))
+        // Android Auto / thermal: SMALL stays, no boost (and so no player rebuild when zapping).
+        assertEquals(AppSettings.BUFFER_SMALL, selectBufferProfile(AppSettings.BUFFER_MEDIUM, true, false, true))
+        assertEquals(AppSettings.BUFFER_SMALL, selectBufferProfile(AppSettings.BUFFER_LARGE, true, true, true))
         assertEquals(AppSettings.BUFFER_MEDIUM, selectBufferProfile("unknown", false, false, false))
+    }
+
+    @Test fun `rebuffer counts only with validated internet and outside settling times`() {
+        val now = 1_000_000L
+        assertTrue(shouldCountRebuffer(now, lastNetworkChangeMs = 0L, lastResumeMs = 0L, networkValidated = true))
+        assertFalse("no validated network", shouldCountRebuffer(now, 0L, 0L, networkValidated = false))
+        assertFalse("network state unknown", shouldCountRebuffer(now, 0L, 0L, networkValidated = null))
+        assertFalse("just after a network change", shouldCountRebuffer(now, now - 29_000L, 0L, true))
+        assertTrue(shouldCountRebuffer(now, now - 31_000L, 0L, true))
+        assertFalse("just after a resume", shouldCountRebuffer(now, 0L, now - 9_000L, true))
+        assertTrue(shouldCountRebuffer(now, 0L, now - 11_000L, true))
     }
 
     // ---- silence ----
@@ -100,6 +112,33 @@ class StreamRobustnessPolicyTest {
     }
 
     // ---- reliability ----
+
+    @Test fun `only a failed start with working internet is recorded`() {
+        assertTrue(shouldRecordStartFailure(streamReachedReady = false, networkValidated = true, silent = false))
+        assertTrue("unknown network still counts", shouldRecordStartFailure(false, null, false))
+        assertFalse("drop-out after READY", shouldRecordStartFailure(true, true, false))
+        assertFalse("no internet", shouldRecordStartFailure(false, false, false))
+        assertFalse("silent stream", shouldRecordStartFailure(false, true, silent = true))
+    }
+
+    @Test fun `unreliable mark expires after a day, records after three weeks`() {
+        val store = store()
+        val url = "https://a.test/stream"
+        repeat(3) { store.recordStartFailure(url) }
+        assertTrue(store.isUnreliable(url))
+
+        wallMs += StreamHealthStore.UNRELIABLE_TTL_MS + 1
+        assertFalse("new chance after a day", store.isUnreliable(url))
+        assertEquals(3, store.stats(url)?.failures)
+
+        wallMs += StreamHealthStore.STATS_TTL_MS
+        assertEquals(null, store.stats(url))
+        assertEquals(0.5, store.score(url), 0.0001)
+        // An expired record starts from zero.
+        store.recordStartFailure(url)
+        assertEquals(1, store.stats(url)?.failures)
+        assertFalse(store.isUnreliable(url))
+    }
 
     @Test fun `start statistics decide reliability`() {
         val store = store()

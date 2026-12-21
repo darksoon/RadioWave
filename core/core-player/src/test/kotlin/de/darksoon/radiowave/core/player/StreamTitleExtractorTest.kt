@@ -101,4 +101,35 @@ class StreamTitleExtractorTest {
         assertNull(StreamTitleExtractor.fromHlsSegmentTitle("1734567890"))
         assertNull(StreamTitleExtractor.fromHlsSegmentTitle("segment_00042.aac"))
     }
+
+    @Test fun `extinf needs a key value title or an artist - title separator`() {
+        assertNull(StreamTitleExtractor.fromHlsSegmentTitle("Morning Show"))
+        assertNull(StreamTitleExtractor.fromHlsSegmentTitle("Live"))
+        assertNull(StreamTitleExtractor.fromHlsSegmentTitle("Radio - Live Stream"))
+        assertNull(StreamTitleExtractor.fromHlsSegmentTitle("Werbung - Spot 3"))
+        assertNull(StreamTitleExtractor.fromHlsSegmentTitle("Advertisement - Commercial break"))
+        assertNull(StreamTitleExtractor.fromHlsSegmentTitle("Station - audio segment 12"))
+        assertNull(StreamTitleExtractor.fromHlsSegmentTitle("offset=0,duration=10"))
+        assertNull(StreamTitleExtractor.fromHlsSegmentTitle("a=b - c=d"))
+        assertEquals("Madness - Our House", StreamTitleExtractor.fromHlsSegmentTitle("Madness - Our House"))
+    }
+
+    @Test fun `iHeart song_spot other than M is no song`() {
+        assertNull(StreamTitleExtractor.fromHlsSegmentTitle("title=\"Big Sale\",artist=\"Store\",song_spot=\"T\""))
+        assertEquals(
+            "Band - Song",
+            StreamTitleExtractor.fromHlsSegmentTitle("title=\"Song\",artist=\"Band\",song_spot=\"M\""),
+        )
+        val ad = Metadata(text("TIT2", "Big Sale"), text("TPE1", "Store"), text("TXXX", "F", description = "song_spot"))
+        assertNull(StreamTitleExtractor.fromMetadata(ad))
+        val packedAd = Metadata(text("TIT2", "title=\"Big Sale\",song_spot=\"T\""))
+        assertNull(StreamTitleExtractor.fromMetadata(packedAd))
+    }
+
+    @Test fun `apostrophes inside StreamTitle are kept`() {
+        assertEquals("Journey - Don't Stop Believin'", StreamTitleExtractor.streamTitleFromRaw("StreamTitle='Journey - Don't Stop Believin'';StreamUrl='';"))
+        assertEquals("Queen - Don't Stop Me Now", StreamTitleExtractor.streamTitleFromRaw("StreamTitle='Queen - Don't Stop Me Now'"))
+        val metadata = Metadata(PrivFrame("radio", "StreamTitle='Queen - Don't Stop Me Now';".toByteArray()))
+        assertEquals("Queen - Don't Stop Me Now", StreamTitleExtractor.fromMetadata(metadata))
+    }
 }

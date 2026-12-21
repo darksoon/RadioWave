@@ -58,13 +58,9 @@ internal class VisualizerAudioProcessor(
             captureSamples(inputBuffer.duplicate().order(ByteOrder.nativeOrder()))
         }
         silenceMeter?.let { meter ->
+            // Absolute reads only: no duplicate() per buffer.
             val format = inputAudioFormat
-            meter.process(
-                inputBuffer.duplicate().order(ByteOrder.nativeOrder()),
-                format.encoding,
-                format.channelCount,
-                format.sampleRate,
-            )
+            meter.process(inputBuffer, format.encoding, format.channelCount, format.sampleRate)
         }
         // Pass-through: the stream is played exactly as decoded.
         val output = replaceOutputBuffer(inputBuffer.remaining())

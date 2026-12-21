@@ -100,4 +100,35 @@ class SilenceMeterTest {
         // The audio itself passes through untouched.
         assertEquals(size, processor.output.remaining())
     }
+
+    @Test fun `reset moves the generation on, rearm reports a continuing silence again`() {
+        val meter = SilenceMeter(silenceSeconds = 1.0)
+        var reportedGeneration = -1L
+        meter.onSilence = { reportedGeneration = it }
+        meter.process(pcm16(rate * 2), C.ENCODING_PCM_16BIT, 2, rate)
+        val first = reportedGeneration
+        assertEquals(meter.generation, first)
+
+        meter.reset()
+        assertEquals(first + 1, meter.generation)
+
+        // Silence goes on: without rearm no second report, with rearm one more.
+        reportedGeneration = -1L
+        meter.process(pcm16(rate * 2), C.ENCODING_PCM_16BIT, 2, rate)
+        assertEquals(meter.generation, reportedGeneration)
+        reportedGeneration = -1L
+        meter.process(pcm16(rate * 2), C.ENCODING_PCM_16BIT, 2, rate)
+        assertEquals("already reported", -1L, reportedGeneration)
+        meter.rearm()
+        meter.process(pcm16(rate * 2), C.ENCODING_PCM_16BIT, 2, rate)
+        assertEquals(meter.generation, reportedGeneration)
+    }
+
+    @Test fun `meter does not move the buffer position`() {
+        val meter = SilenceMeter(silenceSeconds = 1.0)
+        val buffer = pcm16(rate / 4)
+        val before = buffer.position() to buffer.limit()
+        meter.process(buffer, C.ENCODING_PCM_16BIT, 2, rate)
+        assertEquals(before, buffer.position() to buffer.limit())
+    }
 }

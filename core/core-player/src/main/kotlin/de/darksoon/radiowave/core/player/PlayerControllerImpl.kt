@@ -35,6 +35,7 @@ import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.hls.HlsManifest
+import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -198,8 +199,11 @@ class PlayerControllerImpl @Inject constructor(
     // Digital-silence detection, fed by the audio processor (no timer, see SilenceMeter).
     // The callbacks come from the audio thread and are handed to the main thread here.
     private val silenceMeter = SilenceMeter().apply {
-        onSilence = { controllerScope.launch { handleStreamSilence() } }
-        onSoundResumed = { controllerScope.launch { clearSilenceNotice() } }
+        val meter = this
+        onSilence = { generation -> controllerScope.launch { handleStreamSilence(generation) } }
+        onSoundResumed = { generation ->
+            controllerScope.launch { if (generation == meter.generation) clearSilenceNotice() }
+        }
     }
     // Silence recovery is tried once per playback session (start or manual resume); a second
     // silent phase only shows a notice.
@@ -210,6 +214,16 @@ class PlayerControllerImpl @Inject constructor(
     // Last playback state seen by the listener, to tell a rebuffer (READY → BUFFERING) from
     // a start.
     private var lastObservedPlaybackState = Player.STATE_IDLE
+    // Rebuffers right after a network change or a resume are expected, not the station's
+    // fault (see shouldCountRebuffer).
+    private var lastNetworkChangeAtElapsedMs = 0L
+    private var lastResumeAtElapsedMs = 0L
+    // HLS #EXTINF titles: playlist refreshes seen without ICY/ID3/Vorbis titles.
+    private var hlsRefreshesWithoutTitleSource = 0
+    // Low-load metadata throttle: the newest title that arrived inside the window, offered
+    // again once the window ends (trailing throttle) instead of being dropped.
+    private var throttledStreamTitle: String? = null
+    private var throttledStreamTitleJob: Job? = null
     private var analyticsListener: AnalyticsListener? = null
     // The EQ follows the output route (off on Bluetooth): checked on device callbacks and
     // every few seconds while playing.
@@ -313,6 +327,7 @@ class PlayerControllerImpl @Inject constructor(
             controllerScope.launch {
                 networkLossObserved = true
                 defaultNetworkValidated = false
+                lastNetworkChangeAtElapsedMs = SystemClock.elapsedRealtime()
                 evictStreamConnections()
             }
         }
@@ -322,6 +337,8 @@ class PlayerControllerImpl @Inject constructor(
     override val playerState: StateFlow<PlayerState> = _playerState.asStateFlow()
 
     init {
+        // Reads the small stream-health file off the main thread before the first start.
+        controllerScope.launch(Dispatchers.IO) { runCatching { streamHealth.prewarm() } }
         controllerScope.launch {
             settingsState.map { it.allowMobileData }.distinctUntilChanged().collect {
                 if (exoPlayer?.playWhenReady == true || _playerState.value.isLoading) {
@@ -348,6 +365,7 @@ class PlayerControllerImpl @Inject constructor(
 
     private fun getOrCreatePlayer(): ExoPlayer {
         return exoPlayer ?: createPlayer(getSelectedBufferProfile(_playerState.value.currentStation?.uuid)).also { player ->
+            activeBaseBufferProfile = getSelectedBufferProfile(null)
             setupPlayerListeners(player)
             registerNetworkCallbackIfNeeded()
             registerAudioDeviceCallbackIfNeeded()
@@ -422,6 +440,9 @@ class PlayerControllerImpl @Inject constructor(
             .build()
             .also { activeBufferProfile = bufferProfile }
     }
+
+    // The profile the running player would have without the per-station boost.
+    private var activeBaseBufferProfile: String? = null
 
     private fun getSelectedBufferProfile(stationUuid: String?): String =
         selectBufferProfile(
@@ -512,6 +533,14 @@ class PlayerControllerImpl @Inject constructor(
     private fun recreatePlayerForBufferProfileIfNeeded(stationUuid: String?) {
         val selectedProfile = getSelectedBufferProfile(stationUuid)
         if (activeBufferProfile == null || activeBufferProfile == selectedProfile) return
+        // A difference that only comes from the adaptive per-station boost does not justify
+        // tearing down a player that is still running (zapping between stations): the boost
+        // then applies at the next start from a stopped player. Settings changes (Android
+        // Auto, thermal mode, buffer setting) still rebuild as before.
+        val playerRunning = exoPlayer?.let {
+            it.playWhenReady && (it.playbackState == Player.STATE_READY || it.playbackState == Player.STATE_BUFFERING)
+        } == true
+        if (playerRunning && activeBaseBufferProfile == getSelectedBufferProfile(null)) return
 
         // Detach listener BEFORE release so it doesn't get callbacks during teardown.
         exoPlayer?.let { p -> exoPlayerListener?.let { p.removeListener(it) } }
@@ -540,6 +569,7 @@ class PlayerControllerImpl @Inject constructor(
         exoPlayerListener?.let { player.removeListener(it) }
         val listener = object : Player.Listener {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (playWhenReady) lastResumeAtElapsedMs = SystemClock.elapsedRealtime()
                 // MediaSession commands can reach ExoPlayer without togglePlayPause().
                 if (playWhenReady && blockPlaybackIfMobileDataForbidden()) return
                 if (playWhenReady &&
@@ -629,7 +659,13 @@ class PlayerControllerImpl @Inject constructor(
                             player.playWhenReady &&
                             currentStreamReachedReady &&
                             !isInternalRestartInProgress &&
-                            !isStopping
+                            !isStopping &&
+                            shouldCountRebuffer(
+                                nowMs = SystemClock.elapsedRealtime(),
+                                lastNetworkChangeMs = lastNetworkChangeAtElapsedMs,
+                                lastResumeMs = lastResumeAtElapsedMs,
+                                networkValidated = defaultNetworkValidated,
+                            )
                         ) {
                             onRebufferDuringPlayback()
                         }
@@ -742,7 +778,9 @@ class PlayerControllerImpl @Inject constructor(
             }
 
             override fun onMediaMetadataChanged(metadata: MediaMetadata) {
-                if (isLowLoadModeEnabled() && !canProcessMetadataUpdateNow()) {
+                // Low-load throttle: checked, but the window is only taken when something is
+                // actually applied below — an echo must not block the next in-stream title.
+                if (metadataThrottleRemainingMs() > 0L) {
                     return
                 }
                 val station = _playerState.value.currentStation
@@ -809,6 +847,7 @@ class PlayerControllerImpl @Inject constructor(
                     )
                 }
                 if (!changed) return
+                markMetadataUpdateProcessed()
                 publishNowPlayingMetadata()
                 scheduleCoverArtFetch()
             }
@@ -867,22 +906,36 @@ class PlayerControllerImpl @Inject constructor(
      * HLS without ID3 titles: some packagers write the song into the `#EXTINF` line. On each
      * playlist refresh the segment at the playback position is looked up (no extra timer).
      */
-    private fun maybeUseHlsSegmentTitle(player: ExoPlayer) {
+    private fun maybeUseHlsSegmentTitle(player: Player) {
         if (streamTitleSourceSeen) return
         val manifest = player.currentManifest as? HlsManifest ?: return
-        val segments = manifest.mediaPlaylist.segments
+        useHlsPlaylistTitle(manifest.mediaPlaylist, player.currentPosition)
+    }
+
+    private fun useHlsPlaylistTitle(playlist: HlsMediaPlaylist, positionMs: Long) {
+        if (streamTitleSourceSeen) return
+        // Grace period: ID3 titles usually arrive with the first segments; only after
+        // [HLS_EXTINF_GRACE_REFRESHES] playlist refreshes without them is #EXTINF used.
+        hlsRefreshesWithoutTitleSource++
+        if (hlsRefreshesWithoutTitleSource <= HLS_EXTINF_GRACE_REFRESHES) return
+        val segments = playlist.segments
         if (segments.isEmpty()) return
-        val positionUs = player.currentPosition.coerceAtLeast(0L) * 1_000L
+        val positionUs = positionMs.coerceAtLeast(0L) * 1_000L
         val segment = segments.lastOrNull { it.relativeStartTimeUs <= positionUs } ?: segments.first()
         val title = StreamTitleExtractor.fromHlsSegmentTitle(segment.title) ?: return
         onStreamTitleCandidate(title)
     }
 
-    /** Remembers a stream URL as failed for this session and in the local reliability memory. */
-    private fun markStreamUrlFailed(url: String) {
+    /**
+     * Remembers a stream URL as failed for this session; a failed START (never reached READY,
+     * with working internet) also goes into the local reliability memory. Drop-outs after
+     * READY and silent streams say little about the URL and are not recorded there.
+     */
+    private fun markStreamUrlFailed(url: String, silent: Boolean = false) {
         failedStreamUrls.add(url)
-        // A device without working internet says nothing about the stream.
-        if (defaultNetworkValidated != false) streamHealth.recordStartFailure(url)
+        if (shouldRecordStartFailure(currentStreamReachedReady, defaultNetworkValidated, silent)) {
+            streamHealth.recordStartFailure(url)
+        }
     }
 
     /** The buffer ran empty during playback (not at the start). */
@@ -898,8 +951,10 @@ class PlayerControllerImpl @Inject constructor(
      * stream is treated like a failed one (next variant, or a reconnect of the same URL);
      * after that only [PlayerNotice.SilentStream] is shown.
      */
-    private fun handleStreamSilence() {
-        val player = exoPlayer ?: return
+    private fun handleStreamSilence(generation: Long, sessionPlayer: Player? = exoPlayer) {
+        // A report from before a reset (other station, restart, flush) is stale.
+        if (generation != silenceMeter.generation) return
+        val player = sessionPlayer ?: return
         val state = _playerState.value
         val station = state.currentStation ?: return
         val action = decideSilenceAction(
@@ -916,7 +971,8 @@ class PlayerControllerImpl @Inject constructor(
             recoveryAlreadyUsed = silenceRecoveryUsed,
         )
         when (action) {
-            SilenceAction.IGNORE -> Unit
+            // Count afresh: a silence that goes on is reported again once it can be handled.
+            SilenceAction.IGNORE -> silenceMeter.rearm()
             SilenceAction.NOTICE -> {
                 logWarning("Stream '${station.name}' is silent again; showing a notice only")
                 _playerState.update { it.copy(notice = PlayerNotice.SilentStream) }
@@ -925,7 +981,7 @@ class PlayerControllerImpl @Inject constructor(
                 logWarning("Stream '${station.name}' delivers only silence; trying another variant")
                 silenceRecoveryUsed = true
                 bufferingWatchdogJob?.cancel()
-                markStreamUrlFailed(station.streamUrl)
+                markStreamUrlFailed(station.streamUrl, silent = true)
                 _playerState.update {
                     it.copy(error = null, isPlaying = false, isBuffering = true, isLoading = true)
                 }
@@ -1069,7 +1125,26 @@ class PlayerControllerImpl @Inject constructor(
      * player, notification, Android Auto or the song history. Real song changes pass at once.
      */
     private fun onStreamTitleCandidate(rawTitle: String) {
-        if (isLowLoadModeEnabled() && !canProcessMetadataUpdateNow()) return
+        val waitMs = metadataThrottleRemainingMs()
+        if (waitMs > 0L) {
+            // Trailing throttle (low-load mode): keep the newest title and offer it when the
+            // window ends, so a song change inside the window is not lost.
+            throttledStreamTitle = rawTitle
+            if (throttledStreamTitleJob?.isActive != true) {
+                val stationUuid = _playerState.value.currentStation?.uuid
+                throttledStreamTitleJob = controllerScope.launch {
+                    delay(waitMs)
+                    val title = throttledStreamTitle ?: return@launch
+                    throttledStreamTitle = null
+                    if (_playerState.value.currentStation?.uuid != stationUuid) return@launch
+                    onStreamTitleCandidate(title)
+                }
+            }
+            return
+        }
+        throttledStreamTitle = null
+        throttledStreamTitleJob?.cancel()
+        markMetadataUpdateProcessed()
         val state = _playerState.value
         val station = state.currentStation
         val result = TitleStabilizer.offer(
@@ -1337,6 +1412,7 @@ class PlayerControllerImpl @Inject constructor(
     private fun handleDefaultNetworkValidated(validated: Boolean) {
         val previous = defaultNetworkValidated
         defaultNetworkValidated = validated
+        if (previous != null && previous != validated) lastNetworkChangeAtElapsedMs = SystemClock.elapsedRealtime()
         if (!validated) {
             networkLossObserved = true
             return
@@ -1567,6 +1643,7 @@ class PlayerControllerImpl @Inject constructor(
         val previous = lastDefaultNetwork
         lastDefaultNetwork = network
         if (previous != null && previous != network) {
+            lastNetworkChangeAtElapsedMs = SystemClock.elapsedRealtime()
             evictStreamConnections()
             attemptRecoveryAfterNetworkReturn(force = true)
         } else {
@@ -1646,6 +1723,7 @@ class PlayerControllerImpl @Inject constructor(
         cancelNetworkRetry()
         // A manual resume is a new playback session for the silence check, too.
         silenceRecoveryUsed = false
+        silenceMeter.rearm()
         clearSilenceNotice()
         isPermanentPlaybackFailure = false
         failedStreamUrls.clear()
@@ -2052,6 +2130,9 @@ class PlayerControllerImpl @Inject constructor(
         silenceRecoveryUsed = false
         silenceMeter.reset()
         streamTitleSourceSeen = false
+        hlsRefreshesWithoutTitleSource = 0
+        throttledStreamTitle = null
+        throttledStreamTitleJob?.cancel()
 
         if (blockPlaybackIfMobileDataForbidden(station)) return
 
@@ -2327,6 +2408,8 @@ class PlayerControllerImpl @Inject constructor(
         coverArtFetchJob?.cancel()
         streamTitleHoldJob?.cancel()
         pendingStreamTitle = null
+        throttledStreamTitleJob?.cancel()
+        throttledStreamTitle = null
         reconnectAttempts = 0
         playbackLostRecoveryAttempts = 0
         networkLossObserved = false
@@ -2363,6 +2446,8 @@ class PlayerControllerImpl @Inject constructor(
         coverArtFetchJob?.cancel()
         streamTitleHoldJob?.cancel()
         pendingStreamTitle = null
+        throttledStreamTitleJob?.cancel()
+        throttledStreamTitle = null
         reconnectAttempts = 0
         playbackLostRecoveryAttempts = 0
         networkLossObserved = false
@@ -2390,6 +2475,7 @@ class PlayerControllerImpl @Inject constructor(
         exoPlayer?.release()
         exoPlayer = null
         activeBufferProfile = null
+        activeBaseBufferProfile = null
         _playerState.update { PlayerState() }
         isStopping = false
     }
@@ -2490,11 +2576,15 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
-    private fun canProcessMetadataUpdateNow(): Boolean {
-        val now = SystemClock.elapsedRealtime()
-        if (now - lastMetadataUpdateAtElapsedMs < thermalMetadataUpdateMinIntervalMs) return false
-        lastMetadataUpdateAtElapsedMs = now
-        return true
+    /** Low-load mode only: time left until the next metadata update may be applied. */
+    private fun metadataThrottleRemainingMs(): Long {
+        if (!isLowLoadModeEnabled() || lastMetadataUpdateAtElapsedMs == 0L) return 0L
+        val elapsed = SystemClock.elapsedRealtime() - lastMetadataUpdateAtElapsedMs
+        return (thermalMetadataUpdateMinIntervalMs - elapsed).coerceAtLeast(0L)
+    }
+
+    private fun markMetadataUpdateProcessed() {
+        if (isLowLoadModeEnabled()) lastMetadataUpdateAtElapsedMs = SystemClock.elapsedRealtime()
     }
 
     /**
@@ -2617,6 +2707,34 @@ class PlayerControllerImpl @Inject constructor(
     @VisibleForTesting
     internal fun testSelectedBufferProfile(stationUuid: String?): String = getSelectedBufferProfile(stationUuid)
 
+    @VisibleForTesting
+    internal fun testHandleStreamSilence(player: Player, stale: Boolean = false) {
+        handleStreamSilence(silenceMeter.generation - if (stale) 1 else 0, player)
+    }
+
+    @VisibleForTesting
+    internal fun testIsStreamFailoverActive(): Boolean = streamFailoverJob?.isActive == true
+
+    @VisibleForTesting
+    internal fun testCancelStreamFailover() {
+        streamFailoverJob?.cancel()
+    }
+
+    @VisibleForTesting
+    internal fun testUseHlsPlaylistTitle(playlist: HlsMediaPlaylist, positionMs: Long) {
+        useHlsPlaylistTitle(playlist, positionMs)
+    }
+
+    @VisibleForTesting
+    internal fun testSetLowLoadMode(enabled: Boolean) {
+        isAutomotivePerformanceModeEnabled = enabled
+    }
+
+    @VisibleForTesting
+    internal fun testOfferStreamTitle(rawTitle: String) {
+        onStreamTitleCandidate(rawTitle)
+    }
+
     private fun logDebug(message: String) {
         if (isDebuggableApp) {
             Log.d(APP_LOG_TAG, message)
@@ -2669,6 +2787,7 @@ class PlayerControllerImpl @Inject constructor(
             AudioDeviceInfo.TYPE_BUS,
         )
         const val thermalMetadataUpdateMinIntervalMs = 2_500L
+        const val HLS_EXTINF_GRACE_REFRESHES = 2
 
         /** Bluetooth outputs on which the EQ stays off. */
         val BLUETOOTH_OUTPUT_DEVICE_TYPES = setOf(
@@ -2816,9 +2935,10 @@ internal fun selectFailoverStream(
 }
 
 /**
- * Buffer profile for a start. Low-load mode (Android Auto, thermal) and the timeshift guard
- * keep their meaning; a station that ran dry repeatedly ([stationBoosted]) gets at least
- * the LARGE profile — the user's own choice only ever raises that, never lowers it.
+ * Buffer profile for a start. Low-load mode (Android Auto, thermal) always keeps SMALL — no
+ * boost there, so zapping in the car never rebuilds the player. Otherwise the timeshift
+ * guard keeps LARGE, and a station that ran dry repeatedly ([stationBoosted]) gets LARGE;
+ * the user's own choice only ever raises that, never lowers it.
  */
 internal fun selectBufferProfile(
     userProfile: String,
@@ -2832,8 +2952,35 @@ internal fun selectBufferProfile(
         userProfile in KNOWN_BUFFER_PROFILES -> userProfile
         else -> AppSettings.BUFFER_MEDIUM
     }
-    return if (stationBoosted) AppSettings.BUFFER_LARGE else base
+    return if (stationBoosted && !lowLoadMode) AppSettings.BUFFER_LARGE else base
 }
+
+/**
+ * A rebuffer counts towards the adaptive buffer only with validated internet and not in the
+ * settling time after a network change ([REBUFFER_IGNORE_AFTER_NETWORK_CHANGE_MS]) or a
+ * resume from pause ([REBUFFER_IGNORE_AFTER_RESUME_MS]) — those stalls are expected.
+ */
+internal fun shouldCountRebuffer(
+    nowMs: Long,
+    lastNetworkChangeMs: Long,
+    lastResumeMs: Long,
+    networkValidated: Boolean?,
+): Boolean {
+    if (networkValidated != true) return false
+    if (lastNetworkChangeMs > 0L && nowMs - lastNetworkChangeMs < REBUFFER_IGNORE_AFTER_NETWORK_CHANGE_MS) return false
+    if (lastResumeMs > 0L && nowMs - lastResumeMs < REBUFFER_IGNORE_AFTER_RESUME_MS) return false
+    return true
+}
+
+internal const val REBUFFER_IGNORE_AFTER_NETWORK_CHANGE_MS = 30_000L
+internal const val REBUFFER_IGNORE_AFTER_RESUME_MS = 10_000L
+
+/** Only a failed start with working internet says something about the stream URL. */
+internal fun shouldRecordStartFailure(
+    streamReachedReady: Boolean,
+    networkValidated: Boolean?,
+    silent: Boolean,
+): Boolean = !streamReachedReady && !silent && networkValidated != false
 
 private val KNOWN_BUFFER_PROFILES =
     setOf(AppSettings.BUFFER_SMALL, AppSettings.BUFFER_MEDIUM, AppSettings.BUFFER_LARGE)

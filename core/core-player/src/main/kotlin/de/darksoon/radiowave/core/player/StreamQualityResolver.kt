@@ -28,7 +28,8 @@ import kotlin.math.abs
  *    UUID and logo stay those of the chosen station.
  *  - Reliability on this device ([StreamHealthStore]) refines the choice: a variant that
  *    failed far more often than it started is skipped while another one is left, and among
- *    equally good variants the one with the better start record wins.
+ *    equally good variants the one with the better start record wins. "Unreliable" expires
+ *    a day after the last failure, so such a variant is tried again later.
  *
  * The internal constructor takes the metered check as a lambda for tests.
  */

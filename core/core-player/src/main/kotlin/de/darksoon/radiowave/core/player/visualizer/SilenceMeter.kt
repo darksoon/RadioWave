@@ -5,6 +5,7 @@ package de.darksoon.radiowave.core.player.visualizer
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.math.abs
 
 /**
@@ -14,26 +15,39 @@ import kotlin.math.abs
  * do not look like silence). Event-driven, no timer: it counts silent audio frames and calls
  * [onSilence] once when [silenceSeconds] of uninterrupted silence went through, and
  * [onSoundResumed] once when audible samples follow such a report. Both callbacks run on the
- * audio thread — hand them over to the main thread.
+ * audio thread and carry the [generation] they belong to — the receiver hands them to the
+ * main thread and drops them when [generation] moved on meanwhile (new stream, flush).
  *
- * Cheap by design: audible audio is recognised at the first sample above the threshold, and
- * silent buffers are only probed every [PROBE_STRIDE_FRAMES] frames.
+ * Cheap by design: no allocation per buffer, audible audio is recognised at the first sample
+ * above the threshold, and silent buffers are only probed every [PROBE_STRIDE_FRAMES] frames.
+ *
+ * Gap: only 16-bit and float PCM are inspected. 24/32-bit integer PCM, passthrough and
+ * offloaded playback never reach this meter, so silence on those paths goes unnoticed (the
+ * processor is inactive there; Media3 bypasses it).
  */
 @UnstableApi
 internal class SilenceMeter(
     private val silenceSeconds: Double = DEFAULT_SILENCE_SECONDS,
 ) {
-    @Volatile var onSilence: (() -> Unit)? = null
-    @Volatile var onSoundResumed: (() -> Unit)? = null
+    @Volatile var onSilence: ((generation: Long) -> Unit)? = null
+    @Volatile var onSoundResumed: ((generation: Long) -> Unit)? = null
+
+    /** Bumped by [reset]; a callback of an older generation is stale. */
+    @Volatile var generation: Long = 0L
+        private set
 
     @Volatile private var silentFrames = 0L
     @Volatile private var reported = false
 
-    /** Inspects [buffer] from its position to its limit without moving either. */
+    /**
+     * Inspects [buffer] from its position to its limit without moving either. Absolute reads
+     * use the buffer's byte order; Media3 hands over native-order buffers.
+     */
     fun process(buffer: ByteBuffer, encoding: Int, channelCount: Int, sampleRate: Int) {
         if (channelCount <= 0 || sampleRate <= 0) return
         val isFloat = encoding == C.ENCODING_PCM_FLOAT
         if (!isFloat && encoding != C.ENCODING_PCM_16BIT) return
+        if (buffer.order() != ByteOrder.nativeOrder()) return
         val bytesPerSample = if (isFloat) 4 else 2
         val frameSize = channelCount * bytesPerSample
         val start = buffer.position()
@@ -44,14 +58,14 @@ internal class SilenceMeter(
             silentFrames = 0
             if (reported) {
                 reported = false
-                onSoundResumed?.invoke()
+                onSoundResumed?.invoke(generation)
             }
             return
         }
         silentFrames += frames
         if (!reported && silentFrames >= (silenceSeconds * sampleRate).toLong()) {
             reported = true
-            onSilence?.invoke()
+            onSilence?.invoke(generation)
         }
     }
 
@@ -81,8 +95,18 @@ internal class SilenceMeter(
         return false
     }
 
-    /** New stream, seek or restart: start counting from zero. */
+    /** New stream, seek or restart: start counting from zero; older callbacks become stale. */
     fun reset() {
+        generation++
+        silentFrames = 0
+        reported = false
+    }
+
+    /**
+     * A report could not be acted on (paused, muted, ducked, recovery busy) or the user
+     * resumed: count afresh so a silence that goes on is reported again later.
+     */
+    fun rearm() {
         silentFrames = 0
         reported = false
     }

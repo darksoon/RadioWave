@@ -8,6 +8,7 @@ import androidx.media3.extractor.metadata.icy.IcyInfo
 import androidx.media3.extractor.metadata.id3.PrivFrame
 import androidx.media3.extractor.metadata.id3.TextInformationFrame
 import androidx.media3.extractor.metadata.vorbis.VorbisComment
+import de.darksoon.radiowave.core.model.StreamTitleParser
 
 /**
  * Turns in-stream metadata into the one "now playing" text that the ICY pipeline expects
@@ -24,7 +25,8 @@ import androidx.media3.extractor.metadata.vorbis.VorbisComment
  *  - The title of an HLS `#EXTINF` line ([fromHlsSegmentTitle]).
  *
  * Several stations pack everything into one value, e.g. `title="Song",artist="Band"` —
- * that key/value form is understood in every text source.
+ * that key/value form is understood in every text source. iHeart-style `song_spot` values
+ * other than `M` (music) mark ads, jingles and talk: those are no song.
  *
  * Returns null when the metadata carries no title at all, and "" for an explicitly empty
  * title (the stabilizer may then clear a stale song after its hold time).
@@ -38,6 +40,7 @@ internal object StreamTitleExtractor {
         var vorbisTitle: String? = null
         var vorbisArtist: String? = null
         var privTitle: String? = null
+        var notASong = false
         for (index in 0 until metadata.length()) {
             when (val entry = metadata[index]) {
                 is IcyInfo -> fromIcy(entry)?.let { return it }
@@ -49,6 +52,7 @@ internal object StreamTitleExtractor {
                         "TXXX" -> when (entry.description?.trim()?.lowercase()) {
                             "streamtitle", "title" -> if (id3Title == null) id3Title = value
                             "artist" -> if (id3Artist == null) id3Artist = value
+                            "song_spot" -> if (!value.equals("M", ignoreCase = true)) notASong = true
                         }
                     }
                 }
@@ -59,6 +63,7 @@ internal object StreamTitleExtractor {
                 is PrivFrame -> if (privTitle == null) privTitle = fromPrivFrame(entry)
             }
         }
+        if (notASong) return null
         return combine(id3Title, id3Artist) ?: combine(vorbisTitle, vorbisArtist) ?: privTitle
     }
 
@@ -67,7 +72,7 @@ internal object StreamTitleExtractor {
         val title = entry.title?.trim()
         if (!title.isNullOrBlank()) return title
         // Some stations send raw ICY data that Media3 did not parse into .title.
-        val fromRaw = STREAM_TITLE_REGEX.find(entry.toString())?.groupValues?.getOrNull(1)?.trim()
+        val fromRaw = streamTitleFromRaw(entry.toString())
         if (!fromRaw.isNullOrBlank()) return fromRaw
         // StreamTitle='' (explicitly empty, not just absent).
         return if (entry.title != null) "" else null
@@ -76,31 +81,45 @@ internal object StreamTitleExtractor {
     private fun fromPrivFrame(entry: PrivFrame): String? {
         if (entry.owner.startsWith(APPLE_TIMESTAMP_OWNER_PREFIX)) return null
         val owner = entry.owner.trim()
-        if (owner.startsWith("StreamTitle=", ignoreCase = true)) {
-            return STREAM_TITLE_REGEX.find(owner)?.groupValues?.getOrNull(1)?.trim()
-        }
+        if (owner.startsWith("StreamTitle=", ignoreCase = true)) return streamTitleFromRaw(owner)
         if (entry.privateData.size > MAX_PRIV_TEXT_BYTES) return null
         val text = runCatching { String(entry.privateData, Charsets.UTF_8) }.getOrNull() ?: return null
-        return STREAM_TITLE_REGEX.find(text)?.groupValues?.getOrNull(1)?.trim()
+        return streamTitleFromRaw(text)
     }
 
     /**
-     * `#EXTINF:<duration>,<title>`. Many packagers leave the title empty or fill it with
-     * "no desc", segment numbers or file names — those are ignored.
+     * `StreamTitle='…';` — the value ends at `';` (the ICY field separator), or at the last
+     * `'` when the separator is missing, so apostrophes inside ("Don't Stop") are kept.
+     */
+    internal fun streamTitleFromRaw(text: String): String? {
+        val start = STREAM_TITLE_START_REGEX.find(text) ?: return null
+        val rest = text.substring(start.range.last + 1)
+        val end = rest.indexOf("';").takeIf { it >= 0 } ?: rest.lastIndexOf('\'').takeIf { it >= 0 } ?: return null
+        return rest.substring(0, end).trim()
+    }
+
+    /**
+     * `#EXTINF:<duration>,<title>`. Packagers fill that title with all sorts of things
+     * ("no desc", segment numbers, file names, "Live", ad markers), so only two forms count:
+     * the key/value form with a title, or plain `Artist - Title` with a separator and no
+     * marker word from [EXTINF_STOP_WORDS_REGEX] and no stray `=`.
      */
     fun fromHlsSegmentTitle(raw: String?): String? {
         val text = raw?.trim().orEmpty()
         if (text.isEmpty()) return null
-        if (KEY_VALUE_REGEX.containsMatchIn(text)) return fromKeyValue(text)
-        if (text.equals("no desc", ignoreCase = true)) return null
+        if (KEY_VALUE_REGEX.containsMatchIn(text)) return fromKeyValue(text)?.takeIf { it.isNotEmpty() }
+        if ('=' in text) return null
         if (JUNK_SEGMENT_TITLE_REGEX.matches(text)) return null
+        if (EXTINF_STOP_WORDS_REGEX.containsMatchIn(text)) return null
+        val parts = StreamTitleParser.split(text) ?: return null
+        if (parts.artist.isNullOrBlank() || parts.title.isBlank()) return null
         return text
     }
 
     private fun combine(title: String?, artist: String?): String? {
         if (title == null && artist == null) return null
-        val keyValue = title?.takeIf { KEY_VALUE_REGEX.containsMatchIn(it) }?.let(::fromKeyValue)
-        if (keyValue != null) return keyValue
+        // Packed key/value text: its own title (or none, e.g. an ad spot) is the answer.
+        if (title != null && KEY_VALUE_REGEX.containsMatchIn(title)) return fromKeyValue(title)
         val cleanTitle = title?.trim().orEmpty()
         val cleanArtist = artist?.trim().orEmpty()
         return when {
@@ -114,8 +133,10 @@ internal object StreamTitleExtractor {
         }
     }
 
-    /** `title="Song",artist="Band",url="…"` → `Band - Song`. */
+    /** `title="Song",artist="Band",url="…"` → `Band - Song`; `song_spot` other than M → null. */
     private fun fromKeyValue(text: String): String? {
+        val spot = SONG_SPOT_REGEX.find(text)?.groupValues?.getOrNull(1)?.trim()
+        if (spot != null && !spot.equals("M", ignoreCase = true)) return null
         val values = KEY_VALUE_REGEX.findAll(text)
             .associate { it.groupValues[1].lowercase() to it.groupValues[2].trim() }
         val title = values["title"] ?: values["streamtitle"] ?: values["song"]
@@ -124,7 +145,11 @@ internal object StreamTitleExtractor {
         return combine(title.takeUnless { KEY_VALUE_REGEX.containsMatchIn(it) } ?: "", artist)
     }
 
-    private val STREAM_TITLE_REGEX = Regex("(?i)StreamTitle='([^']*)'")
+    private val STREAM_TITLE_START_REGEX = Regex("(?i)StreamTitle='")
+    private val SONG_SPOT_REGEX = Regex("""(?i)\bsong_spot\s*=\s*"([^"]*)"""")
+    private val EXTINF_STOP_WORDS_REGEX = Regex(
+        """(?i)\b(ad|ads|advert|advertisement|werbung|spot|segment|live|audio|stream|commercial)\b""",
+    )
     private val KEY_VALUE_REGEX = Regex("""(?i)\b(title|streamtitle|song|artist)\s*=\s*"([^"]*)"""")
     private val JUNK_SEGMENT_TITLE_REGEX =
         Regex("""(?i)^[\d\s.:_-]*$|.*\.(ts|aac|m4s|mp4|mp3|ac3|ec3)$|^https?://.*""")
