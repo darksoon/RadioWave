@@ -93,6 +93,8 @@ class PlayerRobustnessTest {
     }
 
     @Test fun `station with two rebuffers in ten minutes starts with the large buffer`() {
+        // Timeshift guard (on by default) already means LARGE; test the plain medium profile.
+        settings.update { it.copy(timeshiftGuard = false, bufferProfile = AppSettings.BUFFER_MEDIUM) }
         val controller = createController()
         assertEquals(AppSettings.BUFFER_MEDIUM, controller.testSelectedBufferProfile("s1"))
 

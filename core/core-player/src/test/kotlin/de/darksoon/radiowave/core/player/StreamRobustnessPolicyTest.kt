@@ -114,7 +114,14 @@ class StreamRobustnessPolicyTest {
         assertEquals(3, store.stats(url)?.failures)
     }
 
-    private val original = Station(uuid = "one", name = "Radio", streamUrl = "https://example.test/a", bitrate = 128)
+    // Same homepage = same station identity (duplicateKey), as for real directory variants.
+    private val original = Station(
+        uuid = "one",
+        name = "Radio",
+        streamUrl = "https://example.test/a",
+        homepageUrl = "https://radio.example.test",
+        bitrate = 128,
+    )
 
     @Test fun `failover skips an unreliable variant while another one is left`() {
         val store = store()
