@@ -2025,7 +2025,12 @@ class RadioWaveAutoService : MediaLibraryService() {
      * Any app not in this list or matching our own package will be rejected in [onConnect].
      */
     private fun isTrustedController(packageName: String): Boolean {
-        return packageName in TRUSTED_CONTROLLER_PACKAGES
+        return packageName in TRUSTED_CONTROLLER_PACKAGES || packageName == testControllerPackage
+    }
+
+    // Emulator test client (empty in every regular build, see auto_test_controller_package).
+    private val testControllerPackage: String? by lazy {
+        runCatching { getString(R.string.auto_test_controller_package) }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
     private companion object {
