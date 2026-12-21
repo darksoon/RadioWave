@@ -47,6 +47,9 @@ object BluetoothAutoplayPolicy {
     /** How long a connection must last before it counts. */
     const val SETTLE_MS = 3_000L
 
+    /** Car radios: longer, so a starting Android Auto projection is seen first. */
+    const val CAR_SETTLE_MS = 7_000L
+
     /** No second autoplay for the same device within this time (reconnect loops). */
     const val COOLDOWN_MS = 2 * 60_000L
 

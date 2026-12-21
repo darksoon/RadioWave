@@ -263,9 +263,15 @@
     <string name="settings_bt_autoplay_permission">RadioWave braucht die Berechtigung „Geräte in der Nähe“, um Bluetooth-Verbindungen zu erkennen. Schalte den Schalter erneut ein oder erlaube sie in den App-Einstellungen.</string>
     <string name="settings_bt_autoplay_no_devices">Keine gekoppelten Audiogeräte. Kopple zuerst Kopfhörer, Lautsprecher oder Autoradio in den Bluetooth-Einstellungen.</string>
     <string name="settings_bt_autoplay_station_title">Sender zum Starten</string>
-    <string name="settings_bt_autoplay_limits">Verbindungen, die nach wenigen Sekunden wieder abbrechen, werden ignoriert, ebenso ein Gerät, das das Radio in den letzten zwei Minuten schon gestartet hat; während eines Anrufs oder wenn schon etwas anderes spielt, startet nichts. Ab Android 12 kann Android den Start im Hintergrund verweigern: Dann erscheint stattdessen eine Benachrichtigung, ein Tippen startet das Radio.</string>
+    <string name="settings_bt_autoplay_limits">Verbindungen, die nach wenigen Sekunden wieder abbrechen, werden ignoriert, ebenso ein Gerät, das das Radio in den letzten zwei Minuten schon gestartet hat; während eines Anrufs, wenn schon etwas anderes spielt oder Android Auto verbunden ist, startet nichts. Ab Android 12 lässt Android eine App die Wiedergabe im Hintergrund meist nicht selbst starten: Dann erscheint stattdessen eine Benachrichtigung, ein Tippen startet das Radio. Gerätenamen bleiben auf diesem Gerät.</string>
     <string name="settings_bt_device_headphones">Kopfhörer oder Headset</string>
     <string name="settings_bt_device_speaker">Lautsprecher</string>
     <string name="settings_bt_device_car">Autoradio</string>
     <string name="settings_bt_device_other">Audiogerät</string>
+    <string name="settings_bt_autoplay_open_app_settings">App-Berechtigungen</string>
+    <string name="settings_bt_autoplay_open_app_settings_subtitle">Erlaube in den App-Einstellungen unter Berechtigungen „Geräte in der Nähe“.</string>
+    <string name="settings_bt_autoplay_open_app_settings_action">Öffnen</string>
+    <string name="settings_bt_autoplay_notifications_off">Benachrichtigungen sind für RadioWave aus. Ab Android 12 kann das Radio meist nicht selbst starten, es erscheint nur eine Benachrichtigung zum Antippen – ohne Benachrichtigungen passiert nichts.</string>
+    <string name="settings_bt_autoplay_notifications_title">Benachrichtigungen erlauben</string>
+    <string name="settings_bt_autoplay_notifications_subtitle">Nötig für die Benachrichtigung „Tippen, um das Radio zu starten“.</string>
 </resources>

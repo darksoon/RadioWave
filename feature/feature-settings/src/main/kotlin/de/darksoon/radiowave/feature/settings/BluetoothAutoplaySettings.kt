@@ -7,6 +7,10 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -73,15 +77,25 @@ internal fun BluetoothAutoplaySettings(
     val state by viewModel.state.collectAsStateWithLifecycle()
     var permissionGranted by remember { mutableStateOf(hasConnectPermission(context)) }
     var devices by remember { mutableStateOf<List<PairedAudioDevice>?>(null) }
+    var permissionDenied by remember { mutableStateOf(false) }
+    var notificationsAllowed by remember { mutableStateOf(notificationsEnabled(context)) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         permissionGranted = granted
+        // Denied (also "don't ask again", where Android returns at once without a dialog):
+        // explain and offer the app settings instead of silently flipping back.
+        permissionDenied = !granted
         if (granted) viewModel.setEnabled(true)
     }
+    val notificationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { notificationsAllowed = notificationsEnabled(context) }
     LifecycleResumeEffect(Unit) {
-        // Permission and pairings change in system settings; re-check on return.
+        // Permissions and pairings change in system settings; re-check on return.
         permissionGranted = hasConnectPermission(context)
+        if (permissionGranted) permissionDenied = false
+        notificationsAllowed = notificationsEnabled(context)
         onPauseOrDispose { }
     }
     val active = state.enabled && permissionGranted
@@ -102,11 +116,39 @@ internal fun BluetoothAutoplaySettings(
         },
     )
 
-    if (state.enabled && !permissionGranted) {
+    if ((state.enabled || permissionDenied) && !permissionGranted) {
         HintText(stringResource(R.string.settings_bt_autoplay_permission), isError = true)
+        SettingActionRow(
+            title = stringResource(R.string.settings_bt_autoplay_open_app_settings),
+            subtitle = stringResource(R.string.settings_bt_autoplay_open_app_settings_subtitle),
+            actionLabel = stringResource(R.string.settings_bt_autoplay_open_app_settings_action),
+            onActionClick = { openAppSettings(context) },
+        )
         return
     }
     if (!active) return
+
+    // From Android 12 on the start usually comes as a notification to tap — without
+    // notifications nothing visible would happen.
+    if (!notificationsAllowed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        HintText(stringResource(R.string.settings_bt_autoplay_notifications_off), isError = true)
+        SettingActionRow(
+            title = stringResource(R.string.settings_bt_autoplay_notifications_title),
+            subtitle = stringResource(R.string.settings_bt_autoplay_notifications_subtitle),
+            actionLabel = stringResource(R.string.settings_bt_autoplay_open_app_settings_action),
+            onActionClick = {
+                val canAsk = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                    PackageManager.PERMISSION_GRANTED
+                if (canAsk) {
+                    runCatching { notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                        .onFailure { openAppSettings(context) }
+                } else {
+                    openAppSettings(context)
+                }
+            },
+        )
+    }
 
     val paired = devices ?: return
     if (paired.isEmpty()) {
@@ -150,6 +192,15 @@ private fun HintText(text: String, isError: Boolean = false) {
         color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
     )
+}
+
+private fun notificationsEnabled(context: Context): Boolean =
+    NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+private fun openAppSettings(context: Context) {
+    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }
 }
 
 private fun hasConnectPermission(context: Context): Boolean =

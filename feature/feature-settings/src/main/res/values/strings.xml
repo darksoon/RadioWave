@@ -263,9 +263,15 @@
     <string name="settings_bt_autoplay_permission">RadioWave needs the “Nearby devices” permission to notice Bluetooth connections. Turn the switch on again or allow it in the app settings.</string>
     <string name="settings_bt_autoplay_no_devices">No paired audio devices. Pair headphones, a speaker or a car radio in the Bluetooth settings first.</string>
     <string name="settings_bt_autoplay_station_title">Station to start</string>
-    <string name="settings_bt_autoplay_limits">Connections that drop within a few seconds are ignored, as is a device that already started the radio in the last two minutes; nothing starts during a call or while other audio plays. Android 12 and later may refuse to start playback in the background: then a notification appears instead, tap it to play.</string>
+    <string name="settings_bt_autoplay_limits">Connections that drop within a few seconds are ignored, as is a device that already started the radio in the last two minutes; nothing starts during a call, while other audio plays or while Android Auto is connected. From Android 12 on, Android usually does not let an app start playback in the background: then a notification appears instead, tap it to play. Device names stay on this phone.</string>
     <string name="settings_bt_device_headphones">Headphones or headset</string>
     <string name="settings_bt_device_speaker">Speaker</string>
     <string name="settings_bt_device_car">Car radio</string>
     <string name="settings_bt_device_other">Audio device</string>
+    <string name="settings_bt_autoplay_open_app_settings">App permissions</string>
+    <string name="settings_bt_autoplay_open_app_settings_subtitle">Allow “Nearby devices” under Permissions in the app settings.</string>
+    <string name="settings_bt_autoplay_open_app_settings_action">Open</string>
+    <string name="settings_bt_autoplay_notifications_off">Notifications are off for RadioWave. From Android 12 on the radio usually can\'t start on its own and only a notification to tap appears — without notifications nothing happens.</string>
+    <string name="settings_bt_autoplay_notifications_title">Allow notifications</string>
+    <string name="settings_bt_autoplay_notifications_subtitle">Needed for the “tap to play” notification.</string>
 </resources>

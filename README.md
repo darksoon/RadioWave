@@ -233,6 +233,8 @@ An internet radio app has to talk to the internet. These are all connections Rad
 | Spotify (`open.spotify.com`) | Only when you tap "Spotify" in the player or next to a saved song | Opens a search link with artist and title in the Spotify app or your browser; nothing is sent before the tap | Don't tap it |
 | GitHub | Only when you tap a GitHub link or "Open GitHub issue" | Whatever you choose to submit there | Don't tap it |
 
+Bluetooth autoplay (off by default) makes no connections either: the names and addresses of the paired devices you enable are stored only on the device, are not transferred to a new phone and are never sent anywhere. Home-screen shortcuts, the quick-settings tile and the launcher shortcuts for recent stations are handled by Android on the device.
+
 The home-screen widget makes no connections of its own: station logos come only from the app's local image cache, otherwise it shows the station's initials.
 
 The app does not send playback history, song history, favorites or device identifiers anywhere.

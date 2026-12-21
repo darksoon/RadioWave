@@ -212,13 +212,13 @@ Unter `Actions -> Manual Android Build -> Run workflow`.
 ## Datenschutz
 
 - Keine Analytics, keine Werbung, kein Account, keine Tracking-SDKs
-- Favoriten, Verlauf, eigene Sender, Podcast-Abos, Hoerfortschritt und Einstellungen werden nur auf dem Geraet gespeichert
+- Favoriten, Verlauf, eigene Sender, Podcast-Abos, Hoerfortschritt und Einstellungen werden nur auf dem Gerät gespeichert
 - Auch der Songverlauf („Zuletzt gespielt“ im Player: bis zu 200 Songs je Sender, 30 Tage lang) liegt nur auf dem Geraet; er ist nicht Teil der Favoriten-Sicherung und wird nirgendwohin gesendet. Abschalten oder loeschen unter Einstellungen -> Datenschutz & Daten
 - Crash-Reports werden nur lokal gespeichert und nur aktiv vom Nutzer geteilt
 
 Eine Internetradio-App muss mit dem Internet sprechen. Das sind alle Verbindungen, die RadioWave aufbaut:
 
-| Ziel | Wann | Was wird uebertragen | Abschalten |
+| Ziel | Wann | Was wird übertragen | Abschalten |
 |---|---|---|---|
 | Radio-Browser-API (`all.api.radio-browser.info`) | Stoebern, Suche, Topliste, Genres/Laender, Abfrage der Stream-Qualitaeten, Sync des Offline-Verzeichnisses | Suchbegriffe, Filter und Sender-IDs, dazu die IP-Adresse | Fuer das Verzeichnis noetig; das Offline-Verzeichnis (Einstellungen -> Speicher & Daten) reduziert Live-Anfragen |
 | Radio-Browser-Klickzaehler (`json/url/<sender-id>`) | Einmal pro Sendersitzung, nachdem der Stream laeuft | Die Sender-ID (und die IP-Adresse) — fliesst in die Beliebtheitsliste der Community | Einstellungen -> Speicher & Daten -> Datenschutz -> „Senderaufrufe an Radio Browser melden“ |
@@ -232,6 +232,8 @@ Eine Internetradio-App muss mit dem Internet sprechen. Das sind alle Verbindunge
 | Google Cast (Google-Play-Dienste, Default Media Receiver) | Nur beim Oeffnen des Cast-Dialogs oder beim Casten | Geraetesuche im lokalen Netz; beim Casten gehen Stream-URL, Sendername und Logo-URL an das Cast-Geraet, das sich dann selbst mit dem Stream-Server verbindet | Cast nicht nutzen |
 | Spotify (`open.spotify.com`) | Nur beim Antippen von „Spotify“ im Player oder neben einem gemerkten Titel | Oeffnet einen Suchlink mit Interpret und Titel in der Spotify-App oder im Browser; vor dem Antippen wird nichts gesendet | Nicht antippen |
 | GitHub | Nur beim Antippen eines GitHub-Links oder von „GitHub-Issue oeffnen“ | Was du dort selbst absendest | Nicht antippen |
+
+Das Bluetooth-Autoplay (standardmaessig aus) baut ebenfalls keine Verbindungen auf: Namen und Adressen der freigegebenen gekoppelten Geraete werden nur auf dem Geraet gespeichert, nicht auf ein neues Handy uebertragen und nirgendwohin gesendet. Startbildschirm-Verknuepfungen, die Schnelleinstellungs-Kachel und die App-Shortcuts der zuletzt gehoerten Sender verwaltet Android lokal auf dem Geraet.
 
 Das Startbildschirm-Widget baut keine eigenen Verbindungen auf: Senderlogos kommen nur aus dem lokalen Bildcache der App, sonst zeigt es die Initialen des Senders.
 
