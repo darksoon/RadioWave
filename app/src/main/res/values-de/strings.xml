@@ -52,4 +52,6 @@
     <!-- Voice search: "Hey Google, spiele … auf RadioWave" (MEDIA_PLAY_FROM_SEARCH) -->
     <string name="voice_no_station_for">Kein Sender für „%1$s“ gefunden</string>
     <string name="voice_nothing_to_resume">Noch kein Sender gehört – wähle einen Sender aus</string>
+    <string name="tile_playing">Spielt</string>
+    <string name="tile_paused">Pausiert</string>
 </resources>

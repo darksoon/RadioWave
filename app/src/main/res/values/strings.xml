@@ -52,4 +52,8 @@
     <!-- Voice search: "Hey Google, spiele … auf RadioWave" (MEDIA_PLAY_FROM_SEARCH) -->
     <string name="voice_no_station_for">No station found for “%1$s”</string>
     <string name="voice_nothing_to_resume">No station played yet – pick a station first</string>
+    <!-- Quick-settings tile (PlaybackTileService). -->
+    <string name="tile_label" translatable="false">RadioWave</string>
+    <string name="tile_playing">Playing</string>
+    <string name="tile_paused">Paused</string>
 </resources>

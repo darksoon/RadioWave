@@ -16,6 +16,7 @@ import de.darksoon.radiowave.core.data.repository.SongHistoryRepository
 import de.darksoon.radiowave.core.data.repository.StationMirrorRepository
 import de.darksoon.radiowave.core.data.update.LocalIssueReporter
 import de.darksoon.radiowave.core.player.AlarmScheduler
+import de.darksoon.radiowave.core.player.RadioPlayerManager
 import de.darksoon.radiowave.core.player.SongHistoryRecorder
 import de.darksoon.radiowave.core.ui.logo.HomepageLogos
 import de.darksoon.radiowave.core.ui.shortcut.StationShortcuts
@@ -63,6 +64,9 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
     @Inject
     lateinit var recentRepository: RecentRepository
 
+    @Inject
+    lateinit var radioPlayerManager: RadioPlayerManager
+
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     // Read by the homepage-logo fallback on Coil's threads; kept current from the settings flow.
@@ -109,6 +113,15 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
         }
         // Home-screen widget follows favorites and playback (event-driven, no-op without widget).
         favoritesWidgetUpdater.start(applicationScope)
+        // Quick-settings tile follows playback (label = station, active while playing).
+        applicationScope.launch {
+            radioPlayerManager.playerState
+                .map { state ->
+                    (state.isPlaying || state.isLoading || state.isBuffering) to state.currentStation?.name
+                }
+                .distinctUntilChanged()
+                .collect { PlaybackTileService.requestUpdate(this@RadioWaveApp) }
+        }
         // Launcher shortcuts for the last played stations (long-press on the app icon).
         applicationScope.launch {
             recentRepository.getRecentStations(limit = StationShortcuts.MAX_RECENT)
