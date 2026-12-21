@@ -45,7 +45,8 @@ object AppShortcuts {
         )
 
         runCatching {
-            ShortcutManagerCompat.removeAllDynamicShortcuts(context)
+            // Only replace these; the station shortcuts (StationShortcuts) stay.
+            ShortcutManagerCompat.removeDynamicShortcuts(context, shortcuts.map { it.id })
             ShortcutManagerCompat.addDynamicShortcuts(context, shortcuts)
         }.onFailure { error ->
             Log.w(TAG, "Skipping dynamic shortcut sync", error)

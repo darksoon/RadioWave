@@ -2,6 +2,9 @@
 
 package de.darksoon.radiowave.feature.favorites
 
+import androidx.compose.material.icons.automirrored.filled.AddToHomeScreen
+import de.darksoon.radiowave.core.ui.R as CoreUiR
+import de.darksoon.radiowave.core.ui.shortcut.rememberAddToHomeScreen
 import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -561,6 +564,7 @@ private fun FavoriteStationCard(
     // „Nach oben“/„Ganz nach oben“ stecken jetzt in einem
     // „Mehr Aktionen“-Menü statt in zwei eigenen Kreisknöpfen.
     var showActions by remember { mutableStateOf(false) }
+    val addToHomeScreen = rememberAddToHomeScreen()
     Card(
         // Fixed height so all cards in the grid line up cleanly. Content inside
         // (logo + name + subtitle + actions) is sized to fit comfortably at 196dp;
@@ -692,6 +696,16 @@ private fun FavoriteStationCard(
                                             onAssignFolderClick()
                                         },
                                         leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = null) },
+                                    )
+                                }
+                                if (addToHomeScreen != null) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(CoreUiR.string.core_ui_add_to_home_screen)) },
+                                        onClick = {
+                                            showActions = false
+                                            addToHomeScreen(station)
+                                        },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.AddToHomeScreen, contentDescription = null) },
                                     )
                                 }
                             }

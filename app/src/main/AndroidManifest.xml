@@ -60,6 +60,18 @@
             </intent-filter>
         </activity>
 
+        <!-- Home-screen station shortcuts and the quick-settings tile start playback through
+             this invisible activity, i.e. from the foreground (see PlaybackTrampolineActivity). -->
+        <activity
+            android:name=".PlaybackTrampolineActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.RadioWave.Trampoline"
+            tools:targetApi="27" />
+
         <!--
             Unified Media3 playback service: serves both the phone notification
             (via DefaultMediaNotificationProvider) and Android Auto / Automotive.

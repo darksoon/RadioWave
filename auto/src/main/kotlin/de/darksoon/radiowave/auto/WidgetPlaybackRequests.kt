@@ -62,6 +62,7 @@ internal class WidgetPlaybackRequests(
 
     fun isWidgetRequest(intent: Intent?): Boolean =
         intent?.action == PlaybackServiceIntents.ACTION_PLAY_FAVORITE ||
+            intent?.action == PlaybackServiceIntents.ACTION_PLAY_STATION ||
             intent?.action == PlaybackServiceIntents.ACTION_RESUME
 
     fun handle(intent: Intent, startId: Int) {
@@ -78,6 +79,7 @@ internal class WidgetPlaybackRequests(
                     PlaybackServiceIntents.ACTION_PLAY_FAVORITE -> playFavorite(
                         intent.getStringExtra(PlaybackServiceIntents.EXTRA_STATION_UUID),
                     )
+                    PlaybackServiceIntents.ACTION_PLAY_STATION -> playStation(intent)
                     else -> resume()
                 }
             } catch (cancelled: CancellationException) {
@@ -119,6 +121,38 @@ internal class WidgetPlaybackRequests(
             ?: return Outcome.NO_STATION
         radioPlayerManager.playStation(station, automotiveMode = isAutomotiveSession())
         return Outcome.ATTEMPTED
+    }
+
+    /**
+     * Home-screen shortcut: the favourite with that id (it may have a newer stream URL),
+     * otherwise the station the shortcut was made for. Already playing → leave it running.
+     */
+    private suspend fun playStation(intent: Intent): Outcome {
+        val uuid = intent.getStringExtra(PlaybackServiceIntents.EXTRA_STATION_UUID)
+        if (uuid.isNullOrBlank()) return Outcome.NO_STATION
+        val state = playerController.playerState.value
+        if (state.currentStation?.uuid == uuid && state.isActive()) return Outcome.ATTEMPTED
+        val station = favoriteRepository.getFavorites().first().firstOrNull { it.uuid == uuid }
+            ?: shortcutStation(intent, uuid)
+            ?: return Outcome.NO_STATION
+        radioPlayerManager.playStation(station, automotiveMode = isAutomotiveSession())
+        return Outcome.ATTEMPTED
+    }
+
+    private fun shortcutStation(intent: Intent, uuid: String): Station? {
+        val name = intent.getStringExtra(PlaybackServiceIntents.EXTRA_STATION_NAME)?.takeIf { it.isNotBlank() }
+            ?: return null
+        val streamUrl = intent.getStringExtra(PlaybackServiceIntents.EXTRA_STREAM_URL)?.trim()
+            ?.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
+            ?: return null
+        return Station(
+            uuid = uuid,
+            name = name,
+            streamUrl = streamUrl,
+            faviconUrl = intent.getStringExtra(PlaybackServiceIntents.EXTRA_FAVICON_URL),
+            homepageUrl = intent.getStringExtra(PlaybackServiceIntents.EXTRA_HOMEPAGE_URL),
+            country = intent.getStringExtra(PlaybackServiceIntents.EXTRA_COUNTRY),
+        )
     }
 
     private suspend fun resume(): Outcome {

@@ -9,4 +9,12 @@
     <style name="Theme.RadioWave" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:windowBackground">#14111D</item>
     </style>
+
+    <!-- PlaybackTrampolineActivity: no window content, no animation, gone right away. -->
+    <style name="Theme.RadioWave.Trampoline" parent="android:Theme.Translucent.NoTitleBar">
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
 </resources>

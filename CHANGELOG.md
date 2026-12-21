@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - Missing station logos: if a station has no logo in the directory or it does not load, RadioWave looks for one on the station's homepage (touch icon, site icon or preview image, otherwise `/favicon.ico`). Only when a station is shown, at most once per station every 30 days (3 days if nothing was found), never on mobile data when playback is Wi-Fi only, and only public internet addresses are contacted. The station's web server sees your IP address; turn it off under Settings → Privacy & data (“Find missing station logos on the station website”).
+- Home-screen shortcuts for stations: “Add to home screen” in a favourite's ⋮ menu and in the player puts the station with its logo on the home screen; a tap starts it right away without opening the app. Long-pressing the app icon also offers the last four stations you played. Playback follows the usual rules (Wi-Fi-only setting, stream quality).
 
 ## [1.0.23] - 2026-12-21
 

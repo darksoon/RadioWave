@@ -10,6 +10,7 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import de.darksoon.radiowave.core.cast.CastManager
 import de.darksoon.radiowave.core.data.policy.BlockedStationPurger
+import de.darksoon.radiowave.core.data.repository.RecentRepository
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
 import de.darksoon.radiowave.core.data.repository.SongHistoryRepository
 import de.darksoon.radiowave.core.data.repository.StationMirrorRepository
@@ -17,6 +18,7 @@ import de.darksoon.radiowave.core.data.update.LocalIssueReporter
 import de.darksoon.radiowave.core.player.AlarmScheduler
 import de.darksoon.radiowave.core.player.SongHistoryRecorder
 import de.darksoon.radiowave.core.ui.logo.HomepageLogos
+import de.darksoon.radiowave.core.ui.shortcut.StationShortcuts
 import dagger.hilt.android.HiltAndroidApp
 import de.darksoon.radiowave.feature.widget.FavoritesWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
@@ -57,6 +59,9 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
 
     @Inject
     lateinit var okHttpClient: OkHttpClient
+
+    @Inject
+    lateinit var recentRepository: RecentRepository
 
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -104,6 +109,15 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
         }
         // Home-screen widget follows favorites and playback (event-driven, no-op without widget).
         favoritesWidgetUpdater.start(applicationScope)
+        // Launcher shortcuts for the last played stations (long-press on the app icon).
+        applicationScope.launch {
+            recentRepository.getRecentStations(limit = StationShortcuts.MAX_RECENT)
+                .distinctUntilChanged { old, new ->
+                    old.map { listOf(it.uuid, it.name, it.faviconUrl, it.streamUrl) } ==
+                        new.map { listOf(it.uuid, it.name, it.faviconUrl, it.streamUrl) }
+                }
+                .collect { stations -> StationShortcuts.publishRecent(this@RadioWaveApp, stations) }
+        }
         // Local song history ("Zuletzt gespielt"): records stable title changes of the playing
         // station; entries older than 30 days are removed at every start as well.
         songHistoryRecorder.start(applicationScope)
