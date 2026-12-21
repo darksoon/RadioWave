@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- Radio alarm on the lock screen: when the alarm rings with the screen off or locked, a full-screen alarm shows the time, the station and big “Snooze” and “Off” buttons (it does not unlock the phone). Tapping the alarm notification opens it as well. On Android 14 and later this needs the “Full-screen notifications” access; without it the alarm rings as before as a notification.
+- Missed radio alarm: if a planned alarm did not ring (Android stopped the app in the background, the “Alarms & reminders” access was turned off, or the phone was off), RadioWave tells you the next time it starts, after a reboot or a clock change: a notification and a hint under Settings → Alarm, with a link to the setup help. The next alarm is planned again as usual. A clock set forward past the alarm time does not count as missed.
+- “Background & alarm” in the settings (also linked from Settings → Alarm): shows whether notifications, “Alarms & reminders”, full-screen notifications, battery optimization and background restrictions are set so the alarm and background playback work, each with a button to the matching system page. On Xiaomi, Huawei/Honor, Samsung and OnePlus phones a short tip and a link to the guide on dontkillmyapp.com (opens in the browser). RadioWave only reads these settings and changes nothing itself. Replaces the battery optimization entry under Advanced.
+- “Wake over the speaker” (Settings → Alarm, off by default): the alarm station plays over the phone's speaker even with headphones or Bluetooth connected, and the normal routing returns when the alarm ends. Most devices follow this, some send the sound to the connected device anyway. The fallback alarm tone always rings on the speaker too.
+
+### Changed
+- Radio alarm: the fallback alarm tone falls silent during a phone call and rings again afterwards; the alarm screen no longer appears when the alarm fires during a call.
+
 ## [1.0.23] - 2026-12-21
 
 1.0.22 was never published; its changes ship in 1.0.23 together with 1.0.21, which did not reach users before it was replaced.

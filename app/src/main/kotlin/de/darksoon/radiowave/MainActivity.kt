@@ -105,6 +105,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import de.darksoon.radiowave.core.cast.CastManager
 import de.darksoon.radiowave.core.model.AppSettings
 import de.darksoon.radiowave.core.model.PlayerState
+import de.darksoon.radiowave.core.player.MissedAlarms
 import de.darksoon.radiowave.core.ui.components.AmbientBackground
 import de.darksoon.radiowave.core.ui.theme.DarkBackground
 import de.darksoon.radiowave.core.ui.theme.RadioWaveTheme
@@ -116,6 +117,7 @@ import de.darksoon.radiowave.feature.player.FloatingPlayerBar
 import de.darksoon.radiowave.feature.player.PlayerScreen
 import de.darksoon.radiowave.feature.podcasts.PODCASTS_ROUTE
 import de.darksoon.radiowave.feature.podcasts.podcastsGraph
+import de.darksoon.radiowave.feature.settings.SettingsPageRequests
 import de.darksoon.radiowave.feature.settings.SettingsScreen
 import de.darksoon.radiowave.R
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -759,6 +761,12 @@ fun RadioWaveMainScreen(
                 navigateToTopLevel(BottomNavItem.Settings.route)
                 onShortcutConsumed()
             }
+            // Missed-alarm notification: straight to "Background & alarm".
+            ShortcutTarget.RELIABILITY -> {
+                SettingsPageRequests.openReliability()
+                navigateToTopLevel(BottomNavItem.Settings.route)
+                onShortcutConsumed()
+            }
             ShortcutTarget.PLAYER -> {
                 if (currentStation != null) {
                     showFullscreenPlayer = true
@@ -1066,6 +1074,7 @@ private object ShortcutTarget {
     const val FAVORITES = "favorites"
     const val PLAYER = "player"
     const val SETTINGS = "settings"
+    const val RELIABILITY = "reliability"
 }
 
 private val Intent?.shortcutTarget: String?
@@ -1076,6 +1085,7 @@ private val Intent?.shortcutTarget: String?
                 ACTION_OPEN_FAVORITES -> ShortcutTarget.FAVORITES
                 ACTION_OPEN_PLAYER -> ShortcutTarget.PLAYER
                 ACTION_OPEN_SETTINGS -> ShortcutTarget.SETTINGS
+                MissedAlarms.ACTION_OPEN_RELIABILITY -> ShortcutTarget.RELIABILITY
                 else -> null
             }
         }

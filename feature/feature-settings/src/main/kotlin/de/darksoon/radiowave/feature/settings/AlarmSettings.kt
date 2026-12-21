@@ -14,7 +14,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -38,17 +43,28 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.darksoon.radiowave.core.data.repository.AppSettingsState
 import de.darksoon.radiowave.core.model.AlarmSchedule
+import de.darksoon.radiowave.core.model.MissedAlarmReason
+import de.darksoon.radiowave.core.player.MissedAlarms
 import java.time.DayOfWeek
 import java.time.ZonedDateTime
 import java.time.format.TextStyle
 import java.util.Date
 
-/** Radio alarm ("Wecker"): on/off, time, days, station, fade-in. */
+/**
+ * Radio alarm ("Wecker"): on/off, time, days, station, fade-in, volume, snooze, speaker.
+ * [onOpenReliability] opens the "Background & alarm" page.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AlarmSettings(viewModel: SettingsViewModel, settings: AppSettingsState) {
+internal fun AlarmSettings(
+    viewModel: SettingsViewModel,
+    settings: AppSettingsState,
+    onOpenReliability: () -> Unit,
+) {
     val context = LocalContext.current
     var canSchedule by remember { mutableStateOf(viewModel.canScheduleExactAlarms()) }
+    var canFullScreen by remember { mutableStateOf(viewModel.canUseFullScreenAlarm()) }
+    var missed by remember { mutableStateOf(viewModel.missedAlarm()) }
     // The access is granted in system settings: re-check when the user comes back.
     var notificationsAllowed by remember { mutableStateOf(notificationsGranted(context)) }
     val notificationPermission = rememberLauncherForActivityResult(
@@ -56,8 +72,21 @@ internal fun AlarmSettings(viewModel: SettingsViewModel, settings: AppSettingsSt
     ) { granted -> notificationsAllowed = granted || notificationsGranted(context) }
     LifecycleResumeEffect(Unit) {
         canSchedule = viewModel.canScheduleExactAlarms()
+        canFullScreen = viewModel.canUseFullScreenAlarm()
+        missed = viewModel.missedAlarm()
         notificationsAllowed = notificationsGranted(context)
         onPauseOrDispose { }
+    }
+
+    missed?.let { info ->
+        MissedAlarmCard(
+            info = info,
+            onOpenReliability = onOpenReliability,
+            onDismiss = {
+                viewModel.dismissMissedAlarm()
+                missed = null
+            },
+        )
     }
 
     SettingToggleRow(
@@ -93,6 +122,19 @@ internal fun AlarmSettings(viewModel: SettingsViewModel, settings: AppSettingsSt
             actionLabel = stringResource(R.string.settings_alarm_permission_action),
             onActionClick = {
                 viewModel.exactAlarmSettingsIntent()?.let { intent ->
+                    runCatching { context.startActivity(intent) }
+                }
+            },
+        )
+    }
+
+    if (settings.alarmEnabled && canSchedule && !canFullScreen) {
+        SettingActionRow(
+            title = stringResource(R.string.settings_alarm_fullscreen_title),
+            subtitle = stringResource(R.string.settings_alarm_fullscreen_subtitle),
+            actionLabel = stringResource(R.string.settings_reliability_allow),
+            onActionClick = {
+                viewModel.fullScreenAlarmSettingsIntent()?.let { intent ->
                     runCatching { context.startActivity(intent) }
                 }
             },
@@ -167,6 +209,13 @@ internal fun AlarmSettings(viewModel: SettingsViewModel, settings: AppSettingsSt
         hint = stringResource(R.string.settings_alarm_volume_hint),
     )
 
+    SettingToggleRow(
+        title = stringResource(R.string.settings_alarm_speaker_title),
+        subtitle = stringResource(R.string.settings_alarm_speaker_subtitle),
+        checked = settings.alarmSpeaker,
+        onCheckedChange = { checked -> viewModel.setAlarmSpeaker(checked) },
+    )
+
     val snoozeOptions = AlarmSchedule.SNOOZE_MINUTES.map { minutes ->
         ChoiceOption(
             minutes.toString(),
@@ -180,6 +229,54 @@ internal fun AlarmSettings(viewModel: SettingsViewModel, settings: AppSettingsSt
         onSelected = { value -> value.toIntOrNull()?.let(viewModel::setAlarmSnoozeMinutes) },
         hint = stringResource(R.string.settings_alarm_snooze_hint),
     )
+
+    SettingActionRow(
+        title = stringResource(R.string.settings_alarm_reliability_title),
+        subtitle = stringResource(R.string.settings_alarm_reliability_subtitle),
+        actionLabel = stringResource(R.string.settings_alarm_reliability_action),
+        onActionClick = onOpenReliability,
+    )
+}
+
+/** "Your alarm at 07:00 did not ring" with a way to the help page. */
+@Composable
+private fun MissedAlarmCard(info: MissedAlarms.Missed, onOpenReliability: () -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    val time = DateFormat.getTimeFormat(context).format(Date(info.triggerAtMs))
+    Card(
+        colors = CardDefaults.cardColors(containerColor = colors.errorContainer),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                text = stringResource(R.string.settings_alarm_missed_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.onErrorContainer,
+            )
+            Text(
+                text = stringResource(MissedAlarms.textFor(info.reason), time),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onErrorContainer,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = 8.dp),
+            ) {
+                if (info.reason != MissedAlarmReason.DEVICE_OFF) {
+                    Button(onClick = onOpenReliability) {
+                        Text(stringResource(R.string.settings_alarm_reliability_action))
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.settings_alarm_missed_dismiss))
+                }
+            }
+        }
+    }
 }
 
 @Composable
