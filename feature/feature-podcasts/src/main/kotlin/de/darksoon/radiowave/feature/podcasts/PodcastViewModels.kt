@@ -18,6 +18,9 @@ import de.darksoon.radiowave.core.podcast.model.Chapter
 import de.darksoon.radiowave.core.podcast.data.PodcastRepository
 import de.darksoon.radiowave.core.podcast.data.RefreshSummary
 import de.darksoon.radiowave.core.podcast.data.SubscribeResult
+import de.darksoon.radiowave.core.podcast.discover.DiscoverSettings
+import de.darksoon.radiowave.core.podcast.discover.PodcastRecommendations
+import de.darksoon.radiowave.core.podcast.discover.PodcastSignalsStore
 import de.darksoon.radiowave.core.podcast.model.Episode
 import de.darksoon.radiowave.core.podcast.model.Podcast
 import de.darksoon.radiowave.core.podcast.model.PodcastSearchResult
@@ -53,6 +56,8 @@ sealed interface PodcastMessage {
     data object DownloadWaitingForWifi : PodcastMessage
     data object DownloadNotPossible : PodcastMessage
     data object AutoDownloadOn : PodcastMessage
+    data object DiscoverFailed : PodcastMessage
+    data object DiscoverNoFeed : PodcastMessage
 }
 
 /** Playback controls shared by the mini player and the episode player. */
@@ -151,14 +156,15 @@ data class PodcastSearchUiState(
 class PodcastSearchViewModel @Inject constructor(
     private val search: PodcastSearch,
     private val repository: PodcastRepository,
+    private val signals: PodcastSignalsStore,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(PodcastSearchUiState())
     val state: StateFlow<PodcastSearchUiState> = _state.asStateFlow()
 
-    /** Feed URL -> podcast id of everything already followed. */
+    /** Feed key (see PodcastRecommendations.feedKey) -> podcast id of everything already followed. */
     val subscribed: StateFlow<Map<String, Long>> = repository.observePodcasts()
-        .map { list -> list.associate { it.feedUrl to it.id } }
+        .map { list -> list.associate { PodcastRecommendations.feedKey(it.feedUrl) to it.id } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     private val messageChannel = Channel<PodcastMessage>(Channel.BUFFERED)
@@ -190,7 +196,7 @@ class PodcastSearchViewModel @Inject constructor(
     }
 
     fun subscribe(result: PodcastSearchResult) {
-        subscribed.value[result.feedUrl]?.let { id ->
+        subscribed.value[PodcastRecommendations.feedKey(result.feedUrl)]?.let { id ->
             viewModelScope.launch { openChannel.send(id) }
             return
         }
@@ -199,7 +205,11 @@ class PodcastSearchViewModel @Inject constructor(
             _state.update { it.copy(subscribingFeedUrl = result.feedUrl) }
             try {
                 when (val outcome = repository.subscribe(result.feedUrl)) {
-                    is SubscribeResult.Subscribed -> openChannel.send(outcome.podcastId)
+                    is SubscribeResult.Subscribed -> {
+                        // Apple id and genre stay on the device (hide it from charts, suggestions).
+                        signals.rememberAppleEntry(outcome.podcastId, result.collectionId, result.appleGenreId)
+                        openChannel.send(outcome.podcastId)
+                    }
                     is SubscribeResult.AlreadySubscribed -> openChannel.send(outcome.podcastId)
                     is SubscribeResult.Failed -> messageChannel.send(PodcastMessage.Feed(outcome.error, outcome.httpCode))
                 }
@@ -343,7 +353,12 @@ class EpisodeExtrasViewModel @Inject constructor(
 @HiltViewModel
 class PodcastDownloadSettingsViewModel @Inject constructor(
     private val downloads: PodcastDownloadManager,
+    private val discoverSettings: DiscoverSettings,
 ) : ViewModel() {
+
+    val suggestionsEnabled: StateFlow<Boolean> = discoverSettings.suggestionsEnabled
+
+    fun setSuggestionsEnabled(enabled: Boolean) = discoverSettings.setSuggestionsEnabled(enabled)
 
     val allowMobileData: StateFlow<Boolean> = downloads.allowMobileData
 

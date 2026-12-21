@@ -324,4 +324,6 @@
     <string name="settings_bt_autoplay_notifications_off">Notifications are off for RadioWave. From Android 12 on the radio usually can\'t start on its own and only a notification to tap appears — without notifications nothing happens.</string>
     <string name="settings_bt_autoplay_notifications_title">Allow notifications</string>
     <string name="settings_bt_autoplay_notifications_subtitle">Needed for the “tap to play” notification.</string>
+    <string name="settings_podcast_suggestions_title">Podcast suggestions</string>
+    <string name="settings_podcast_suggestions_subtitle">“Suggested for you” in the Podcasts tab loads, on its own, the feeds that the makers of your podcasts recommend (only on Wi-Fi, directly from their hosts) and Apple’s charts for the categories of your podcasts. Apple learns which categories are suggested to you; feed and image hosts see your IP address. Your podcast list is never sent.</string>
 </resources>

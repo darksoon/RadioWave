@@ -112,4 +112,6 @@ data class PodcastSearchResult(
     val feedUrl: String,
     val artworkUrl: String?,
     val genre: String?,
+    /** Apple's top-level genre id, when the directory names one (see PodcastGenre). */
+    val appleGenreId: Int? = null,
 )

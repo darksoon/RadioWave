@@ -324,4 +324,6 @@
     <string name="settings_bt_autoplay_notifications_off">Benachrichtigungen sind für RadioWave aus. Ab Android 12 kann das Radio meist nicht selbst starten, es erscheint nur eine Benachrichtigung zum Antippen – ohne Benachrichtigungen passiert nichts.</string>
     <string name="settings_bt_autoplay_notifications_title">Benachrichtigungen erlauben</string>
     <string name="settings_bt_autoplay_notifications_subtitle">Nötig für die Benachrichtigung „Tippen, um das Radio zu starten“.</string>
+    <string name="settings_podcast_suggestions_title">Podcast-Vorschläge</string>
+    <string name="settings_podcast_suggestions_subtitle">„Passend zu deinen Podcasts“ im Podcasts-Tab lädt selbstständig die Feeds, die die Macher deiner Podcasts empfehlen (nur im WLAN, direkt vom Anbieter), und Apples Charts zu den Kategorien deiner Podcasts. Apple erfährt dadurch, welche Kategorien dir vorgeschlagen werden; Feed- und Bild-Server sehen deine IP-Adresse. Deine Podcast-Liste wird nie übertragen.</string>
 </resources>

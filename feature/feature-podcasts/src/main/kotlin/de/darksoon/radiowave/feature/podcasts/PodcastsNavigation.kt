@@ -2,6 +2,7 @@
 
 package de.darksoon.radiowave.feature.podcasts
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -23,12 +24,26 @@ import androidx.navigation.navArgument
 const val PODCASTS_ROUTE = "podcasts"
 
 internal const val PODCAST_ID_ARG = "podcastId"
+internal const val PREVIEW_FEED_ARG = "feedUrl"
+internal const val PREVIEW_APPLE_ARG = "appleId"
+internal const val PREVIEW_GENRE_ARG = "genreId"
 private const val LIBRARY_ROUTE = "podcasts/library"
 private const val SEARCH_ROUTE = "podcasts/search"
 private const val DETAIL_ROUTE = "podcasts/detail/{$PODCAST_ID_ARG}"
 private const val PLAYER_ROUTE = "podcasts/player"
+private const val PREVIEW_ROUTE =
+    "podcasts/preview?$PREVIEW_FEED_ARG={$PREVIEW_FEED_ARG}&$PREVIEW_APPLE_ARG={$PREVIEW_APPLE_ARG}&$PREVIEW_GENRE_ARG={$PREVIEW_GENRE_ARG}"
 
 private fun detailRoute(podcastId: Long) = "podcasts/detail/$podcastId"
+
+internal fun previewRoute(feedUrl: String?, appleId: Long?, genreId: Int?): String =
+    "podcasts/preview?$PREVIEW_FEED_ARG=${Uri.encode(feedUrl.orEmpty())}" +
+        "&$PREVIEW_APPLE_ARG=${appleId ?: -1L}&$PREVIEW_GENRE_ARG=${genreId ?: -1}"
+
+/** Opens a podcast page in place of the preview (back then returns to where the preview came from). */
+private fun NavController.openDetailFromPreview(podcastId: Long) = navigate(detailRoute(podcastId)) {
+    popUpTo(PREVIEW_ROUTE) { inclusive = true }
+}
 
 /**
  * The podcasts section. Library is the start destination; search, podcast detail and the
@@ -41,6 +56,9 @@ fun NavGraphBuilder.podcastsGraph(navController: NavController) {
                 PodcastLibraryScreen(
                     onOpenSearch = { navController.navigate(SEARCH_ROUTE) },
                     onOpenPodcast = { id -> navController.navigate(detailRoute(id)) },
+                    onOpenPreview = { feedUrl, appleId, genreId ->
+                        navController.navigate(previewRoute(feedUrl, appleId, genreId))
+                    },
                 )
             }
         }
@@ -53,6 +71,24 @@ fun NavGraphBuilder.podcastsGraph(navController: NavController) {
                             popUpTo(SEARCH_ROUTE) { inclusive = false }
                         }
                     },
+                    onOpenPreview = { feedUrl, appleId, genreId ->
+                        navController.navigate(previewRoute(feedUrl, appleId, genreId))
+                    },
+                )
+            }
+        }
+        composable(
+            route = PREVIEW_ROUTE,
+            arguments = listOf(
+                navArgument(PREVIEW_FEED_ARG) { type = NavType.StringType; defaultValue = "" },
+                navArgument(PREVIEW_APPLE_ARG) { type = NavType.LongType; defaultValue = -1L },
+                navArgument(PREVIEW_GENRE_ARG) { type = NavType.IntType; defaultValue = -1 },
+            ),
+        ) {
+            WithMiniPlayer(onOpenPlayer = { navController.navigate(PLAYER_ROUTE) }) {
+                PodcastPreviewScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenPodcast = { id -> navController.openDetailFromPreview(id) },
                 )
             }
         }
