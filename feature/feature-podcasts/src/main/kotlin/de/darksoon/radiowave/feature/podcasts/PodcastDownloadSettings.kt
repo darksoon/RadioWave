@@ -15,6 +15,9 @@ class PodcastDownloadSettingsUi(
     val downloadedEpisodes: Int,
     val setAllowMobileData: (Boolean) -> Unit,
     val deleteAll: (onDone: () -> Unit) -> Unit,
+    /** "Podcast suggestions" (Settings → Privacy & data). */
+    val suggestionsEnabled: Boolean,
+    val setSuggestionsEnabled: (Boolean) -> Unit,
 )
 
 @Composable
@@ -23,11 +26,14 @@ fun rememberPodcastDownloadSettings(
 ): PodcastDownloadSettingsUi {
     val allowMobileData by viewModel.allowMobileData.collectAsStateWithLifecycle()
     val storage by viewModel.storage.collectAsStateWithLifecycle()
+    val suggestions by viewModel.suggestionsEnabled.collectAsStateWithLifecycle()
     return PodcastDownloadSettingsUi(
         allowMobileData = allowMobileData,
         usedBytes = storage?.usedBytes,
         downloadedEpisodes = storage?.downloadedEpisodes ?: 0,
         setAllowMobileData = viewModel::setAllowMobileData,
         deleteAll = viewModel::deleteAll,
+        suggestionsEnabled = suggestions,
+        setSuggestionsEnabled = viewModel::setSuggestionsEnabled,
     )
 }

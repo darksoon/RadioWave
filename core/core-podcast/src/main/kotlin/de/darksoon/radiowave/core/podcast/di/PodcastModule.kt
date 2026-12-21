@@ -15,6 +15,10 @@ import de.darksoon.radiowave.core.podcast.db.PodcastDatabase
 import de.darksoon.radiowave.core.podcast.db.PodcastMigrations
 import de.darksoon.radiowave.core.podcast.chapters.ChaptersLoader
 import de.darksoon.radiowave.core.podcast.discover.AppleChartsClient
+import de.darksoon.radiowave.core.podcast.discover.DiscoverSettings
+import de.darksoon.radiowave.core.podcast.net.StoreCountry
+import de.darksoon.radiowave.core.podcast.net.SystemUnmeteredCheck
+import de.darksoon.radiowave.core.podcast.net.UnmeteredCheck
 import de.darksoon.radiowave.core.podcast.discover.PodcastCharts
 import de.darksoon.radiowave.core.podcast.discover.PodcastDiscovery
 import de.darksoon.radiowave.core.podcast.discover.PodcastSignalsStore
@@ -75,8 +79,8 @@ object PodcastModule {
 
     @Provides
     @Singleton
-    fun providePodcastSearch(@Named("podcast") client: OkHttpClient, json: Json): PodcastSearch =
-        ITunesPodcastSearch(client, json)
+    fun providePodcastSearch(@Named("podcast") client: OkHttpClient, json: Json, country: StoreCountry): PodcastSearch =
+        ITunesPodcastSearch(client, json, countryProvider = country::current)
 
     @Provides
     @Singleton
@@ -85,12 +89,26 @@ object PodcastModule {
         fetcher: FeedFetcher,
         downloadManager: PodcastDownloadManager,
         signals: PodcastSignalsStore,
+        unmetered: UnmeteredCheck,
     ): PodcastRepository = PodcastRepository(
         dao,
         fetcher,
         newEpisodesListener = downloadManager,
         metadataListener = signals,
+        isUnmetered = unmetered::isUnmetered,
     )
+
+    @Provides
+    @Singleton
+    fun provideStoreCountry(@ApplicationContext context: Context): StoreCountry = StoreCountry(context)
+
+    @Provides
+    @Singleton
+    fun provideUnmeteredCheck(@ApplicationContext context: Context): UnmeteredCheck = SystemUnmeteredCheck(context)
+
+    @Provides
+    @Singleton
+    fun provideDiscoverSettings(@ApplicationContext context: Context): DiscoverSettings = DiscoverSettings(context)
 
     // --- Discover: charts, local suggestions (files under noBackupFilesDir, rebuilt on demand) ---
 
@@ -107,7 +125,8 @@ object PodcastModule {
         @ApplicationContext context: Context,
         charts: PodcastCharts,
         json: Json,
-    ): PodcastDiscovery = PodcastDiscovery(charts, File(discoverDir(context), "charts"), json)
+        country: StoreCountry,
+    ): PodcastDiscovery = PodcastDiscovery(charts, File(discoverDir(context), "charts"), json, country::current)
 
     @Provides
     @Singleton

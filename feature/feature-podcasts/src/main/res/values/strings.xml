@@ -111,7 +111,7 @@
     <string name="podcasts_discover_title">Discover</string>
     <string name="podcasts_discover_top">Top</string>
     <string name="podcasts_discover_note">Charts from Apple Podcasts for %1$s. Only the country and the chosen category are sent to Apple; the feed address is looked up only when you open a show.</string>
-    <string name="podcasts_discover_stale">Offline: list from %1$s.</string>
+    <string name="podcasts_discover_stale">Older list from %1$s.</string>
     <string name="podcasts_discover_error">The charts couldn’t be loaded. Check your internet connection.</string>
     <string name="podcasts_discover_empty">No podcasts in this category.</string>
     <string name="podcasts_discover_retry">Try again</string>
@@ -119,8 +119,8 @@
     <string name="podcasts_discover_no_feed">Apple doesn’t list a feed for this podcast.</string>
     <string name="podcasts_suggest_title">Suggested for you</string>
     <string name="podcasts_suggest_because">Because you follow %1$s</string>
-    <string name="podcasts_suggest_genre">Popular in %1$s</string>
-    <string name="podcasts_suggest_note">Worked out on this device from the categories of the podcasts you follow and the shows they recommend themselves (podroll). Your podcast list is never sent: Apple only gets country and category, recommended feeds load directly from their hosts.</string>
+    <string name="podcasts_suggest_genre">Popular: %1$s</string>
+    <string name="podcasts_suggest_note">Worked out on this device from the categories of the podcasts you follow and the shows their makers recommend (podroll). Your podcast list is never sent. Apple receives the country and the categories shown here; recommended feeds load only on Wi-Fi, directly from their hosts, which see your IP address. Can be turned off in Settings → Privacy &amp; data.</string>
 
     <string name="podcasts_genre_news">News</string>
     <string name="podcasts_genre_comedy">Comedy</string>
@@ -141,4 +141,14 @@
     <string name="podcasts_genre_leisure">Leisure</string>
     <string name="podcasts_genre_religion">Religion &amp; Spirituality</string>
     <string name="podcasts_genre_government">Government</string>
+    <string name="podcasts_open_preview">Open preview</string>
+    <string name="podcasts_open_podcast">Open podcast</string>
+    <string name="podcasts_discover_loading">Loading charts</string>
+    <string name="podcasts_suggest_loading">Loading suggestions</string>
+    <string name="podcasts_suggest_empty">No suggestions yet. They appear once your podcasts were refreshed and name categories or recommend other shows.</string>
+    <string name="podcasts_preview_title">Podcast</string>
+    <string name="podcasts_preview_loading">Loading podcast</string>
+    <string name="podcasts_preview_latest">Latest episodes</string>
+    <string name="podcasts_preview_follow_note">Follow the podcast to play or download episodes. The feed was loaded directly from its host and is only stored when you follow.</string>
+    <string name="podcasts_preview_following">Following…</string>
 </resources>

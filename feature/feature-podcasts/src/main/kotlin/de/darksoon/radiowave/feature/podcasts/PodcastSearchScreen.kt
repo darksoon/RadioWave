@@ -48,12 +48,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import de.darksoon.radiowave.core.podcast.discover.PodcastRecommendations
 import de.darksoon.radiowave.core.podcast.model.PodcastSearchResult
 
 @Composable
 fun PodcastSearchScreen(
     onBack: () -> Unit,
     onOpenPodcast: (Long) -> Unit,
+    onOpenPreview: (feedUrl: String?, appleId: Long?, genreId: Int?) -> Unit,
     viewModel: PodcastSearchViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -123,11 +125,20 @@ fun PodcastSearchScreen(
             }
             if (results != null) {
                 items(results, key = { it.feedUrl }) { result ->
+                    val followedId = subscribed[PodcastRecommendations.feedKey(result.feedUrl)]
                     SearchResultRow(
                         result = result,
-                        isSubscribed = result.feedUrl in subscribed,
+                        isSubscribed = followedId != null,
                         isSubscribing = state.subscribingFeedUrl == result.feedUrl,
                         onSubscribe = { viewModel.subscribe(result) },
+                        // A tap shows the preview; only the button follows.
+                        onOpen = {
+                            if (followedId != null) {
+                                onOpenPodcast(followedId)
+                            } else {
+                                onOpenPreview(result.feedUrl, result.collectionId.takeIf { it > 0 }, result.appleGenreId)
+                            }
+                        },
                     )
                 }
             }
@@ -147,11 +158,16 @@ private fun SearchResultRow(
     isSubscribed: Boolean,
     isSubscribing: Boolean,
     onSubscribe: () -> Unit,
+    onOpen: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = !isSubscribing, onClick = onSubscribe)
+            .clickable(
+                enabled = !isSubscribing,
+                onClickLabel = stringResource(if (isSubscribed) R.string.podcasts_open_podcast else R.string.podcasts_open_preview),
+                onClick = onOpen,
+            )
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

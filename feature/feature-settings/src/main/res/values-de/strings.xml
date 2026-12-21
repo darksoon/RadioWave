@@ -255,4 +255,6 @@
         <item quantity="one">%1$d Minute</item>
         <item quantity="other">%1$d Minuten</item>
     </plurals>
+    <string name="settings_podcast_suggestions_title">Podcast-Vorschläge</string>
+    <string name="settings_podcast_suggestions_subtitle">„Passend zu deinen Podcasts“ im Podcasts-Tab lädt selbstständig die Feeds, die die Macher deiner Podcasts empfehlen (nur im WLAN, direkt vom Anbieter), und Apples Charts zu den Kategorien deiner Podcasts. Apple erfährt dadurch, welche Kategorien dir vorgeschlagen werden; Feed- und Bild-Server sehen deine IP-Adresse. Deine Podcast-Liste wird nie übertragen.</string>
 </resources>

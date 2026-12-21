@@ -866,6 +866,21 @@ fun SettingsScreen(
             )
         },
         SettingsEntry(
+            key = "podcast_suggestions",
+            category = SettingsCategory.PRIVACY,
+            searchTerms = listOf(
+                R.string.settings_podcast_suggestions_title,
+                R.string.settings_podcast_suggestions_subtitle,
+            ),
+        ) {
+            SettingToggleRow(
+                title = stringResource(R.string.settings_podcast_suggestions_title),
+                subtitle = stringResource(R.string.settings_podcast_suggestions_subtitle),
+                checked = podcastDownloads.suggestionsEnabled,
+                onCheckedChange = podcastDownloads.setSuggestionsEnabled,
+            )
+        },
+        SettingsEntry(
             key = "podcast_downloads_mobile",
             category = SettingsCategory.PRIVACY,
             searchTerms = listOf(

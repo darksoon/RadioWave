@@ -6,8 +6,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import de.darksoon.radiowave.core.podcast.data.PodcastRepository
-import de.darksoon.radiowave.core.podcast.data.SubscribeResult
 import de.darksoon.radiowave.core.podcast.discover.ChartPodcast
+import de.darksoon.radiowave.core.podcast.discover.DiscoverSettings
+import de.darksoon.radiowave.core.podcast.discover.FollowedShow
+import de.darksoon.radiowave.core.podcast.discover.FollowedShows
 import de.darksoon.radiowave.core.podcast.discover.PodcastDiscovery
 import de.darksoon.radiowave.core.podcast.discover.PodcastGenre
 import de.darksoon.radiowave.core.podcast.discover.PodcastRecommendations
@@ -15,7 +17,7 @@ import de.darksoon.radiowave.core.podcast.discover.PodcastSignals
 import de.darksoon.radiowave.core.podcast.discover.PodcastSignalsStore
 import de.darksoon.radiowave.core.podcast.discover.PodrollPreview
 import de.darksoon.radiowave.core.podcast.discover.PodrollPreviewLoader
-import de.darksoon.radiowave.core.podcast.model.Podcast
+import de.darksoon.radiowave.core.podcast.net.UnmeteredCheck
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -29,6 +31,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -45,9 +48,11 @@ data class DiscoverChartState(
     val items: List<ChartPodcast> = emptyList(),
     val isLoading: Boolean = true,
     val failed: Boolean = false,
-    /** Offline: an older copy is shown. */
+    /** Loading failed: an older copy is shown. */
     val isStale: Boolean = false,
     val fetchedAtMs: Long? = null,
+    /** Display name of the storefront the list comes from. */
+    val countryName: String = "",
 )
 
 /** Top shows of a genre many followed podcasts belong to, minus the followed ones. */
@@ -58,17 +63,21 @@ data class PodrollSuggestion(val sourceTitle: String, val items: List<PodrollPre
 
 data class DiscoverUiState(
     val chart: DiscoverChartState = DiscoverChartState(),
+    /** Setting "Podcast suggestions". */
+    val suggestionsEnabled: Boolean = true,
+    /** Until the first result (the section shows a spinner, not "nothing found"). */
+    val suggestionsLoading: Boolean = true,
     val genreSuggestions: List<GenreSuggestion> = emptyList(),
     val podrollSuggestions: List<PodrollSuggestion> = emptyList(),
-    /** Display name of the chart country (device region). */
-    val countryName: String = "",
-    /** Key of the entry being looked up / followed ([chartKey] or the feed URL). */
-    val openingKey: String? = null,
 )
 
-internal fun chartKey(item: ChartPodcast) = "apple:${item.collectionId}"
+/** Where a tap in "Discover" leads. */
+sealed interface DiscoverTarget {
+    data class Detail(val podcastId: Long) : DiscoverTarget
+    data class Preview(val feedUrl: String?, val appleId: Long?, val genreId: Int?) : DiscoverTarget
+}
 
-private fun countryName(code: String): String = try {
+internal fun countryName(code: String): String = try {
     Locale.Builder().setRegion(code.uppercase(Locale.ROOT)).build().displayCountry.ifEmpty { code.uppercase(Locale.ROOT) }
 } catch (e: java.util.IllformedLocaleException) {
     code.uppercase(Locale.ROOT)
@@ -77,7 +86,8 @@ private fun countryName(code: String): String = try {
 /**
  * "Discover" in the podcasts tab: Apple's charts by country and genre, and suggestions that
  * are worked out on the device. The list of followed podcasts is never sent anywhere — Apple
- * only gets country and genre id, exactly as when a genre chip is tapped.
+ * only gets country and genre id. Suggestions load only once their section is on screen and
+ * the setting allows it; recommended feeds are not fetched on metered connections.
  */
 @OptIn(FlowPreview::class)
 @HiltViewModel
@@ -85,48 +95,59 @@ class PodcastDiscoverViewModel @Inject constructor(
     private val discovery: PodcastDiscovery,
     private val signalsStore: PodcastSignalsStore,
     private val previews: PodrollPreviewLoader,
-    private val repository: PodcastRepository,
+    private val settings: DiscoverSettings,
+    private val unmetered: UnmeteredCheck,
+    repository: PodcastRepository,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(
-        DiscoverUiState(countryName = countryName(discovery.country)),
-    )
+    private val _state = MutableStateFlow(DiscoverUiState())
     val state: StateFlow<DiscoverUiState> = _state.asStateFlow()
 
     private var selectedGenre: PodcastGenre? = null
     private var chartJob: Job? = null
+    private val suggestionsVisible = MutableStateFlow(false)
 
-    private val podcasts: StateFlow<List<Podcast>?> = repository.observePodcasts()
+    // Only what discovery depends on: progress updates change unplayed counts constantly.
+    private val shows: StateFlow<List<FollowedShow>?> = repository.observePodcasts()
+        .map { list -> list.map { FollowedShow(it.id, it.title, it.feedUrl) } }
+        .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    /** Apple ids and titles of followed shows (for the "following" tick and filtering). */
-    val followed: StateFlow<FollowedShows> = combine(podcasts.filterNotNull(), signalsStore.signals.filterNotNull()) { list, signals ->
-        FollowedShows(
-            appleIds = list.mapNotNull { podcast -> signals[podcast.id]?.appleId?.let { it to podcast.id } }.toMap(),
-            titles = list.associate { PodcastRecommendations.titleKeyOf(it.title) to it.id }.filterKeys { it.isNotEmpty() },
-            feedUrls = list.associate { it.feedUrl to it.id },
-        )
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, FollowedShows())
+    val followed: StateFlow<FollowedShows> = combine(shows.filterNotNull(), signalsStore.signals.filterNotNull()) { list, signals ->
+        FollowedShows.of(list, signals)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, FollowedShows.NONE)
 
-    private val messageChannel = Channel<PodcastMessage>(Channel.BUFFERED)
-    val messages: Flow<PodcastMessage> = messageChannel.receiveAsFlow()
-
-    private val openChannel = Channel<Long>(Channel.BUFFERED)
-    val openPodcast: Flow<Long> = openChannel.receiveAsFlow()
+    private val targetChannel = Channel<DiscoverTarget>(Channel.BUFFERED)
+    val targets: Flow<DiscoverTarget> = targetChannel.receiveAsFlow()
 
     init {
         viewModelScope.launch { signalsStore.load() }
         startChartLoad(forceRefresh = false)
         viewModelScope.launch {
-            // Only what suggestions depend on: progress updates change unplayed counts constantly.
-            val shows = podcasts.filterNotNull()
-                .map { list -> list.map { FollowedShow(it.id, it.title, it.feedUrl) } }
-                .distinctUntilChanged()
-            combine(shows, signalsStore.signals.filterNotNull()) { list, signals -> list to signals }
-                .debounce(SUGGESTION_DEBOUNCE_MS)
-                .distinctUntilChanged()
-                .collectLatest { (list, signals) -> updateSuggestions(list, signals) }
+            settings.suggestionsEnabled.collect { enabled -> _state.update { it.copy(suggestionsEnabled = enabled) } }
         }
+        viewModelScope.launch {
+            // Nothing is loaded before the section was on screen once.
+            suggestionsVisible.filter { it }.collectLatest {
+                combine(shows.filterNotNull(), signalsStore.signals.filterNotNull(), settings.suggestionsEnabled) { list, signals, enabled ->
+                    Triple(list, signals, enabled)
+                }
+                    .debounce(SUGGESTION_DEBOUNCE_MS)
+                    .distinctUntilChanged()
+                    .collectLatest { (list, signals, enabled) ->
+                        if (enabled) {
+                            updateSuggestions(list, signals)
+                        } else {
+                            _state.update { it.copy(genreSuggestions = emptyList(), podrollSuggestions = emptyList(), suggestionsLoading = false) }
+                        }
+                    }
+            }
+        }
+    }
+
+    /** Called when the suggestions section first comes on screen. */
+    fun onSuggestionsVisible() {
+        suggestionsVisible.value = true
     }
 
     fun selectGenre(genre: PodcastGenre?) {
@@ -159,26 +180,27 @@ class PodcastDiscoverViewModel @Inject constructor(
                         isLoading = false,
                         isStale = result.isStale,
                         fetchedAtMs = result.fetchedAtMs,
+                        countryName = countryName(result.country),
                     ),
                 )
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _state.update { it.copy(chart = DiscoverChartState(genre = genre, isLoading = false, failed = true)) }
+            _state.update {
+                it.copy(chart = DiscoverChartState(genre = genre, isLoading = false, failed = true, countryName = countryName(discovery.country)))
+            }
         }
     }
 
     private suspend fun updateSuggestions(list: List<FollowedShow>, signals: Map<Long, PodcastSignals>) {
         if (list.isEmpty()) {
-            _state.update { it.copy(genreSuggestions = emptyList(), podrollSuggestions = emptyList()) }
+            _state.update { it.copy(genreSuggestions = emptyList(), podrollSuggestions = emptyList(), suggestionsLoading = false) }
             return
         }
-        val followedSignals = list.mapNotNull { signals[it.id] }
-        val appleIds = followedSignals.mapNotNull { it.appleId }.toSet()
-        val titles = list.map { it.title }
-
-        val genres = PodcastRecommendations.topGenres(followedSignals, max = MAX_SUGGESTED_GENRES)
+        _state.update { it.copy(suggestionsLoading = true) }
+        val followedShows = FollowedShows.of(list, signals)
+        val genres = PodcastRecommendations.topGenres(list.mapNotNull { signals[it.id] }, max = MAX_SUGGESTED_GENRES)
         val genreRows = genres.mapNotNull { genre ->
             val chart = try {
                 discovery.chart(genre)
@@ -187,8 +209,7 @@ class PodcastDiscoverViewModel @Inject constructor(
             } catch (e: Exception) {
                 return@mapNotNull null
             }
-            val items = PodcastRecommendations.withoutFollowed(chart.items, appleIds, titles).take(MAX_ROW_ITEMS)
-            items.takeIf { it.isNotEmpty() }?.let { GenreSuggestion(genre, it) }
+            followedShows.filterChart(chart.items).take(MAX_ROW_ITEMS).takeIf { it.isNotEmpty() }?.let { GenreSuggestion(genre, it) }
         }
         _state.update { it.copy(genreSuggestions = genreRows) }
 
@@ -199,78 +220,36 @@ class PodcastDiscoverViewModel @Inject constructor(
             max = MAX_PODROLL,
         )
         if (candidates.isEmpty()) {
-            _state.update { it.copy(podrollSuggestions = emptyList()) }
+            _state.update { it.copy(podrollSuggestions = emptyList(), suggestionsLoading = false) }
             return
         }
-        val loaded = previews.load(candidates.map { it.feedUrl }).associateBy { it.feedUrl }
+        val sourceOf = candidates.associate { it.feedUrl to it.sourcePodcastId }
         val titlesById = list.associate { it.id to it.title }
-        val followedTitleKeys = titles.map(PodcastRecommendations::titleKeyOf).toSet()
-        val rows = candidates
-            .mapNotNull { candidate -> loaded[candidate.feedUrl]?.let { candidate.sourcePodcastId to it } }
-            // The same show under a slightly different URL than the one followed.
-            .filterNot { (_, preview) -> PodcastRecommendations.titleKeyOf(preview.title) in followedTitleKeys }
-            .groupBy({ it.first }, { it.second })
-            .mapNotNull { (sourceId, items) -> titlesById[sourceId]?.let { PodrollSuggestion(it, items) } }
-            .take(MAX_PODROLL_SOURCES)
-        _state.update { it.copy(podrollSuggestions = rows) }
+        // Recommended feeds are fetched automatically only on Wi-Fi/Ethernet; otherwise cached ones show.
+        val allowNetwork = runCatching { unmetered.isUnmetered() }.getOrDefault(false)
+        var first = true
+        previews.previews(candidates.map { it.feedUrl }, allowNetwork).collect { loaded ->
+            val rows = followedShows.filterPreviews(loaded)
+                .groupBy { sourceOf[it.feedUrl] }
+                .mapNotNull { (sourceId, items) -> titlesById[sourceId]?.let { PodrollSuggestion(it, items) } }
+                .take(MAX_PODROLL_SOURCES)
+            _state.update { it.copy(podrollSuggestions = rows, suggestionsLoading = if (first) allowNetwork else it.suggestionsLoading) }
+            first = false
+        }
+        _state.update { it.copy(suggestionsLoading = false) }
     }
 
-    /** Opens a chart entry: looks up its feed (only now) and follows it, or opens it if followed. */
+    /** Followed (by Apple id) → its page; otherwise the preview, which looks up the feed. */
     fun openChart(item: ChartPodcast) {
-        val known = followed.value.podcastIdOf(item)
-        if (known != null) {
-            viewModelScope.launch { openChannel.send(known) }
-            return
-        }
-        if (_state.value.openingKey != null) return
-        viewModelScope.launch {
-            _state.update { it.copy(openingKey = chartKey(item)) }
-            try {
-                val result = try {
-                    discovery.lookup(item.collectionId)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    messageChannel.send(PodcastMessage.DiscoverFailed)
-                    return@launch
-                }
-                if (result == null) {
-                    messageChannel.send(PodcastMessage.DiscoverNoFeed)
-                    return@launch
-                }
-                val podcastId = subscribe(result.feedUrl) ?: return@launch
-                signalsStore.rememberAppleEntry(podcastId, item.collectionId, item.genreId ?: result.appleGenreId)
-                openChannel.send(podcastId)
-            } finally {
-                _state.update { it.copy(openingKey = null) }
-            }
-        }
+        val target = followed.value.podcastIdOf(item)?.let { DiscoverTarget.Detail(it) }
+            ?: DiscoverTarget.Preview(feedUrl = null, appleId = item.collectionId, genreId = item.genreId)
+        viewModelScope.launch { targetChannel.send(target) }
     }
 
-    /** Follows a podroll recommendation; its feed comes straight from the publisher. */
     fun openPodroll(preview: PodrollPreview) {
-        followed.value.feedUrls[preview.feedUrl]?.let { id ->
-            viewModelScope.launch { openChannel.send(id) }
-            return
-        }
-        if (_state.value.openingKey != null) return
-        viewModelScope.launch {
-            _state.update { it.copy(openingKey = preview.feedUrl) }
-            try {
-                subscribe(preview.feedUrl)?.let { openChannel.send(it) }
-            } finally {
-                _state.update { it.copy(openingKey = null) }
-            }
-        }
-    }
-
-    private suspend fun subscribe(feedUrl: String): Long? = when (val outcome = repository.subscribe(feedUrl)) {
-        is SubscribeResult.Subscribed -> outcome.podcastId
-        is SubscribeResult.AlreadySubscribed -> outcome.podcastId
-        is SubscribeResult.Failed -> {
-            messageChannel.send(PodcastMessage.Feed(outcome.error, outcome.httpCode))
-            null
-        }
+        val target = followed.value.podcastIdOfFeed(preview.feedUrl)?.let { DiscoverTarget.Detail(it) }
+            ?: DiscoverTarget.Preview(feedUrl = preview.feedUrl, appleId = null, genreId = null)
+        viewModelScope.launch { targetChannel.send(target) }
     }
 
     private companion object {
@@ -280,18 +259,4 @@ class PodcastDiscoverViewModel @Inject constructor(
         const val MAX_PODROLL = 12
         const val MAX_PODROLL_SOURCES = 3
     }
-}
-
-private data class FollowedShow(val id: Long, val title: String, val feedUrl: String)
-
-/** Followed shows by Apple id, normalised title and feed URL (each to the podcast id). */
-data class FollowedShows(
-    val appleIds: Map<Long, Long> = emptyMap(),
-    val titles: Map<String, Long> = emptyMap(),
-    val feedUrls: Map<String, Long> = emptyMap(),
-) {
-    fun podcastIdOf(item: ChartPodcast): Long? =
-        appleIds[item.collectionId] ?: titles[PodcastRecommendations.titleKeyOf(item.title)]
-
-    fun contains(item: ChartPodcast): Boolean = podcastIdOf(item) != null
 }

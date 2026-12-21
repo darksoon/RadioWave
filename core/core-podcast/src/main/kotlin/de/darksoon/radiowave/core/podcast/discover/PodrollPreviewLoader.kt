@@ -2,22 +2,25 @@
 
 package de.darksoon.radiowave.core.podcast.discover
 
-import de.darksoon.radiowave.core.podcast.feed.FeedParseException
 import de.darksoon.radiowave.core.podcast.feed.RssParser
+import de.darksoon.radiowave.core.podcast.net.SafeHeadFetcher
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.File
-import java.io.IOException
-import java.util.concurrent.TimeUnit
 
 /** Title and cover of a podroll recommendation, read from the beginning of its feed. */
 @Serializable
@@ -25,87 +28,138 @@ data class PodrollPreview(
     val feedUrl: String,
     val title: String,
     val author: String? = null,
+    /** https only. */
     val artworkUrl: String? = null,
 )
 
+/**
+ * Cache entry. [failures] counts attempts since the last success; it is raised *before* each
+ * attempt, so a feed that crashes the parser is not retried at once after a restart.
+ */
 @Serializable
-internal data class CachedPreview(val loadedAtMs: Long, val preview: PodrollPreview? = null)
+internal data class CachedPreview(
+    val attemptAtMs: Long,
+    val preview: PodrollPreview? = null,
+    val failures: Int = 0,
+)
+
+/** Loads the first bytes of a feed (see [SafeHeadFetcher]); a seam for tests. */
+fun interface FeedHeadSource {
+    suspend fun fetch(url: String): ByteArray?
+}
 
 /**
  * A podroll entry is only a feed URL. To show it, the first [MAX_BYTES] of that feed are
- * loaded straight from its publisher (like following it would) and only the channel header is
- * parsed. Results — also failures — are cached, so a feed is asked at most once a week.
+ * loaded straight from its publisher — https and public addresses only — and only the channel
+ * header is parsed. Successes are kept a week; failures are retried with growing pauses.
+ * At most [PARALLEL] feeds load at once; results reach the caller one by one.
  */
-class PodrollPreviewLoader(client: OkHttpClient, file: File, json: Json) {
+class PodrollPreviewLoader internal constructor(
+    private val source: FeedHeadSource,
+    private val store: JsonFileStore<Map<String, CachedPreview>>,
+    private val clock: () -> Long,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) {
+    constructor(client: OkHttpClient, file: File, json: Json) : this(
+        source = SafeHeadFetcher(client).let { fetcher ->
+            FeedHeadSource { url -> fetcher.fetch(url, MAX_BYTES, ACCEPT) }
+        },
+        store = JsonFileStore(file, MapSerializer(String.serializer(), CachedPreview.serializer()), json),
+        clock = System::currentTimeMillis,
+    )
 
-    private val store = JsonFileStore(file, MapSerializer(String.serializer(), CachedPreview.serializer()), json)
     private val parser = RssParser()
-    private var clock: () -> Long = System::currentTimeMillis
-
-    internal fun clockForTest(clock: () -> Long) {
-        this.clock = clock
-    }
-
-    private val client = client.newBuilder().callTimeout(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
     private val mutex = Mutex()
     private var cache: MutableMap<String, CachedPreview>? = null
 
-    /** Previews for [feedUrls] in the given order; unreachable or invalid feeds are left out. */
-    suspend fun load(feedUrls: List<String>): List<PodrollPreview> = mutex.withLock {
-        val entries = cache ?: withContext(Dispatchers.IO) { store.read() }.orEmpty().toMutableMap().also { cache = it }
-        val now = clock()
-        var changed = false
-        val result = feedUrls.mapNotNull { url ->
-            val cached = entries[url]
-            val ttl = if (cached?.preview != null) TTL_MS else FAILURE_TTL_MS
-            if (cached != null && now - cached.loadedAtMs in 0 until ttl) return@mapNotNull cached.preview
-            val loaded = fetch(url)
-            // A network error with an older answer at hand: keep showing the older answer.
-            if (loaded == null && cached?.preview != null) return@mapNotNull cached.preview
-            entries[url] = CachedPreview(loadedAtMs = now, preview = loaded)
-            changed = true
-            loaded
+    /**
+     * Previews for [feedUrls] in their order, emitted again whenever one more is known. With
+     * [allowNetwork] false (metered connection, suggestions off) only cached entries are used.
+     */
+    fun previews(feedUrls: List<String>, allowNetwork: Boolean): Flow<List<PodrollPreview>> = channelFlow {
+        val known = HashMap<String, PodrollPreview>()
+        fun snapshot() = feedUrls.mapNotNull { known[it] }
+
+        val due = mutex.withLock {
+            val entries = entriesLocked()
+            val now = clock()
+            feedUrls.filter { url ->
+                val entry = entries[url]
+                entry?.preview?.let { known[url] = it }
+                entry == null || isDue(entry, now)
+            }
         }
-        if (changed) {
-            // Forget entries nobody asked about for a long time.
-            entries.entries.removeAll { now - it.value.loadedAtMs > FORGET_MS }
-            val snapshot = entries.toMap()
-            withContext(Dispatchers.IO) { store.write(snapshot) }
+        send(snapshot())
+        if (!allowNetwork || due.isEmpty()) return@channelFlow
+
+        val gate = Semaphore(PARALLEL)
+        due.forEach { url ->
+            launch {
+                gate.withPermit {
+                    val loaded = attempt(url)
+                    if (loaded != null) {
+                        synchronized(known) { known[url] = loaded }
+                        send(synchronized(known) { snapshot() })
+                    }
+                }
+            }
         }
-        result
     }
 
-    private suspend fun fetch(url: String): PodrollPreview? = withContext(Dispatchers.IO) {
-        try {
-            val request = Request.Builder()
-                .url(url)
-                .header("Accept", "application/rss+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5")
-                .build()
-            val bytes = client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@withContext null
-                val source = response.body.source()
-                source.request(MAX_BYTES)
-                source.buffer.readByteArray(minOf(source.buffer.size, MAX_BYTES))
+    /** One guarded attempt: the failure is recorded first and replaced on success. */
+    private suspend fun attempt(url: String): PodrollPreview? {
+        update(url) { old -> CachedPreview(clock(), old?.preview, (old?.failures ?: 0) + 1) }
+        val preview = try {
+            val bytes = source.fetch(url) ?: return null
+            withContext(io) { parser.parseHeader(bytes, baseUrl = url) }.let { header ->
+                PodrollPreview(
+                    feedUrl = url,
+                    title = header.title,
+                    author = header.author,
+                    artworkUrl = header.artworkUrl?.takeIf { it.startsWith("https://", ignoreCase = true) },
+                )
             }
-            val header = parser.parseHeader(bytes, baseUrl = url)
-            PodrollPreview(feedUrl = url, title = header.title, author = header.author, artworkUrl = header.artworkUrl)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: IOException) {
-            null
-        } catch (e: FeedParseException) {
-            null
-        } catch (e: IllegalArgumentException) {
-            null
+        } catch (e: Throwable) {
+            // Hostile or broken feeds (also StackOverflowError and the like) only cost this entry.
+            return null
         }
+        update(url) { CachedPreview(clock(), preview, 0) }
+        return preview
     }
+
+    private suspend fun update(url: String, change: (CachedPreview?) -> CachedPreview) {
+        val snapshot = mutex.withLock {
+            val entries = entriesLocked()
+            entries[url] = change(entries[url])
+            val now = clock()
+            entries.entries.removeAll { now - it.value.attemptAtMs > FORGET_MS }
+            entries.toMap()
+        }
+        withContext(io) { store.write(snapshot) }
+    }
+
+    private suspend fun entriesLocked(): MutableMap<String, CachedPreview> =
+        cache ?: withContext(io) { store.read() }.orEmpty().toMutableMap().also { cache = it }
 
     companion object {
         /** The channel header sits at the top of a feed; this is plenty for it. */
         const val MAX_BYTES = 256L * 1024
-        private const val CALL_TIMEOUT_SECONDS = 20L
-        private const val TTL_MS = 7L * 24 * 60 * 60 * 1000
-        private const val FAILURE_TTL_MS = 24L * 60 * 60 * 1000
+        const val PARALLEL = 4
+        private const val ACCEPT = "application/rss+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5"
+        internal const val TTL_MS = 7L * 24 * 60 * 60 * 1000
+        internal const val FAILURE_BASE_MS = 24L * 60 * 60 * 1000
+        private const val FAILURE_MAX_MS = 14L * 24 * 60 * 60 * 1000
         private const val FORGET_MS = 60L * 24 * 60 * 60 * 1000
+
+        /** Success: after a week. Failure n: after 1, 2, 4 … days, at most two weeks. */
+        internal fun isDue(entry: CachedPreview, now: Long): Boolean {
+            val age = now - entry.attemptAtMs
+            if (age < 0) return true
+            if (entry.failures == 0) return age >= TTL_MS
+            val pause = (FAILURE_BASE_MS shl (entry.failures - 1).coerceIn(0, 4)).coerceAtMost(FAILURE_MAX_MS)
+            return age >= pause
+        }
     }
 }

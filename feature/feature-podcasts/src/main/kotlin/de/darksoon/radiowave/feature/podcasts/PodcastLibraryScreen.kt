@@ -65,6 +65,7 @@ import de.darksoon.radiowave.core.podcast.model.Podcast
 fun PodcastLibraryScreen(
     onOpenSearch: () -> Unit,
     onOpenPodcast: (Long) -> Unit,
+    onOpenPreview: (feedUrl: String?, appleId: Long?, genreId: Int?) -> Unit,
     viewModel: PodcastLibraryViewModel = hiltViewModel(),
     discoverViewModel: PodcastDiscoverViewModel = hiltViewModel(),
 ) {
@@ -88,9 +89,13 @@ fun PodcastLibraryScreen(
             snackbarHostState.showSnackbar(messageText(resources, message))
         }
     }
-    LaunchedEffect(discoverViewModel) { discoverViewModel.openPodcast.collect { onOpenPodcast(it) } }
     LaunchedEffect(discoverViewModel) {
-        discoverViewModel.messages.collect { snackbarHostState.showSnackbar(messageText(resources, it)) }
+        discoverViewModel.targets.collect { target ->
+            when (target) {
+                is DiscoverTarget.Detail -> onOpenPodcast(target.podcastId)
+                is DiscoverTarget.Preview -> onOpenPreview(target.feedUrl, target.appleId, target.genreId)
+            }
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -169,6 +174,7 @@ fun PodcastLibraryScreen(
                         onRetry = discoverViewModel::retry,
                         onOpenChart = discoverViewModel::openChart,
                         onOpenPodroll = discoverViewModel::openPodroll,
+                        onSuggestionsVisible = discoverViewModel::onSuggestionsVisible,
                     )
                     item(key = "privacy") { PrivacyNote(modifier = Modifier.padding(horizontal = 16.dp)) }
                 }

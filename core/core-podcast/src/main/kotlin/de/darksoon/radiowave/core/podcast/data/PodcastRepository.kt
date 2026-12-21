@@ -41,6 +41,19 @@ sealed interface SubscribeResult {
     data class Failed(val error: FeedError, val httpCode: Int? = null) : SubscribeResult
 }
 
+/** A feed loaded for a preview: kept in memory only, until followed or dismissed. */
+class FeedPreview(
+    /** The address as asked for (normalised). */
+    val requestedUrl: String,
+    internal val fetched: FeedFetchResult.Success,
+    val feed: ParsedFeed,
+)
+
+sealed interface PreviewResult {
+    class Loaded(val preview: FeedPreview) : PreviewResult
+    data class Failed(val error: FeedError, val httpCode: Int? = null) : PreviewResult
+}
+
 data class RefreshSummary(val refreshed: Int, val failed: Int)
 
 data class OpmlImportResult(val added: Int, val alreadySubscribed: Int, val failed: Int)
@@ -61,7 +74,8 @@ interface FeedMetadataListener {
 
     /**
      * False when nothing was recorded for the podcast yet (followed before this existed): the
-     * next refresh then loads the feed once without validators, since a 304 has no body.
+     * next refresh on an unmetered connection loads the feed once without validators, since a
+     * 304 has no body.
      */
     suspend fun hasMetadata(podcastId: Long): Boolean = true
 }
@@ -77,6 +91,8 @@ class PodcastRepository(
     private val clock: () -> Long = System::currentTimeMillis,
     private val newEpisodesListener: NewEpisodesListener? = null,
     private val metadataListener: FeedMetadataListener? = null,
+    /** The one-time full reload for [FeedMetadataListener.hasMetadata] waits for Wi-Fi/Ethernet. */
+    private val isUnmetered: () -> Boolean = { true },
 ) {
     // One refresh at a time per process: a pull-to-refresh during an OPML import must not
     // merge the same feed twice in parallel.
@@ -115,21 +131,61 @@ class PodcastRepository(
 
     /** Network and parsing run unlocked (OPML imports fetch in parallel); storing is locked. */
     private suspend fun subscribeUrl(url: String): SubscribeResult {
-        val fetched = when (val result = fetcher.fetch(url)) {
-            is FeedFetchResult.Success -> result
-            is FeedFetchResult.HttpError -> return SubscribeResult.Failed(FeedError.HTTP, result.code)
-            is FeedFetchResult.NetworkError -> return SubscribeResult.Failed(FeedError.NETWORK)
-            FeedFetchResult.TooLarge -> return SubscribeResult.Failed(FeedError.TOO_LARGE)
-            // No validators were sent, so a 304 here is a broken server.
-            is FeedFetchResult.NotModified -> return SubscribeResult.Failed(FeedError.HTTP, 304)
+        val fetched = when (val result = fetchForSubscribe(url)) {
+            is FetchOutcome.Loaded -> result.fetched
+            is FetchOutcome.Failed -> return result.failure
         }
+        return subscribeFetched(url, fetched)
+    }
+
+    /**
+     * Loads and parses [input] for a preview, in memory only — nothing is stored. Pass the
+     * result to [subscribePreview] to follow without loading the feed again.
+     */
+    suspend fun loadPreview(input: String): PreviewResult {
+        val url = FeedUrls.normalize(input) ?: return PreviewResult.Failed(FeedError.INVALID_URL)
+        val fetched = when (val result = fetchForSubscribe(url)) {
+            is FetchOutcome.Loaded -> result.fetched
+            is FetchOutcome.Failed -> return PreviewResult.Failed(result.failure.error, result.failure.httpCode)
+        }
+        val feed = parse(fetched) ?: return PreviewResult.Failed(FeedError.NOT_A_FEED)
+        return PreviewResult.Loaded(FeedPreview(url, fetched, feed))
+    }
+
+    /** Follows a previewed feed with the copy loaded for the preview. */
+    suspend fun subscribePreview(preview: FeedPreview): SubscribeResult {
+        dao.getPodcastByFeedUrl(preview.requestedUrl)?.let { return SubscribeResult.AlreadySubscribed(it.id) }
+        return subscribeParsed(preview.requestedUrl, preview.fetched, preview.feed)
+    }
+
+    private suspend fun subscribeFetched(url: String, fetched: FeedFetchResult.Success): SubscribeResult {
         val feed = parse(fetched) ?: return SubscribeResult.Failed(FeedError.NOT_A_FEED)
+        return subscribeParsed(url, fetched, feed)
+    }
+
+    private suspend fun subscribeParsed(url: String, fetched: FeedFetchResult.Success, feed: ParsedFeed): SubscribeResult {
         // Redirect targets: a feed reached through 301/308 is stored under its new address.
         val storedUrl = listOfNotNull(feed.newFeedUrl, fetched.finalUrl.takeIf { fetched.permanentlyMoved })
             .firstOrNull { !isSchemeDowngrade(url, it) } ?: url
         val result = refreshMutex.withLock { storeSubscription(storedUrl, feed, fetched) }
-        if (result is SubscribeResult.Subscribed) notifyMetadata { onFeedParsed(result.podcastId, feed, newSubscription = true) }
+        if (result is SubscribeResult.Subscribed) {
+            notifyMetadata { onFeedParsed(result.podcastId, feed, newSubscription = true) }
+        }
         return result
+    }
+
+    private sealed interface FetchOutcome {
+        class Loaded(val fetched: FeedFetchResult.Success) : FetchOutcome
+        class Failed(val failure: SubscribeResult.Failed) : FetchOutcome
+    }
+
+    private suspend fun fetchForSubscribe(url: String): FetchOutcome = when (val result = fetcher.fetch(url)) {
+        is FeedFetchResult.Success -> FetchOutcome.Loaded(result)
+        is FeedFetchResult.HttpError -> FetchOutcome.Failed(SubscribeResult.Failed(FeedError.HTTP, result.code))
+        is FeedFetchResult.NetworkError -> FetchOutcome.Failed(SubscribeResult.Failed(FeedError.NETWORK))
+        FeedFetchResult.TooLarge -> FetchOutcome.Failed(SubscribeResult.Failed(FeedError.TOO_LARGE))
+        // No validators were sent, so a 304 here is a broken server.
+        is FeedFetchResult.NotModified -> FetchOutcome.Failed(SubscribeResult.Failed(FeedError.HTTP, 304))
     }
 
     private suspend fun storeSubscription(storedUrl: String, feed: ParsedFeed, fetched: FeedFetchResult.Success): SubscribeResult {
@@ -178,7 +234,11 @@ class PodcastRepository(
     private suspend fun refreshLocked(podcastId: Long): FeedError? {
         val podcast = dao.getPodcast(podcastId) ?: return null
         val now = clock()
-        val conditional = metadataListener == null || runCatchingNonCancel { metadataListener.hasMetadata(podcastId) } != false
+        // Feeds followed before suggestions existed: load once in full (a 304 has no body to read
+        // categories from) — only on an unmetered connection, otherwise conditional as always.
+        val conditional = metadataListener == null ||
+            runCatchingNonCancel { metadataListener.hasMetadata(podcastId) } != false ||
+            !runCatching(isUnmetered).getOrDefault(false)
         val result = if (conditional) {
             fetcher.fetch(podcast.feedUrl, podcast.etag, podcast.lastModified)
         } else {

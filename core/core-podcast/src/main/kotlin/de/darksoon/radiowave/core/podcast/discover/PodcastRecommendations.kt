@@ -70,7 +70,7 @@ object PodcastRecommendations {
     }
 
     /** Same show despite http/https, "www." or a trailing slash. */
-    internal fun feedKey(url: String): String =
+    fun feedKey(url: String): String =
         url.trim().lowercase(Locale.ROOT)
             .removePrefix("https://").removePrefix("http://").removePrefix("www.")
             .trimEnd('/')

@@ -24,9 +24,11 @@ class PodcastDiscoveryTest {
         val calls = mutableListOf<Pair<String, PodcastGenre?>>()
         var failWith: Exception? = null
         var failCountry: String? = null
+        var emptyCountry: String? = null
         override suspend fun top(country: String, genre: PodcastGenre?): List<ChartPodcast> {
             calls += country to genre
             if (country == failCountry) throw ChartHttpException(400)
+            if (country == emptyCountry) return emptyList()
             failWith?.let { throw it }
             return listOf(ChartPodcast(calls.size.toLong(), "Show ${calls.size} $country ${genre?.appleId}"))
         }
@@ -43,6 +45,7 @@ class PodcastDiscoveryTest {
         now += PodcastDiscovery.TTL_MS - 1
         val second = discovery().chart(PodcastGenre.COMEDY)
         assertEquals(first.items, second.items)
+        assertEquals("de", second.country)
         assertEquals(1, charts.calls.size)
         assertEquals("de" to PodcastGenre.COMEDY, charts.calls.single())
     }
@@ -90,5 +93,38 @@ class PodcastDiscoveryTest {
         val result = discovery("aq").chart(null)
         assertEquals(listOf("aq" to null, "us" to null), charts.calls)
         assertEquals(1, result.items.size)
+        assertEquals("us", result.country)
+    }
+
+    @Test fun `an empty chart falls back to us and reports it`() = runTest {
+        charts.emptyCountry = "de"
+        val result = discovery("de").chart(PodcastGenre.HISTORY)
+        assertEquals("us", result.country)
+        assertEquals(listOf("de" to PodcastGenre.HISTORY, "us" to PodcastGenre.HISTORY), charts.calls)
+        // Served from the cache next time, still marked as US.
+        assertEquals("us", discovery("de").chart(PodcastGenre.HISTORY).country)
+        assertEquals(2, charts.calls.size)
+    }
+
+    @Test fun `an empty answer is a failure, never cached, the older list stays`() = runTest {
+        val first = discovery("us").chart(null)
+        now += PodcastDiscovery.TTL_MS + 1
+        charts.emptyCountry = "us"
+        val stale = discovery("us").chart(null)
+        assertTrue(stale.isStale)
+        assertEquals(first.items, stale.items)
+        // The empty answer did not replace the cache: still stale, still the old items.
+        val again = discovery("us").chart(null)
+        assertTrue(again.isStale)
+        assertEquals(first.items, again.items)
+    }
+
+    @Test fun `empty with nothing cached throws`() = runTest {
+        charts.emptyCountry = "us"
+        try {
+            discovery("us").chart(PodcastGenre.MUSIC)
+            fail("expected IOException")
+        } catch (expected: IOException) {
+        }
     }
 }

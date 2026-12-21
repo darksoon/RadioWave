@@ -111,7 +111,7 @@
     <string name="podcasts_discover_title">Entdecken</string>
     <string name="podcasts_discover_top">Top</string>
     <string name="podcasts_discover_note">Charts von Apple Podcasts für %1$s. An Apple gehen nur das Land und die gewählte Kategorie; die Feed-Adresse wird erst abgefragt, wenn du eine Sendung öffnest.</string>
-    <string name="podcasts_discover_stale">Offline: Liste vom %1$s.</string>
+    <string name="podcasts_discover_stale">Ältere Liste vom %1$s.</string>
     <string name="podcasts_discover_error">Die Charts konnten nicht geladen werden. Prüfe deine Internetverbindung.</string>
     <string name="podcasts_discover_empty">Keine Podcasts in dieser Kategorie.</string>
     <string name="podcasts_discover_retry">Erneut versuchen</string>
@@ -119,8 +119,8 @@
     <string name="podcasts_discover_no_feed">Apple nennt für diesen Podcast keinen Feed.</string>
     <string name="podcasts_suggest_title">Passend zu deinen Podcasts</string>
     <string name="podcasts_suggest_because">Weil du %1$s folgst</string>
-    <string name="podcasts_suggest_genre">Beliebt in %1$s</string>
-    <string name="podcasts_suggest_note">Auf diesem Gerät ermittelt aus den Kategorien deiner Podcasts und den Sendungen, die sie selbst empfehlen (Podroll). Deine Podcast-Liste wird nie übertragen: Apple bekommt nur Land und Kategorie, empfohlene Feeds kommen direkt vom Anbieter.</string>
+    <string name="podcasts_suggest_genre">Beliebt: %1$s</string>
+    <string name="podcasts_suggest_note">Auf diesem Gerät ermittelt aus den Kategorien deiner Podcasts und den Sendungen, die ihre Macher empfehlen (Podroll). Deine Podcast-Liste wird nie übertragen. Apple bekommt das Land und die hier gezeigten Kategorien; empfohlene Feeds werden nur im WLAN direkt vom Anbieter geladen, der deine IP-Adresse sieht. Abschaltbar unter Einstellungen → Datenschutz &amp; Daten.</string>
 
     <string name="podcasts_genre_news">Nachrichten</string>
     <string name="podcasts_genre_comedy">Comedy</string>
@@ -140,5 +140,15 @@
     <string name="podcasts_genre_tv_film">Film &amp; Fernsehen</string>
     <string name="podcasts_genre_leisure">Freizeit</string>
     <string name="podcasts_genre_religion">Religion &amp; Spiritualität</string>
-    <string name="podcasts_genre_government">Politik &amp; Verwaltung</string>
+    <string name="podcasts_genre_government">Regierung</string>
+    <string name="podcasts_open_preview">Vorschau öffnen</string>
+    <string name="podcasts_open_podcast">Podcast öffnen</string>
+    <string name="podcasts_discover_loading">Charts werden geladen</string>
+    <string name="podcasts_suggest_loading">Vorschläge werden geladen</string>
+    <string name="podcasts_suggest_empty">Noch keine Vorschläge. Sie erscheinen, sobald deine Podcasts aktualisiert wurden und Kategorien nennen oder andere Sendungen empfehlen.</string>
+    <string name="podcasts_preview_title">Podcast</string>
+    <string name="podcasts_preview_loading">Podcast wird geladen</string>
+    <string name="podcasts_preview_latest">Neueste Folgen</string>
+    <string name="podcasts_preview_follow_note">Folge dem Podcast, um Folgen abzuspielen oder herunterzuladen. Der Feed wurde direkt vom Anbieter geladen und wird erst beim Folgen gespeichert.</string>
+    <string name="podcasts_preview_following">Wird gefolgt …</string>
 </resources>

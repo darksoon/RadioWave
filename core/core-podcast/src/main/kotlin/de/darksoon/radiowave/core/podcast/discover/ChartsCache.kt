@@ -11,6 +11,8 @@ import java.util.Locale
 internal data class CachedChart(
     val fetchedAtMs: Long,
     val items: List<ChartPodcast>,
+    /** Storefront the items came from (differs after a fallback); null in older files. */
+    val country: String? = null,
 )
 
 /** One file per country and genre in [directory]; the last answer is kept for offline use. */

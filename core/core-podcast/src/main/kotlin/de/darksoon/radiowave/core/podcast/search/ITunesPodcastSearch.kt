@@ -14,7 +14,6 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
-import java.util.Locale
 
 /** Podcast directory search. An interface so view models can be tested with a fake. */
 interface PodcastSearch {
@@ -30,6 +29,8 @@ class ITunesPodcastSearch(
     private val client: OkHttpClient,
     private val json: Json,
     private val baseUrl: HttpUrl = "https://itunes.apple.com/".toHttpUrl(),
+    /** Storefront (see StoreCountry); null sends none and Apple uses the US store. */
+    private val countryProvider: () -> String? = { null },
 ) : PodcastSearch {
 
     override suspend fun search(term: String): List<PodcastSearchResult> = withContext(Dispatchers.IO) {
@@ -42,7 +43,7 @@ class ITunesPodcastSearch(
             .addQueryParameter("term", query)
             .addQueryParameter("limit", "50")
             .apply {
-                Locale.getDefault().country.takeIf { it.length == 2 }?.let { addQueryParameter("country", it) }
+                countryProvider()?.let { addQueryParameter("country", it) }
             }
             .build()
         val request = Request.Builder().url(url).build()

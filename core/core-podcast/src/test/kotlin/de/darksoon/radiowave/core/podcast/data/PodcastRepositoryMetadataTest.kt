@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,6 +51,7 @@ class PodcastRepositoryMetadataTest {
     private val fetcher = FakeFetcher()
     private val listener = RecordingListener()
     private lateinit var repository: PodcastRepository
+    private var unmetered = true
 
     private fun success(etag: String?) = FeedFetchResult.Success(
         TestResources.bytes("feeds/standard.xml"), "https://example.com/feed.xml", false, etag, null,
@@ -59,7 +61,9 @@ class PodcastRepositoryMetadataTest {
         db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), PodcastDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        repository = PodcastRepository(db.podcastDao(), fetcher, clock = { 1_000L }, metadataListener = listener)
+        repository = PodcastRepository(
+            db.podcastDao(), fetcher, clock = { 1_000L }, metadataListener = listener, isUnmetered = { unmetered },
+        )
     }
 
     @After fun tearDown() = db.close()
@@ -84,5 +88,34 @@ class PodcastRepositoryMetadataTest {
         fetcher.responses += success("\"v2\"")
         assertNull(repository.refresh(id))
         assertEquals(null to null, fetcher.requests[1])
+    }
+
+    @Test fun `on a metered connection the refresh stays conditional`() = runTest {
+        fetcher.responses += success("\"v1\"")
+        val id = (repository.subscribe("https://example.com/feed.xml") as SubscribeResult.Subscribed).podcastId
+        listener.known = false
+        unmetered = false
+        fetcher.responses += FeedFetchResult.NotModified("https://example.com/feed.xml", permanentlyMoved = false)
+        assertNull(repository.refresh(id))
+        assertEquals("\"v1\"", fetcher.requests[1].first)
+    }
+
+    @Test fun `a preview stores nothing and following it does not load the feed again`() = runTest {
+        fetcher.responses += success("\"v1\"")
+        val preview = (repository.loadPreview("example.com/feed.xml") as PreviewResult.Loaded).preview
+        assertEquals("Test & Friends", preview.feed.title)
+        assertTrue(repository.getPodcasts().isEmpty())
+
+        val result = repository.subscribePreview(preview) as SubscribeResult.Subscribed
+        assertEquals(1, fetcher.requests.size)
+        assertEquals(3, repository.getLatestEpisodes(result.podcastId, 10).size)
+        assertEquals(Triple(result.podcastId, "Test & Friends", true), listener.parsed.single())
+        assertEquals(SubscribeResult.AlreadySubscribed(result.podcastId), repository.subscribePreview(preview))
+    }
+
+    @Test fun `preview failures are reported`() = runTest {
+        assertEquals(PreviewResult.Failed(FeedError.INVALID_URL), repository.loadPreview("not a url"))
+        fetcher.responses += FeedFetchResult.HttpError(404)
+        assertEquals(PreviewResult.Failed(FeedError.HTTP, 404), repository.loadPreview("https://example.com/x"))
     }
 }

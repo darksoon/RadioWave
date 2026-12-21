@@ -255,4 +255,6 @@
         <item quantity="one">%1$d minute</item>
         <item quantity="other">%1$d minutes</item>
     </plurals>
+    <string name="settings_podcast_suggestions_title">Podcast suggestions</string>
+    <string name="settings_podcast_suggestions_subtitle">“Suggested for you” in the Podcasts tab loads, on its own, the feeds that the makers of your podcasts recommend (only on Wi-Fi, directly from their hosts) and Apple’s charts for the categories of your podcasts. Apple learns which categories are suggested to you; feed and image hosts see your IP address. Your podcast list is never sent.</string>
 </resources>

@@ -5,8 +5,16 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
-- Podcasts: “Discover” in the Podcasts tab, also before you search or follow anything: the top podcasts of your country from Apple's public charts, with category chips (News, Comedy, Society & Culture, Science, Sports, True Crime, History, Education, Kids & Family, Business, Technology, Music, Health & Fitness and more). Tapping a show follows it and opens it; only then is its feed address looked up at Apple. Charts are kept on the device for 12 hours and shown from there when offline. Apple receives only the country and the category.
-- Podcasts: “Suggested for you” once you follow podcasts: shows the podcasts you follow recommend in their feeds (Podcasting 2.0 podroll, “Because you follow …”) and popular shows from the categories most of your podcasts belong to, without the ones you already follow. Worked out on the device from the feeds; your podcast list is never sent anywhere. Recommended feeds load directly from their hosts (title and cover only, at most once a week). Podcasts followed before this update count after their next refresh.
+- Podcasts: “Discover” in the Podcasts tab, also before you search or follow anything: the top podcasts of your country from Apple's public charts, with category chips (News, Comedy, Society & Culture, Science, Sports, True Crime, History, Education, Kids & Family, Business, Technology, Music, Health & Fitness and more). Apple receives only the country (system region, else the mobile network's country) and the category. Charts are kept on the device for 12 hours; if loading fails, the older list is shown.
+- Podcast preview: a show from the charts, the suggestions or the search opens as a preview first (cover, description, latest episodes) instead of being followed right away; the feed is held in memory only. “Follow” stores exactly that copy without loading it again. For chart entries the feed address is looked up at Apple only when the preview opens.
+- Podcasts: “Suggested for you” once you follow podcasts: shows the makers of your podcasts recommend in their feeds (Podcasting 2.0 podroll, “Because you follow …”) and popular shows from the categories most of your podcasts belong to, without the ones you already follow. Worked out on the device; your podcast list is never sent. Loaded only when the section comes on screen; recommended feeds load only on Wi-Fi, over https to public addresses, at most 4 at a time and once a week. New setting “Podcast suggestions” (Settings → Privacy & data, on by default) turns this off.
+- Podcasts followed before this update: their next refresh on Wi-Fi loads each feed once in full (without ETag/Last-Modified) to read its categories and recommendations; on mobile data refreshes stay conditional.
+
+### Changed
+- Podcast search: tapping a result opens the preview; only the “Follow” button follows. The search now uses the system region as store country, not the app language.
+
+### Security
+- Podcast feeds and OPML files with any document type declaration (`<!DOCTYPE`) before the root element are rejected, however long the prolog is.
 
 ## [1.0.23] - 2026-12-21
 
