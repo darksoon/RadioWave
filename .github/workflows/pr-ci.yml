@@ -62,6 +62,14 @@ jobs:
       - name: Lint
         run: ./gradlew lintGithubDebug --stacktrace --build-cache
 
+      - name: Flaky check (temporary)
+        run: |
+          for i in $(seq 1 10); do
+            echo "::group::core-podcast run $i"
+            ./gradlew :core:core-podcast:testDebugUnitTest --rerun --stacktrace --build-cache || exit 1
+            echo "::endgroup::"
+          done
+
       - name: Test
         # core-model is a plain JVM module: its tests run under `test`, not `testDebugUnitTest`.
         run: ./gradlew testDebugUnitTest testGithubDebugUnitTest :core:core-model:test --stacktrace --build-cache
