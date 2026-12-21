@@ -12,16 +12,20 @@ import androidx.core.graphics.drawable.IconCompat
 object AppShortcuts {
     private const val TAG = "AppShortcuts"
 
-    // Station shortcuts use ranks 0..3 (StationShortcuts.MAX_RECENT).
-    private const val FIXED_RANK_START = 10
+    /** Static shortcuts in res/xml/shortcuts.xml (search) — they count against the limit. */
+    private const val MANIFEST_SHORTCUTS = 1
 
     /**
-     * Search is a static shortcut (res/xml/shortcuts.xml) and must not be touched through
-     * the API (an ID shared with a manifest shortcut throws). Favourites, player and
-     * settings are dynamic and ranked after the station shortcuts, so the last played
-     * stations are what launchers show first.
+     * Publishes the whole dynamic set in one call: the last played [stations] first (rank
+     * 0..n-1), then favourites, player and settings. One call instead of incremental pushes,
+     * because ShortcutManager renumbers ranks on every push/add (the emulator showed station
+     * ranks 0 and 4 with the app shortcuts in between). Pinned shortcuts are not affected.
+     *
+     * Search is a static shortcut and must not be touched through the API (an ID shared
+     * with a manifest shortcut throws).
      */
-    fun sync(context: Context) {
+    fun sync(context: Context, stations: List<ShortcutInfoCompat>) {
+        val fixedRankStart = stations.size
         val shortcuts = listOf(
             shortcut(
                 context = context,
@@ -29,7 +33,7 @@ object AppShortcuts {
                 shortLabel = context.getString(R.string.shortcut_favorites_short),
                 longLabel = context.getString(R.string.shortcut_favorites_long),
                 action = ACTION_OPEN_FAVORITES,
-                rank = FIXED_RANK_START,
+                rank = fixedRankStart,
             ),
             shortcut(
                 context = context,
@@ -37,7 +41,7 @@ object AppShortcuts {
                 shortLabel = context.getString(R.string.shortcut_player_short),
                 longLabel = context.getString(R.string.shortcut_player_long),
                 action = ACTION_OPEN_PLAYER,
-                rank = FIXED_RANK_START + 1,
+                rank = fixedRankStart + 1,
             ),
             shortcut(
                 context = context,
@@ -45,14 +49,14 @@ object AppShortcuts {
                 shortLabel = context.getString(R.string.shortcut_settings_short),
                 longLabel = context.getString(R.string.shortcut_settings_long),
                 action = ACTION_OPEN_SETTINGS,
-                rank = FIXED_RANK_START + 2,
+                rank = fixedRankStart + 2,
             ),
         )
 
         runCatching {
-            // Only replace these; the station shortcuts (StationShortcuts) stay.
-            ShortcutManagerCompat.removeDynamicShortcuts(context, shortcuts.map { it.id })
-            ShortcutManagerCompat.addDynamicShortcuts(context, shortcuts)
+            val limit = (ShortcutManagerCompat.getMaxShortcutCountPerActivity(context) - MANIFEST_SHORTCUTS)
+                .coerceAtLeast(0)
+            ShortcutManagerCompat.setDynamicShortcuts(context, (stations + shortcuts).take(limit))
         }.onFailure { error ->
             Log.w(TAG, "Skipping dynamic shortcut sync", error)
         }
