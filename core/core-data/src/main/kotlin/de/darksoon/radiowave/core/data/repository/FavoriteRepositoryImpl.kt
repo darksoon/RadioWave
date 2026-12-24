@@ -18,6 +18,7 @@ import de.darksoon.radiowave.core.model.FavoritesExportFolder
 import de.darksoon.radiowave.core.model.FavoritesImportOutcome
 import de.darksoon.radiowave.core.model.GroupedFavorites
 import de.darksoon.radiowave.core.model.Station
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.firstOrNull
@@ -33,6 +34,7 @@ class FavoriteRepositoryImpl @Inject constructor(
     private val customStationDao: CustomStationDao,
     private val favoriteFolderDao: FavoriteFolderDao,
     private val json: Json,
+    private val savedTracks: SavedTracksBackup,
 ) : FavoriteRepository {
 
     override fun getFavorites(): Flow<List<Station>> {
@@ -168,6 +170,8 @@ class FavoriteRepositoryImpl @Inject constructor(
                         ?.let { name -> favorite.stationUuid to name }
                 }
                 .toMap(),
+            // An unreadable song list must not prevent the backup of the favorites.
+            savedTracks = savedTracksOr(emptyList()) { savedTracks.allTracks() },
         )
         return json.encodeToString(FavoritesExport.serializer(), export)
     }
@@ -242,13 +246,30 @@ class FavoriteRepositoryImpl @Inject constructor(
                 }
             }
         }
+        val songs = if (export.savedTracks.isEmpty()) {
+            SavedTracksBackup.MergeResult(added = 0, notAdded = 0)
+        } else {
+            savedTracksOr(SavedTracksBackup.MergeResult(added = 0, notAdded = export.savedTracks.size)) {
+                savedTracks.merge(export.savedTracks)
+            }
+        }
         return FavoritesImportOutcome.Success(
             imported = imported,
             skippedExisting = skippedExisting,
             skippedInvalid = skippedInvalid,
             skippedBlocked = skippedBlocked,
             foldersCreated = foldersCreated,
+            savedTracksAdded = songs.added,
+            savedTracksNotAdded = songs.notAdded,
         )
+    }
+
+    private suspend fun <T> savedTracksOr(fallback: T, block: suspend () -> T): T = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        fallback
     }
 
     private companion object {

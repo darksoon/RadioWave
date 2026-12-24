@@ -29,18 +29,4 @@ class TrackInfoTest {
         assertEquals(TrackInfo(null, "Song"), TrackInfo.fromMetadata("song", "Song", null))
         assertEquals("Song", TrackInfo.fromMetadata(null, "Song", null)?.displayLine)
     }
-
-    @Test
-    fun `spotify search url encodes artist and title as one path segment`() {
-        val track = TrackInfo("AC/DC", "Highway to Hell & more?")
-        assertEquals(
-            "https://open.spotify.com/search/AC%2FDC%20Highway%20to%20Hell%20%26%20more%3F",
-            track.spotifySearchUrl,
-        )
-        assertEquals(
-            "https://open.spotify.com/search/Bj%C3%B6rk%20J%C3%B3ga",
-            TrackInfo("Björk", "Jóga").spotifySearchUrl,
-        )
-        assertEquals("https://open.spotify.com/search/Only%20Title", TrackInfo(null, "Only Title").spotifySearchUrl)
-    }
 }

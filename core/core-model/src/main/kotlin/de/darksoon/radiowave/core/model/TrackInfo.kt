@@ -2,7 +2,6 @@
 
 package de.darksoon.radiowave.core.model
 
-import java.net.URLEncoder
 import java.util.Locale
 
 /**
@@ -20,23 +19,7 @@ data class TrackInfo(
     val displayLine: String
         get() = if (artist != null) "$artist – $title" else title
 
-    /**
-     * Search page on open.spotify.com for this song (the Spotify app claims the link if
-     * installed, otherwise it opens in the browser). Only used when the user taps the
-     * button — nothing is sent anywhere before that.
-     */
-    val spotifySearchUrl: String
-        get() {
-            val query = listOfNotNull(artist, title).joinToString(" ")
-            // URLEncoder is a form encoder ("+" for spaces); a path segment needs %20.
-            // The String overload: encode(String, Charset) only exists from API 33 on.
-            val encoded = URLEncoder.encode(query, "UTF-8").replace("+", "%20")
-            return "$SPOTIFY_SEARCH_BASE$encoded"
-        }
-
     companion object {
-        const val SPOTIFY_SEARCH_BASE = "https://open.spotify.com/search/"
-
         fun fromMetadata(artist: String?, title: String?, stationName: String?): TrackInfo? {
             val cleanTitle = title.clean() ?: return null
             if (cleanTitle.sameAs(stationName)) return null

@@ -51,4 +51,14 @@ class AutoConnectionTest {
             assertTrue("player command $command missing", player.contains(command))
         }
     }
+
+    @Test
+    fun `heart button with its song in the extras is a permitted command`() {
+        val song = HeartSong("id", "Waterloo", "ABBA", "Radio Bob")
+        val sent = SessionCommand(SongHeartButton.ACTION, SongHeartTap(song, save = true).toBundle())
+
+        val commands = AutoConnection.accepted(listOf(SongHeartButton.COMMAND)).availableSessionCommands
+
+        assertTrue(commands.contains(sent))
+    }
 }

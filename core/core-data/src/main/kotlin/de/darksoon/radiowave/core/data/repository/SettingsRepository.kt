@@ -15,6 +15,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import de.darksoon.radiowave.core.model.AlarmSchedule
 import de.darksoon.radiowave.core.model.AppSettings
 import de.darksoon.radiowave.core.model.HomeGenres
+import de.darksoon.radiowave.core.model.MusicApp
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -53,6 +54,10 @@ data class AppSettingsState(
     val notificationShowStop: Boolean = true,
     val notificationShowPrevious: Boolean = true,
     val notificationShowNext: Boolean = true,
+    // Heart ("save song") in the media notification.
+    val notificationShowSaveSong: Boolean = true,
+    /** Service that opens the song search. */
+    val musicApp: MusicApp = MusicApp.DEFAULT,
     val defaultAudioQuality: String = AppSettings.QUALITY_AUTO,
     // Only used when defaultAudioQuality == auto: chosen at station start by network type
     // (unmetered Wi-Fi/Ethernet vs. mobile or metered Wi-Fi). Values: low/medium/high.
@@ -146,6 +151,8 @@ open class SettingsRepository @Inject constructor(
         val NOTIFICATION_SHOW_STOP = booleanPreferencesKey(AppSettings.KEY_NOTIFICATION_SHOW_STOP)
         val NOTIFICATION_SHOW_PREVIOUS = booleanPreferencesKey(AppSettings.KEY_NOTIFICATION_SHOW_PREVIOUS)
         val NOTIFICATION_SHOW_NEXT = booleanPreferencesKey(AppSettings.KEY_NOTIFICATION_SHOW_NEXT)
+        val NOTIFICATION_SHOW_SAVE_SONG = booleanPreferencesKey(AppSettings.KEY_NOTIFICATION_SHOW_SAVE_SONG)
+        val MUSIC_APP = stringPreferencesKey(AppSettings.KEY_MUSIC_APP)
         val DEFAULT_AUDIO_QUALITY = stringPreferencesKey(AppSettings.KEY_DEFAULT_AUDIO_QUALITY)
         val WIFI_AUDIO_QUALITY = stringPreferencesKey(AppSettings.KEY_WIFI_AUDIO_QUALITY)
         val MOBILE_AUDIO_QUALITY = stringPreferencesKey(AppSettings.KEY_MOBILE_AUDIO_QUALITY)
@@ -285,6 +292,8 @@ open class SettingsRepository @Inject constructor(
     suspend fun setNotificationShowStop(v: Boolean) = edit { it[Keys.NOTIFICATION_SHOW_STOP] = v }
     suspend fun setNotificationShowPrevious(v: Boolean) = edit { it[Keys.NOTIFICATION_SHOW_PREVIOUS] = v }
     suspend fun setNotificationShowNext(v: Boolean) = edit { it[Keys.NOTIFICATION_SHOW_NEXT] = v }
+    suspend fun setNotificationShowSaveSong(v: Boolean) = edit { it[Keys.NOTIFICATION_SHOW_SAVE_SONG] = v }
+    suspend fun setMusicApp(v: MusicApp) = edit { it[Keys.MUSIC_APP] = v.id }
     suspend fun setDefaultAudioQuality(v: String) = edit { it[Keys.DEFAULT_AUDIO_QUALITY] = v }
 
     // Both setters only accept low/medium/high (require); "auto" is not allowed here.
@@ -384,6 +393,8 @@ open class SettingsRepository @Inject constructor(
             notificationShowStop = this[Keys.NOTIFICATION_SHOW_STOP] ?: true,
             notificationShowPrevious = this[Keys.NOTIFICATION_SHOW_PREVIOUS] ?: true,
             notificationShowNext = this[Keys.NOTIFICATION_SHOW_NEXT] ?: true,
+            notificationShowSaveSong = this[Keys.NOTIFICATION_SHOW_SAVE_SONG] ?: true,
+            musicApp = MusicApp.fromId(this[Keys.MUSIC_APP]),
             defaultAudioQuality = this[Keys.DEFAULT_AUDIO_QUALITY] ?: AppSettings.QUALITY_AUTO,
             wifiAudioQuality = this[Keys.WIFI_AUDIO_QUALITY] ?: AppSettings.QUALITY_HIGH,
             mobileAudioQuality = this[Keys.MOBILE_AUDIO_QUALITY] ?: AppSettings.QUALITY_MEDIUM,

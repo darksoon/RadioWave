@@ -12,6 +12,7 @@ import de.darksoon.radiowave.core.database.entity.FavoriteFolderEntity
 import de.darksoon.radiowave.core.model.FavoritesExport
 import de.darksoon.radiowave.core.model.FavoritesExportFolder
 import de.darksoon.radiowave.core.model.FavoritesImportOutcome
+import de.darksoon.radiowave.core.model.SavedTrack
 import de.darksoon.radiowave.core.model.Station
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +27,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private val testJson = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+
+private class FakeSavedTracks(
+    private val tracks: List<SavedTrack> = emptyList(),
+    private val result: SavedTracksBackup.MergeResult = SavedTracksBackup.MergeResult(added = 0, notAdded = 0),
+) : SavedTracksBackup {
+    var merged: List<SavedTrack>? = null
+
+    override suspend fun allTracks(): List<SavedTrack> = tracks
+    override suspend fun merge(tracks: List<SavedTrack>): SavedTracksBackup.MergeResult {
+        merged = tracks
+        return result
+    }
+}
 
 class FavoriteRepositoryImplTest {
 
@@ -51,7 +65,7 @@ class FavoriteRepositoryImplTest {
                 ),
             ),
         )
-        val repository = FavoriteRepositoryImpl(favoriteDao, customStationDao, FakeFavoriteFolderDao(), testJson)
+        val repository = FavoriteRepositoryImpl(favoriteDao, customStationDao, FakeFavoriteFolderDao(), testJson, FakeSavedTracks())
 
         val favorites = repository.getFavorites().first()
 
@@ -74,7 +88,7 @@ class FavoriteRepositoryImplTest {
                 ),
             ),
         )
-        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson)
+        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson, FakeSavedTracks())
 
         val station = repository.getFavorites().first().first()
 
@@ -86,7 +100,7 @@ class FavoriteRepositoryImplTest {
     @Test
     fun `toggleFavorite adds and removes station`() = runBlocking {
         val favoriteDao = FakeFavoriteDao()
-        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson)
+        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson, FakeSavedTracks())
         val station = Station(
             uuid = "uuid-toggle",
             name = "Toggle",
@@ -109,7 +123,7 @@ class FavoriteRepositoryImplTest {
                 FavoriteEntity(stationUuid = "b", stationName = "B", streamUrl = "https://b", sortOrder = 1),
             ),
         )
-        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson)
+        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson, FakeSavedTracks())
 
         repository.reorderFavorites(listOf("b", "a"))
 
@@ -126,7 +140,7 @@ class FavoriteRepositoryImplTest {
                 FavoriteEntity(stationUuid = "b", stationName = "B", streamUrl = "https://b", sortOrder = 1),
             ),
         )
-        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson)
+        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson, FakeSavedTracks())
 
         val exportedJson = repository.exportFavoritesJson()
         val export = testJson.decodeFromString(FavoritesExport.serializer(), exportedJson)
@@ -142,7 +156,7 @@ class FavoriteRepositoryImplTest {
                 FavoriteEntity(stationUuid = "existing", stationName = "Existing", streamUrl = "https://existing"),
             ),
         )
-        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson)
+        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson, FakeSavedTracks())
         val export = FavoritesExport(
             exportedAt = 0L,
             stations = listOf(
@@ -166,7 +180,7 @@ class FavoriteRepositoryImplTest {
     @Test
     fun `importFavoritesJson skips stations with blank streamUrl`() = runBlocking {
         val favoriteDao = FakeFavoriteDao()
-        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson)
+        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson, FakeSavedTracks())
         val export = FavoritesExport(
             exportedAt = 0L,
             stations = listOf(
@@ -188,7 +202,7 @@ class FavoriteRepositoryImplTest {
     @Test
     fun `importFavoritesJson applies the shared url validation and the blocklist`() = runBlocking {
         val favoriteDao = FakeFavoriteDao()
-        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson)
+        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson, FakeSavedTracks())
         val export = FavoritesExport(
             exportedAt = 0L,
             stations = listOf(
@@ -213,7 +227,7 @@ class FavoriteRepositoryImplTest {
     @Test
     fun `importFavoritesJson caps the number of imported entries`() = runBlocking {
         val favoriteDao = FakeFavoriteDao()
-        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson)
+        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson, FakeSavedTracks())
         val total = StationInputValidator.MAX_IMPORT_ENTRIES + 3
         val export = FavoritesExport(
             exportedAt = 0L,
@@ -230,7 +244,7 @@ class FavoriteRepositoryImplTest {
 
     @Test
     fun `importFavoritesJson rejects oversized input without parsing`() = runBlocking {
-        val repository = FavoriteRepositoryImpl(FakeFavoriteDao(), FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson)
+        val repository = FavoriteRepositoryImpl(FakeFavoriteDao(), FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson, FakeSavedTracks())
         val oversized = """{"version":1,"exportedAt":0,"stations":[]}""" +
             " ".repeat(StationInputValidator.MAX_IMPORT_BYTES)
 
@@ -239,7 +253,7 @@ class FavoriteRepositoryImplTest {
 
     @Test
     fun `importFavoritesJson returns ParseError for malformed json`() = runBlocking {
-        val repository = FavoriteRepositoryImpl(FakeFavoriteDao(), FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson)
+        val repository = FavoriteRepositoryImpl(FakeFavoriteDao(), FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson, FakeSavedTracks())
 
         val outcome = repository.importFavoritesJson("{ not valid json ")
 
@@ -248,7 +262,7 @@ class FavoriteRepositoryImplTest {
 
     @Test
     fun `importFavoritesJson returns UnsupportedVersion for a newer format`() = runBlocking {
-        val repository = FavoriteRepositoryImpl(FakeFavoriteDao(), FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson)
+        val repository = FavoriteRepositoryImpl(FakeFavoriteDao(), FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson, FakeSavedTracks())
         val futureJson = """{"version":999,"exportedAt":0,"stations":[]}"""
 
         val outcome = repository.importFavoritesJson(futureJson)
@@ -267,7 +281,7 @@ class FavoriteRepositoryImplTest {
     ): Triple<FakeFavoriteDao, FakeFavoriteFolderDao, FavoriteRepositoryImpl> {
         val favoriteDao = FakeFavoriteDao(initialFavorites = favorites)
         val folderDao = FakeFavoriteFolderDao(favoriteDao)
-        return Triple(favoriteDao, folderDao, FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), folderDao, testJson))
+        return Triple(favoriteDao, folderDao, FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), folderDao, testJson, FakeSavedTracks()))
     }
 
     @Test
@@ -454,6 +468,65 @@ class FavoriteRepositoryImplTest {
         // "a" was already in "Arbeit" and stays there; unfiled "b" joins the matching folder.
         assertEquals(work, favoriteDao.folderOf("a"))
         assertEquals(car, favoriteDao.folderOf("b"))
+    }
+
+    private fun song(title: String) =
+        SavedTrack(id = title, title = title, artist = "ABBA", stationName = "Radio Bob", savedAt = 1L)
+
+    private fun repositoryWith(songs: SavedTracksBackup) =
+        FavoriteRepositoryImpl(FakeFavoriteDao(), FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson, songs)
+
+    @Test
+    fun `backup carries the saved songs and import hands them to the merge`() = runBlocking {
+        val exported = repositoryWith(FakeSavedTracks(listOf(song("Waterloo"), song("SOS")))).exportFavoritesJson()
+        val target = FakeSavedTracks(result = SavedTracksBackup.MergeResult(added = 1, notAdded = 1))
+
+        val outcome = repositoryWith(target).importFavoritesJson(exported)
+
+        assertEquals(listOf("Waterloo", "SOS"), target.merged?.map { it.title })
+        assertEquals(
+            FavoritesImportOutcome.Success(
+                imported = 0,
+                skippedExisting = 0,
+                skippedInvalid = 0,
+                savedTracksAdded = 1,
+                savedTracksNotAdded = 1,
+            ),
+            outcome,
+        )
+    }
+
+    @Test
+    fun `backup without saved songs leaves the list alone`() = runBlocking {
+        val target = FakeSavedTracks()
+        repositoryWith(target).importFavoritesJson("""{"version":1,"exportedAt":0,"stations":[]}""")
+        assertNull(target.merged)
+    }
+
+    @Test
+    fun `older app versions still read a backup with saved songs`() = runBlocking {
+        val exported = repositoryWith(FakeSavedTracks(listOf(song("Waterloo")))).exportFavoritesJson()
+        assertTrue(exported.contains("\"savedTracks\""))
+        // To a version without saved songs the key is unknown; the format version must not rise.
+        val seenByOldVersion = exported.replace("\"savedTracks\"", "\"unknownKey\"")
+        val outcome = repositoryWith(FakeSavedTracks()).importFavoritesJson(seenByOldVersion)
+        assertEquals(FavoritesImportOutcome.Success(imported = 0, skippedExisting = 0, skippedInvalid = 0), outcome)
+        assertEquals(1, FavoritesExport.CURRENT_VERSION)
+    }
+
+    @Test
+    fun `unreadable saved songs do not break export or import of the favorites`() = runBlocking {
+        val broken = object : SavedTracksBackup {
+            override suspend fun allTracks(): List<SavedTrack> = throw IllegalArgumentException("broken")
+            override suspend fun merge(tracks: List<SavedTrack>): SavedTracksBackup.MergeResult =
+                throw IllegalArgumentException("broken")
+        }
+        val export = testJson.decodeFromString(FavoritesExport.serializer(), repositoryWith(broken).exportFavoritesJson())
+        assertTrue(export.savedTracks.isEmpty())
+
+        val backup = FavoritesExport(exportedAt = 0, stations = emptyList(), savedTracks = listOf(song("SOS")))
+        val outcome = repositoryWith(broken).importFavoritesJson(testJson.encodeToString(FavoritesExport.serializer(), backup))
+        assertEquals(1, (outcome as FavoritesImportOutcome.Success).savedTracksNotAdded)
     }
 
     @Test

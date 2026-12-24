@@ -74,6 +74,10 @@
     <string name="settings_notification_previous_subtitle">Spielt den vorherigen Sender aus dem Verlauf ab.</string>
     <string name="settings_notification_next_title">Weiter-Schaltfläche</string>
     <string name="settings_notification_next_subtitle">Startet den nächsten Sender aus Verlauf oder Top-Sendern.</string>
+    <string name="settings_notification_save_song_title">Herz zum Merken von Titeln</string>
+    <string name="settings_notification_save_song_subtitle">Merkt den laufenden Titel aus der Benachrichtigung und vom Sperrbildschirm. In Android Auto ist das Herz immer da.</string>
+    <string name="settings_music_app_title">Musik-App für die Titelsuche</string>
+    <string name="settings_music_app_hint">Öffnet sich, wenn du neben einem Titel auf Suchen tippst. Vorher wird nichts gesendet.</string>
     <string name="settings_notification_stop_title">Stopp-Schaltfläche</string>
     <string name="settings_notification_stop_subtitle">Beendet das Streaming sofort und entfernt die Benachrichtigung.</string>
     <string name="settings_mobile_data_title">Mobile Daten erlauben</string>
@@ -112,16 +116,24 @@
     <string name="settings_clear_cache">Cache leeren</string>
     <string name="settings_history_cleared">Verlauf gelöscht</string>
     <string name="settings_clear_history">Verlauf löschen</string>
-    <string name="settings_favorites_backup_title">Favoriten-Backup</string>
-    <string name="settings_favorites_backup_subtitle">Sichere deine Favoriten in einer Datei oder stelle sie aus einem früheren Backup wieder her.</string>
-    <string name="settings_export_favorites">Favoriten exportieren</string>
-    <string name="settings_import_favorites">Favoriten importieren</string>
-    <string name="settings_export_favorites_success">Favoriten exportiert</string>
-    <string name="settings_export_favorites_failed">Favoriten konnten nicht exportiert werden</string>
-    <string name="settings_import_favorites_read_failed">Die ausgewählte Datei konnte nicht gelesen werden (max. 2 MB)</string>
-    <string name="settings_import_favorites_parse_error">Diese Datei ist kein gültiges RadioWave-Favoriten-Backup</string>
+    <string name="settings_favorites_backup_title">Backup von Favoriten und gemerkten Titeln</string>
+    <string name="settings_favorites_backup_subtitle">Sichere deine Favoriten und gemerkten Titel in einer Datei oder stelle sie aus einem früheren Backup wieder her. Dabei kommt nur etwas dazu, nichts wird gelöscht.</string>
+    <string name="settings_export_favorites">Backup exportieren</string>
+    <string name="settings_import_favorites">Backup importieren</string>
+    <string name="settings_export_favorites_success">Backup exportiert</string>
+    <string name="settings_export_favorites_failed">Backup konnte nicht exportiert werden</string>
+    <string name="settings_import_favorites_read_failed">Die ausgewählte Datei konnte nicht gelesen werden (max. 4 MB)</string>
+    <string name="settings_import_favorites_parse_error">Diese Datei ist kein gültiges RadioWave-Backup</string>
     <string name="settings_import_favorites_unsupported_version">Dieses Backup wurde mit einer neueren RadioWave-Version erstellt und kann noch nicht importiert werden</string>
     <string name="settings_import_favorites_result">%1$d Favoriten importiert (%2$d bereits vorhanden, %3$d ungültig oder nicht erlaubt)</string>
+    <plurals name="settings_import_saved_songs_added">
+        <item quantity="one">%1$d gemerkter Titel hinzugefügt</item>
+        <item quantity="other">%1$d gemerkte Titel hinzugefügt</item>
+    </plurals>
+    <plurals name="settings_import_saved_songs_not_added">
+        <item quantity="one">%1$d gemerkter Titel nicht hinzugefügt (Liste voll oder nicht lesbar)</item>
+        <item quantity="other">%1$d gemerkte Titel nicht hinzugefügt (Liste voll oder nicht lesbar)</item>
+    </plurals>
     <plurals name="settings_import_favorites_folders_created">
         <item quantity="one">%1$d neuer Ordner angelegt</item>
         <item quantity="other">%1$d neue Ordner angelegt</item>
@@ -129,7 +141,7 @@
     <string name="settings_import_playlist_title">Sender aus Playlist importieren</string>
     <string name="settings_import_playlist_subtitle">Mehrere eigene Sender aus einer M3U/M3U8- oder PLS-Datei hinzufügen.</string>
     <string name="settings_import_playlist_action">Playlist importieren</string>
-    <string name="settings_import_playlist_empty">Keine importierbaren Sender in dieser Datei gefunden (max. 2 MB)</string>
+    <string name="settings_import_playlist_empty">Keine importierbaren Sender in dieser Datei gefunden (max. 4 MB)</string>
     <string name="settings_import_playlist_result">%1$d Sender importiert, %2$d übersprungen</string>
     <string name="settings_podcast_opml_title">Podcast-Liste (OPML)</string>
     <string name="settings_podcast_opml_subtitle">Podcasts zwischen Apps mitnehmen: die gefolgten Podcasts als OPML-Datei exportieren oder eine Liste aus einer anderen Podcast-App importieren. Beim Import wird jeder Feed von seinem Server geladen.</string>
