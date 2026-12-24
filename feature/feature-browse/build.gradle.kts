@@ -18,3 +18,7 @@ dependencies {
     // Compose UI test on the JVM (Robolectric), runs with the other unit tests.
     testImplementation(libs.androidx.ui.test.junit4)
 }
+
+tasks.withType<Test>().configureEach {
+    testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+}

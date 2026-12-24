@@ -98,7 +98,7 @@ class StationSearchRankerTest {
         for (query in listOf("Österreich", "osterreich", "oesterreich")) {
             assertEquals(query, Tier.WORD_START, tier(query, "Radio Österreich 1"))
         }
-        assertEquals(Tier.WORD_START, tier("münchen", "Radio Muenchen"))
+        assertEquals(Tier.WORD_START, tier("münchen", "Antenne Muenchen"))
     }
 
     @Test fun `number words and digits are the same`() {

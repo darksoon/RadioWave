@@ -15,17 +15,21 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
 import de.darksoon.radiowave.core.data.search.SearchRequest
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.ui.theme.RadioWaveTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE) // real text sizes
 @Config(sdk = [34], qualifiers = "en-w411dp-h914dp")
 class BrowseContentTest {
 
@@ -118,8 +122,9 @@ class BrowseContentTest {
         state = state.copy(search = SearchState(results("station", *names)))
         show()
         // 914 dp high window with a 340 dp keyboard and a status bar of up to 52 dp.
-        val bottom = compose.onNodeWithText("Station 5").getUnclippedBoundsInRoot().bottom.value
-        assert(bottom < 914 - 340 - 52) { "row 5 ends at $bottom" }
+        val bounds = (1..5).map { compose.onNodeWithText("Station $it").getUnclippedBoundsInRoot() }
+        val field = field().getUnclippedBoundsInRoot()
+        assertTrue("field $field, rows $bounds", bounds.last().bottom < (914 - 340 - 52).dp)
     }
 
     @Test fun `the search key submits`() {

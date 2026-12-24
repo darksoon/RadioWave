@@ -448,9 +448,12 @@ class OfflineFirstStationRepository @Inject constructor(
     // Instance-level LRU cache (max 64 entries) so:
     // 1. "Clear station cache" in Settings actually clears in-memory search results.
     // 2. Memory use is bounded even after long sessions with many searches.
-    private val searchCache = object : java.util.LinkedHashMap<String, SearchCacheEntry>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: Map.Entry<String, SearchCacheEntry>?) = size > 64
-    }
+    // Synchronized: reading also reorders it, and searches run on several threads.
+    private val searchCache: MutableMap<String, SearchCacheEntry> = java.util.Collections.synchronizedMap(
+        object : java.util.LinkedHashMap<String, SearchCacheEntry>(64, 0.75f, true) {
+            override fun removeEldestEntry(eldest: Map.Entry<String, SearchCacheEntry>?) = size > 64
+        },
+    )
 
     // Browse lists (top / by-country / by-tag) — same entry shape as the search
     // cache, 30-min TTL, bounded LRU.

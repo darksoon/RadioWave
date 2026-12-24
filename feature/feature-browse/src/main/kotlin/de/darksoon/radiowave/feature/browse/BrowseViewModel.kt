@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -108,7 +109,8 @@ class BrowseViewModel @Inject constructor(
         worker = Dispatchers.Default,
         showInsecure = showInsecureStreams,
         rankingContext = ::loadRankingContext,
-        search = stationSearch::search,
+        // Comparing names of a few hundred stations is too much work for the main thread.
+        search = { request, forceRefresh -> stationSearch.search(request, forceRefresh).flowOn(Dispatchers.Default) },
     )
     val searchState: StateFlow<SearchState> = controller.state
 
