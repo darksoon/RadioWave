@@ -17,6 +17,10 @@ class ForegroundStartGuardTest {
     private var starting = false
     private var showing = true
 
+    /** Somebody has connected to the session; before that Media3 ignores update requests. */
+    private var connected = true
+    private var left = 0
+
     /** Media3's own view: does its controller see a running player? */
     private var media3SeesPlayer = false
 
@@ -30,7 +34,8 @@ class ForegroundStartGuardTest {
             nowMs = { currentTime },
             starting = { starting },
             notificationShowing = { showing },
-            requestUpdate = { guard.media3Update() },
+            requestUpdate = { if (connected) guard.media3Update() },
+            leaveForeground = { left++ },
         )
         return guard
     }
@@ -94,6 +99,20 @@ class ForegroundStartGuardTest {
         assertEquals(listOf(false), media3)
         pass(ForegroundStartGuard.MAX_HOLD_MS)
         assertEquals("once is enough", listOf(false), media3)
+        assertEquals("Media3 did it", 0, left)
+    }
+
+    @Test
+    fun `without any connection the foreground is left without Media3`() = runTest {
+        val guard = guard()
+        connected = false
+        guard.begin(leaveIfUnused = true)
+        assertEquals(0, left)
+        pass(ForegroundStartGuard.TICK_MS)
+        assertEquals(1, left)
+        pass(ForegroundStartGuard.MAX_HOLD_MS)
+        assertEquals(1, left)
+        assertEquals(emptyList<Boolean>(), media3)
     }
 
     @Test

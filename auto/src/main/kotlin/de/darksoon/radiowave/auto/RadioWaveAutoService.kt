@@ -244,6 +244,10 @@ class RadioWaveAutoService : MediaLibraryService() {
         },
         notificationShowing = ::isMediaNotificationShowing,
         requestUpdate = { triggerNotificationUpdate() },
+        leaveForeground = {
+            androidx.core.app.ServiceCompat.stopForeground(this, androidx.core.app.ServiceCompat.STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        },
     )
     // The car's own "play" right after connecting only resumes with autoplay enabled (MA-1).
     private val carConnectPlayGuard = CarConnectPlayGuard(SystemClock::elapsedRealtime)

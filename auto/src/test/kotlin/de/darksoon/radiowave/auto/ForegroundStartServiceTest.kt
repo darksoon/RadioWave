@@ -119,6 +119,7 @@ class ForegroundStartServiceTest {
             starting = { player.playWhenReady },
             notificationShowing = { true },
             requestUpdate = { triggerNotificationUpdate() },
+            leaveForeground = { error("Media3 is connected here") },
         )
 
         override fun onCreate() {

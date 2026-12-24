@@ -32,6 +32,8 @@ internal class ForegroundStartGuard(
     private val notificationShowing: () -> Boolean,
     /** Makes Media3 update its notification now; comes back through [allowUpdate]. */
     private val requestUpdate: () -> Unit,
+    /** Leaves the foreground without Media3, which has no say before anyone has connected. */
+    private val leaveForeground: () -> Unit,
 ) {
     private var awaitingMedia3 = false
     private var leaveIfUnused = false
@@ -66,6 +68,11 @@ internal class ForegroundStartGuard(
             while (isHolding()) delay(TICK_MS)
             // Not after whoever started it has removed the notification: it would come back.
             if (awaitingMedia3 && (leaveIfUnused || notificationShowing())) requestUpdate()
+            // Media3 answers at once, but only for sessions somebody has connected to.
+            if (awaitingMedia3 && leaveIfUnused) {
+                awaitingMedia3 = false
+                leaveForeground()
+            }
         }
     }
 
