@@ -869,11 +869,12 @@ private fun PlayerErrorBanner(error: PlayerError?, isWifiRequired: Boolean, onRe
     Spacer(modifier = Modifier.height(10.dp))
 }
 
-/** Non-fatal hint under the error banner; the stream keeps playing. */
+/** Hint under the error banner. */
 @Composable
 private fun PlayerNoticeLine(notice: PlayerNotice?) {
     val message = when (notice) {
         PlayerNotice.SilentStream -> stringResource(R.string.player_notice_silent_stream)
+        PlayerNotice.WaitingForNetwork -> stringResource(R.string.player_notice_waiting_for_network)
         null -> return
     }
     Text(

@@ -611,10 +611,13 @@ class OfflineFirstStationRepository @Inject constructor(
     )
 
     // Browse lists (top / by-country / by-tag) — same entry shape as the search
-    // cache, 30-min TTL, bounded LRU.
-    private val listCache = object : java.util.LinkedHashMap<String, SearchCacheEntry>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: Map.Entry<String, SearchCacheEntry>?) = size > 32
-    }
+    // cache, 30-min TTL, bounded LRU. Synchronized like it: the app and Android Auto read at
+    // the same time.
+    private val listCache: MutableMap<String, SearchCacheEntry> = java.util.Collections.synchronizedMap(
+        object : java.util.LinkedHashMap<String, SearchCacheEntry>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: Map.Entry<String, SearchCacheEntry>?) = size > 32
+        },
+    )
 
     /** Clears the in-memory search cache. Called from SettingsViewModel on user request. */
     fun clearSearchCache() {

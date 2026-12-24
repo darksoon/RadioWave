@@ -33,6 +33,12 @@ All notable changes to this project will be documented in this file.
 - Clearer messages instead of technical ones when a station or the home screen can't be loaded, and consistent words throughout the app.
 
 ### Fixed
+- Dead zones: after a longer one the radio now really goes on by itself. It stopped for good after about two minutes when every connection attempt failed at once (tunnel, router restart, airplane mode); now it keeps trying every 15 seconds for about 10 minutes and at once when the network is back, and the player says so. Not if you paused or stopped it, another app plays, or “Wi-Fi only” forbids it; after that time only you start it again.
+- Dead zones: the network was no longer watched after a pause or stop followed by another station, so reconnecting was slower and “Wi-Fi only” could react late.
+- Android Auto, steering wheel and headset keys: “next”, “previous” or a station ending its stream could play one station under the name of another. What you hear and what is shown now always match.
+- Radio alarm: it now also rings when the radio is on but silent (muted, volume at zero) or just reconnecting, and on the phone instead of a television or speaker still connected by Cast (that Cast session is ended).
+- Station logos and podcast covers are loaded at the size they are shown, which saves a lot of memory in lists.
+- A damaged settings file no longer keeps the app from starting: settings start over with their defaults. Damaged saved songs or reminders are reported in the app instead of vanishing silently.
 - Quality setting and fallback streams: of two different stations with the same name in one country (“KISS FM”), the app could play the other one. It now only switches between streams that provably belong to the same station, and otherwise keeps the stored one.
 - Search: typing no longer flashes “Station directory is currently unreachable” although the directory works; an interrupted search counted as a failure.
 - Backups: exporting favorites or the podcast list over an existing, longer file could leave its old end in the file and make the backup unreadable.

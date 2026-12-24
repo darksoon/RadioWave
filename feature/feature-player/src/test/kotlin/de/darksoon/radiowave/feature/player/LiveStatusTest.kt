@@ -2,6 +2,7 @@
 package de.darksoon.radiowave.feature.player
 
 import de.darksoon.radiowave.core.model.PlayerError
+import de.darksoon.radiowave.core.model.PlayerNotice
 import de.darksoon.radiowave.core.model.PlayerState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -32,6 +33,13 @@ class LiveStatusTest {
         val state = PlayerState(error = PlayerError.Unknown("Wi-Fi required"))
         assertEquals(LiveStatus.WifiRequired, resolveLiveStatus(state, isWifiRequiredError = true))
         assertEquals(LiveStatus.Disconnected, resolveLiveStatus(state, isWifiRequiredError = false))
+    }
+
+    @Test
+    fun `waiting for the network is reconnecting, giving up is disconnected`() {
+        val waiting = PlayerState(error = PlayerError.NetworkError, notice = PlayerNotice.WaitingForNetwork)
+        assertEquals(LiveStatus.Reconnecting, resolveLiveStatus(waiting, isWifiRequiredError = false))
+        assertEquals(LiveStatus.Disconnected, resolveLiveStatus(waiting.copy(notice = null), isWifiRequiredError = false))
     }
 
     @Test
