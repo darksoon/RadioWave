@@ -411,7 +411,8 @@ internal class RewindController(
         updateHeard(running)
         if (pausedBuffering) {
             val pausedMomentGone = running.heardUs < running.buffer.start().us
-            if (pausedMomentGone || !host.isUnmeteredNetwork() || !running.isRunning) {
+            val allowed = host.config.bufferWhilePaused && host.isUnmeteredNetwork()
+            if (pausedMomentGone || !allowed || !running.isRunning) {
                 setPausedBuffering(false)
                 running.disconnect()
                 deleteWhenExpired(running)

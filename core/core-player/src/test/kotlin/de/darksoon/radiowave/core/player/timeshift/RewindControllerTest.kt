@@ -491,6 +491,18 @@ class RewindControllerTest {
         host.unmetered = false
         tick()
         assertFalse(host.keepsAwake)
+
+        // Switched off in the settings during the pause.
+        host.unmetered = true
+        playing = true
+        rewind.onResumed()
+        playing = false
+        rewind.onPaused(mayBuffer = true)
+        assertTrue(host.keepsAwake)
+        host.config = host.config.copy(bufferWhilePaused = false)
+        tick()
+        assertFalse(host.keepsAwake)
+        assertFalse(session.isRunning)
     }
 
     @Test
