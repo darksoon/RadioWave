@@ -25,6 +25,7 @@ import coil3.request.allowHardware
 import coil3.request.crossfade
 import coil3.size.Precision
 import coil3.size.Scale
+import de.darksoon.radiowave.core.model.search.SuggestionPolicy
 import de.darksoon.radiowave.core.ui.logo.HomepageLogo
 
 /**
@@ -38,9 +39,11 @@ import de.darksoon.radiowave.core.ui.logo.HomepageLogo
  * call SubcomposeAsyncImage directly (e.g. the fullscreen player's cover/blur background)
  * must funnel their URLs through this same helper instead of growing private copies
  * (audit 2026-07-18, H1/D1).
+ *
+ * Also null for the few logos that are not shown, see [SuggestionPolicy.isHiddenLogo].
  */
 fun String?.asSafeHttpImageUrl(): String? {
-    if (isNullOrBlank()) return null
+    if (isNullOrBlank() || SuggestionPolicy.isHiddenLogo(this)) return null
     val scheme = runCatching { Uri.parse(this).scheme }.getOrNull()?.lowercase()
     return if (scheme == "http" || scheme == "https") this else null
 }

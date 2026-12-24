@@ -25,6 +25,7 @@ All notable changes to this project will be documented in this file.
 - The APK on GitHub is the GitHub edition of the app again (since 1.0.2 it was the Play edition). It has the same signature and installs over the existing one.
 - Search with the locally stored directory: genre and country now cover the whole directory instead of a random part of it, popular stations and those of your country come first, and a cut off list says so (“Over 200 stations”).
 - Search: sorting by country uses the country names in the app language.
+- Popular stations, genre and country lists, similar stations and Android Auto leave out stations that call themselves erotic or 18+. Searching for them by name still finds them.
 - Home, favourites and car mode show country names in the app language as well, and no “UNKNOWN” where the directory does not know the format.
 - Search: rebuilt so that nothing jumps while you type. The search field stays at the top with the keyboard open, the previous results stay until new ones arrive, and compact lines show more stations above the keyboard with the matching part of the name marked.
 - Search: better order and more hits. The name decides first (same name, beginning of the name, beginning of a word, part of it, similar spelling), popularity and country only after that. “hard base”, “hardbase fm”, the typo “harbase” and “eins live” find their stations, and a genre or country (“Hardstyle”, “Austria”) also finds stations that don't have it in their name.

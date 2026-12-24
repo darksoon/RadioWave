@@ -114,6 +114,12 @@ class SimilarStationsLookupTest {
         assertEquals(setOf("searchByTag:jazz", "searchByCountry:DE"), requests.toSet())
     }
 
+    @Test fun `never suggests adult stations`() = runTest {
+        byTag = mapOf("jazz" to listOf(dto("far"), dto("adult", tags = "jazz,erotic")))
+        assertEquals(listOf("far"), repository.findSimilarStations(source).uuids())
+        assertEquals(listOf("far"), repository.getSimilarStations(source).map { it.uuid })
+    }
+
     @Test fun `uses the local directory when the user enabled it`() = runTest {
         settings.data.value = AppSettingsState(stationMirrorEnabled = true, stationMirrorStationCount = 3)
         rows = listOf(row("local", "jazz"), row("other", "news", "DE"), row("src", "jazz", "DE"))
