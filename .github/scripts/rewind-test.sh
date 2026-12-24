@@ -77,6 +77,8 @@ steps "rewind:off,play:live,wait:15000,back:10000,state:off" 40
 
 echo "== switched on" | tee -a "$LOG"
 steps "stop,wait:1000" 10
+# The station notices the end of the last connection only when it sends again.
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ "$(number open)" = 0 ] && break; sleep 1; done
 ctl reset >/dev/null
 steps "rewind:on,wait:500,play:live,wait:65000,state:live,back:30000,wait:5000,state:back,wait:15000,state:later" 120
 [ "$(field live status)" = READY ] && [ "$(field live live)" = true ] && [ "$(field live playing)" = true ]; check $? "on: plays live"
