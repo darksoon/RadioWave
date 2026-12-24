@@ -4,7 +4,19 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Search: recent searches (up to 8, kept only on this device and left out of cloud backups, removable one by one or all at once), genre tiles and country chips before you type.
+- Search: country, genre and sort order are chips below the search field; they combine freely with the search text and can be removed one by one.
+- Search: a station listed in several qualities is one line; the arrow (or a long press) lets you choose the quality.
+
+### Changed
+- Search: rebuilt so that nothing jumps while you type. The search field stays at the top with the keyboard open, the previous results stay until new ones arrive, and compact lines show more stations above the keyboard with the matching part of the name marked.
+- Search: better order and more hits. The name decides first (same name, beginning of the name, beginning of a word, part of it, similar spelling), popularity and country only after that. “hard base”, “hardbase fm”, the typo “harbase” and “eins live” find their stations, and a genre or country (“Hardstyle”, “Austria”) also finds stations that don't have it in their name.
+- Search: stations hidden because they have no secure connection are now mentioned with their number, and the number of results matches the list.
+- The “Search” app shortcut and the search card on the home screen open the keyboard right away.
+
 ### Fixed
+- Search: typing no longer flashes “Station directory is currently unreachable” although the directory works; an interrupted search counted as a failure.
 - Podcast downloads: a download queued right after the app started could lose its partial file to the cleanup of the download folder that runs at start.
 
 ## [1.0.24] - 2026-12-21

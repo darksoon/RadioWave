@@ -48,7 +48,7 @@ fun collapseDuplicateStations(stations: List<Station>, favoriteIds: Set<String>)
     return byKey.values.toList()
 }
 
-private fun Station.isPreferredOver(other: Station, favoriteIds: Set<String>): Boolean {
+internal fun Station.isPreferredOver(other: Station, favoriteIds: Set<String>): Boolean {
     val thisFavorite = uuid in favoriteIds
     if (thisFavorite != (other.uuid in favoriteIds)) return thisFavorite
     val thisHttps = streamUrl.startsWith("https://", ignoreCase = true)

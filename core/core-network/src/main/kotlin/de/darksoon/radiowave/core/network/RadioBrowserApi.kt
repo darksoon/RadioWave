@@ -51,6 +51,18 @@ interface RadioBrowserApi {
         @Query("hidebroken") hideBroken: Boolean = true,
     ): List<RadioBrowserStation>
 
+    /** Combined search: every given criterion must match, null ones are left out of the request. */
+    @GET("json/stations/search")
+    suspend fun search(
+        @Query("name") name: String?,
+        @Query("countrycode") countryCode: String?,
+        @Query("tag") tag: String?,
+        @Query("limit") limit: Int,
+        @Query("order") order: String = "clickcount",
+        @Query("reverse") reverse: Boolean = true,
+        @Query("hidebroken") hideBroken: Boolean = true,
+    ): List<RadioBrowserStation>
+
     @GET("json/stations/topclick/{count}")
     suspend fun getTopStations(
         @Path("count") count: Int = 100,
