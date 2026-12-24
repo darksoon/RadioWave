@@ -4,6 +4,7 @@ package de.darksoon.radiowave.core.data.policy
 
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
 import de.darksoon.radiowave.core.database.dao.FavoriteDao
+import de.darksoon.radiowave.core.database.dao.ListeningStatsDao
 import de.darksoon.radiowave.core.database.dao.RecentDao
 import de.darksoon.radiowave.core.database.dao.SongHistoryDao
 import de.darksoon.radiowave.core.database.dao.StationDao
@@ -19,7 +20,7 @@ import javax.inject.Singleton
 /**
  * Removes [StationDirectoryBlocklist.blockedUuids] entries from data that reached
  * users' devices BEFORE the blocklist existed: the cached `stations` table,
- * favorites, listening history and song history. Read-path filtering keeps unknown future
+ * favorites, listening history, song history and listening statistics. Read-path filtering keeps unknown future
  * entries out of the UI; this purge closes the gap for known ones that are
  * already stored locally. Runs on every app start — cheap deletes by UUID.
  */
@@ -30,6 +31,7 @@ class BlockedStationPurger @Inject constructor(
     private val favoriteDao: FavoriteDao,
     private val recentDao: RecentDao,
     private val songHistoryDao: SongHistoryDao,
+    private val listeningStatsDao: ListeningStatsDao,
     private val settingsRepository: SettingsRepository,
 ) {
 
@@ -40,6 +42,7 @@ class BlockedStationPurger @Inject constructor(
                 favoriteDao.deleteByUuid(uuid)
                 recentDao.deleteByUuid(uuid)
                 songHistoryDao.deleteStation(uuid)
+                listeningStatsDao.deleteStation(uuid)
             }.onFailure {
                 android.util.Log.w("RadioWave", "Blocked-station purge failed: ${it.message}")
             }

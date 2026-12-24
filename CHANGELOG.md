@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Listening statistics (Settings → Privacy & data, or “Statistics” next to “Recently played” on Home; off by default): how long you listened this week, month, year and in total, your top stations, the songs and artists you heard most, and your listening time per weekday. Only time with sound counts, also in the background, in Android Auto and with the radio alarm; podcasts and casting are not included. Everything stays on the device and is not part of the favourites backup. “Share summary” creates a text only when you tap it, turning it off stops counting at once, and “Delete all” removes everything. After about 13 months songs are deleted and listening times are merged per month and weekday.
+
 ### Fixed
 - Podcast downloads: a download queued right after the app started could lose its partial file to the cleanup of the download folder that runs at start.
 

@@ -154,6 +154,7 @@ fun SettingsScreen(
     onRestartOnboarding: () -> Unit = {},
     // Opens the in-app car mode.
     onOpenCarMode: () -> Unit = {},
+    onOpenListeningStats: () -> Unit = {},
 ) {
     val context = LocalContext.current
     // Config-change-aware resource lookups for use inside non-composable callbacks
@@ -1208,6 +1209,17 @@ fun SettingsScreen(
                 subtitle = stringResource(R.string.settings_song_history_clear_subtitle),
                 actionLabel = stringResource(R.string.settings_song_history_clear_action),
                 onActionClick = { showClearSongHistoryDialog = true },
+            )
+        },
+        SettingsEntry(
+            key = "listening_stats",
+            category = SettingsCategory.PRIVACY,
+            searchTerms = listOf(R.string.settings_listening_stats_title, R.string.settings_listening_stats_subtitle),
+        ) {
+            LinkRow(
+                title = stringResource(R.string.settings_listening_stats_title),
+                subtitle = stringResource(R.string.settings_listening_stats_subtitle),
+                onClick = onOpenListeningStats,
             )
         },
         SettingsEntry(

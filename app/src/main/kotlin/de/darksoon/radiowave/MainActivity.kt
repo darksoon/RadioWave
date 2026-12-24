@@ -119,6 +119,8 @@ import de.darksoon.radiowave.feature.podcasts.PODCASTS_ROUTE
 import de.darksoon.radiowave.feature.podcasts.podcastsGraph
 import de.darksoon.radiowave.feature.settings.SettingsPageRequests
 import de.darksoon.radiowave.feature.settings.SettingsScreen
+import de.darksoon.radiowave.feature.stats.LISTENING_STATS_ROUTE
+import de.darksoon.radiowave.feature.stats.ListeningStatsScreen
 import de.darksoon.radiowave.R
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.core.content.ContextCompat
@@ -699,6 +701,9 @@ fun RadioWaveMainScreen(
     }
 
     val navigateToTopLevel: (String) -> Unit = { route ->
+        // Close the statistics page first, otherwise the tab it was opened from would restore
+        // it instead of its own start page.
+        navController.popBackStack(LISTENING_STATS_ROUTE, inclusive = true)
         navController.navigate(route) {
             popUpTo(navController.graph.findStartDestination().id) {
                 saveState = true
@@ -706,6 +711,10 @@ fun RadioWaveMainScreen(
             launchSingleTop = true
             restoreState = true
         }
+    }
+
+    val openListeningStats: () -> Unit = {
+        navController.navigate(LISTENING_STATS_ROUTE) { launchSingleTop = true }
     }
 
     // "Reopen the last view" (asked for by car head-unit users): restore the tab and the
@@ -867,6 +876,7 @@ fun RadioWaveMainScreen(
                             // "continue listening" card.
                             playerState = effectivePlayerState,
                             onTogglePlayPause = handlePlayPause,
+                            onOpenListeningStats = openListeningStats,
                             viewModel = homeViewModel,
                         )
                     }
@@ -900,7 +910,11 @@ fun RadioWaveMainScreen(
                             },
                             // Entry into the in-app car mode.
                             onOpenCarMode = { navController.navigate(CAR_MODE_ROUTE) },
+                            onOpenListeningStats = openListeningStats,
                         )
+                    }
+                    composable(LISTENING_STATS_ROUTE) {
+                        ListeningStatsScreen(onBack = { navController.popBackStack() })
                     }
                     podcastsGraph(navController)
                     composable(CAR_MODE_ROUTE) {

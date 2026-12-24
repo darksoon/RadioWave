@@ -104,6 +104,8 @@
     <string name="settings_song_history_clear_action">Löschen</string>
     <string name="settings_song_history_clear_confirm">Den Songverlauf aller Sender löschen? Gemerkte Titel bleiben erhalten. Das lässt sich nicht rückgängig machen.</string>
     <string name="settings_song_history_cleared">Songverlauf gelöscht</string>
+    <string name="settings_listening_stats_title">Hörstatistik</string>
+    <string name="settings_listening_stats_subtitle">Deine Hörzeit, Lieblingssender und meistgehörten Lieder. Aus, bis du sie einschaltest; alles bleibt auf diesem Gerät und ist nicht Teil der Favoriten-Sicherung.</string>
     <string name="settings_battery_optimization_title">Akku-Optimierung</string>
     <string name="settings_battery_optimization_disabled">Für RadioWave deaktiviert. Die Hintergrundwiedergabe ist besser abgesichert.</string>
     <string name="settings_battery_settings">Akku-Einstellungen</string>
