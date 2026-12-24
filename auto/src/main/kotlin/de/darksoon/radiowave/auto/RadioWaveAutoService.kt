@@ -45,6 +45,7 @@ import de.darksoon.radiowave.core.model.voice.StationNameMatcher
 import de.darksoon.radiowave.core.model.voice.StationNameNormalizer
 import de.darksoon.radiowave.core.model.voice.VoiceSearchRequest
 import de.darksoon.radiowave.core.model.voice.VoiceStationRanker
+import de.darksoon.radiowave.core.player.ForegroundObligation
 import de.darksoon.radiowave.core.player.PlayerController
 import de.darksoon.radiowave.core.player.RadioPlayerManager
 import de.darksoon.radiowave.core.player.StreamQualityResolver
@@ -372,9 +373,9 @@ class RadioWaveAutoService : MediaLibraryService() {
     }
 
     /** Our own startForeground() for a start from outside succeeded; Media3 follows later. */
-    private fun onForegroundEntered() {
+    private fun onForegroundEntered(leaveIfUnused: Boolean) {
         val provoke = if (isDebuggable) ForegroundDebug.property(ForegroundDebug.PROPERTY_PROVOKE) else null
-        if (provoke != ForegroundDebug.PROVOKE_UNGUARDED) foregroundStartGuard.begin()
+        if (provoke != ForegroundDebug.PROVOKE_UNGUARDED) foregroundStartGuard.begin(leaveIfUnused)
         if (provoke != null) triggerNotificationUpdate()
     }
 
@@ -546,8 +547,12 @@ class RadioWaveAutoService : MediaLibraryService() {
         // sticky service on its own (null intent), so the key arrives as a later command.
         // An empty player means nothing to resume through Media3 either way.
         val playerEmpty = isSessionPlayerEmpty()
-        if ((isColdStart || playerEmpty) && intent != null && isPlayKeyIntent(intent)) {
+        val resumes = (isColdStart || playerEmpty) && intent != null && ForegroundObligation.isPlayKey(intent) &&
             handleMediaButtonStart(startId)
+        // Every other command that may be a foreground start: Android wants startForeground()
+        // even if nothing will play (audio focus refused, Wi-Fi only, nothing to do).
+        if (!resumes && ForegroundObligation.mayBeOwed(intent) && !ForegroundObligation.isInForeground(this)) {
+            widgetPlaybackRequests.enterForeground(justInCase = true)
         }
         return super.onStartCommand(intent, flags, startId)
     }
@@ -572,10 +577,11 @@ class RadioWaveAutoService : MediaLibraryService() {
      * playback resumption can legitimately end with nothing playing (no station, Wi-Fi-only
      * lock, audio focus refused). Same rule as for widget taps: go foreground right away and
      * leave the foreground again if nothing started within [MEDIA_BUTTON_START_WINDOW_MS].
+     * False if something plays already: nothing done here.
      */
-    private fun handleMediaButtonStart(startId: Int) {
-        if (isAnythingStartingOrPlaying()) return
-        if (!widgetPlaybackRequests.enterForeground()) return
+    private fun handleMediaButtonStart(startId: Int): Boolean {
+        if (isAnythingStartingOrPlaying()) return false
+        if (!widgetPlaybackRequests.enterForeground()) return true
         // Start the station ourselves. On a cold start the key reaches Media3 before its
         // notification controller is connected; Media3 then hands it to the platform session,
         // whose legacy PlaybackState does not advertise ACTION_PLAY, so the framework drops it
@@ -609,6 +615,7 @@ class RadioWaveAutoService : MediaLibraryService() {
             stopSelf(startId)
             logInfo("Media button start: nothing playing after ${MEDIA_BUTTON_START_WINDOW_MS} ms, left foreground")
         }
+        return true
     }
 
     /** Cold-start media key: same rules as [RadioWaveLibraryCallback.onPlaybackResumption]. */
@@ -641,20 +648,6 @@ class RadioWaveAutoService : MediaLibraryService() {
         if (activePlaybackStartJob?.isActive == true) return
         logInfo("Media button start: resuming '${station.name}'")
         startStationPlayback(station)
-    }
-
-    /** The keys [RadioWaveMediaButtonReceiver] turns into a foreground start (play-type only;
-     *  Media3 also routes its own notification buttons through ACTION_MEDIA_BUTTON). */
-    private fun isPlayKeyIntent(intent: android.content.Intent): Boolean {
-        if (intent.action != android.content.Intent.ACTION_MEDIA_BUTTON) return false
-        val keyEvent = androidx.core.content.IntentCompat.getParcelableExtra(
-            intent,
-            android.content.Intent.EXTRA_KEY_EVENT,
-            android.view.KeyEvent::class.java,
-        ) ?: return false
-        return keyEvent.keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PLAY ||
-            keyEvent.keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
-            keyEvent.keyCode == android.view.KeyEvent.KEYCODE_HEADSETHOOK
     }
 
     private fun de.darksoon.radiowave.core.model.PlayerState.isStartingOrPlaying(): Boolean =
@@ -1064,7 +1057,7 @@ class RadioWaveAutoService : MediaLibraryService() {
             controllerInfo: MediaSession.ControllerInfo,
             intent: android.content.Intent,
         ): Boolean {
-            if (!isPlayKeyIntent(intent)) return super.onMediaButtonEvent(session, controllerInfo, intent)
+            if (!ForegroundObligation.isPlayKey(intent)) return super.onMediaButtonEvent(session, controllerInfo, intent)
             val keyEvent = androidx.core.content.IntentCompat.getParcelableExtra(
                 intent,
                 android.content.Intent.EXTRA_KEY_EVENT,

@@ -21,7 +21,8 @@ import kotlinx.coroutines.launch
  *
  * Only updates that would leave the foreground are held back, only while a start is running and
  * only until Media3 has entered the foreground once. [MAX_HOLD_MS] is the limit for a start that
- * hangs. Afterwards one update makes up for the ones held back. Main thread only.
+ * hangs. Afterwards one update makes up for the ones held back; with `leaveIfUnused` there is
+ * always one, because nobody else would end the foreground state. Main thread only.
  */
 internal class ForegroundStartGuard(
     private val scope: CoroutineScope,
@@ -33,27 +34,39 @@ internal class ForegroundStartGuard(
     private val requestUpdate: () -> Unit,
 ) {
     private var awaitingMedia3 = false
+    private var leaveIfUnused = false
     private var beganAtMs = 0L
     private var catchUp: Job? = null
 
-    /** Our own `startForeground()` succeeded. */
-    fun begin() {
+    /**
+     * Our own `startForeground()` succeeded. [leaveIfUnused]: whoever caused it does not leave
+     * the foreground itself when nothing plays, so Media3 has to be asked.
+     */
+    fun begin(leaveIfUnused: Boolean = false) {
         awaitingMedia3 = true
         beganAtMs = nowMs()
+        this.leaveIfUnused = leaveIfUnused
+        if (leaveIfUnused) catchUpLater()
     }
 
     /** Media3 wants to update the notification; false = not now. */
     fun allowUpdate(startInForegroundRequired: Boolean): Boolean {
-        if (startInForegroundRequired) awaitingMedia3 = false
-        if (!isHolding()) return true
-        if (catchUp?.isActive != true) {
-            catchUp = scope.launch {
-                while (isHolding()) delay(TICK_MS)
-                // Not after whoever started it has removed the notification: it would come back.
-                if (notificationShowing()) requestUpdate()
-            }
+        if (startInForegroundRequired || !isHolding()) {
+            // Media3 has decided, one way or the other.
+            awaitingMedia3 = false
+            return true
         }
+        catchUpLater()
         return false
+    }
+
+    private fun catchUpLater() {
+        if (catchUp?.isActive == true) return
+        catchUp = scope.launch {
+            while (isHolding()) delay(TICK_MS)
+            // Not after whoever started it has removed the notification: it would come back.
+            if (awaitingMedia3 && (leaveIfUnused || notificationShowing())) requestUpdate()
+        }
     }
 
     private fun isHolding(): Boolean {

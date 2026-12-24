@@ -100,6 +100,14 @@ class ForegroundStartServiceTest {
         assertTrue(shadowOf(service).isForegroundStopped)
     }
 
+    @Test
+    fun `unused foreground start ends although Media3 has nothing to report`() {
+        service.startForeground(OWN_ID, NotificationCompat.Builder(service, "test").build())
+        service.guard.begin(leaveIfUnused = true)
+        idle(2 * ForegroundStartGuard.TICK_MS)
+        assertTrue(shadowOf(service).isForegroundStopped)
+    }
+
     internal class TestService : MediaSessionService() {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         lateinit var player: TestPlayer

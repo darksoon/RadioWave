@@ -60,7 +60,7 @@ internal class WidgetPlaybackRequests(
     private val notificationChannelId: String,
     private val notificationId: Int,
     /** This service has just entered the foreground for a start (see [ForegroundStartGuard]). */
-    private val onForegroundEntered: () -> Unit,
+    private val onForegroundEntered: (leaveIfUnused: Boolean) -> Unit,
 ) {
     private var activeRequest: Job? = null
 
@@ -224,9 +224,13 @@ internal class WidgetPlaybackRequests(
     /**
      * Also used by [RadioWaveAutoService] for media-button cold starts (playback resumption),
      * which carry the same startForeground() obligation as a widget tap.
+     *
+     * [justInCase]: only to keep the promise to Android, playback may or may not follow. Nothing
+     * flashes up then (Android 12+ shows the notification only if it stays), and the foreground
+     * is left again without further ado if nothing plays.
      */
-    fun enterForeground(): Boolean {
-        val notification = currentMediaNotification() ?: startingNotification()
+    fun enterForeground(justInCase: Boolean = false): Boolean {
+        val notification = currentMediaNotification() ?: startingNotification(deferred = justInCase)
         return try {
             ServiceCompat.startForeground(
                 service,
@@ -234,7 +238,7 @@ internal class WidgetPlaybackRequests(
                 notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
             )
-            onForegroundEntered()
+            onForegroundEntered(justInCase)
             true
         } catch (error: RuntimeException) {
             // ForegroundServiceStartNotAllowedException and friends.
@@ -249,7 +253,7 @@ internal class WidgetPlaybackRequests(
             ?.firstOrNull { it.id == notificationId }
             ?.notification
 
-    private fun startingNotification(): Notification {
+    private fun startingNotification(deferred: Boolean): Notification {
         NotificationManagerCompat.from(service).createNotificationChannel(
             NotificationChannelCompat.Builder(
                 notificationChannelId,
@@ -263,6 +267,9 @@ internal class WidgetPlaybackRequests(
             .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
             .setOnlyAlertOnce(true)
             .setSilent(true)
+            .apply {
+                if (deferred) setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
+            }
             .build()
     }
 

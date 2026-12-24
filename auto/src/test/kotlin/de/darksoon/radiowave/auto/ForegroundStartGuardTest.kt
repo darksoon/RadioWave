@@ -86,6 +86,27 @@ class ForegroundStartGuardTest {
     }
 
     @Test
+    fun `command nobody looks after leaves the foreground by itself`() = runTest {
+        val guard = guard()
+        showing = false
+        guard.begin(leaveIfUnused = true)
+        pass(ForegroundStartGuard.TICK_MS)
+        assertEquals(listOf(false), media3)
+        pass(ForegroundStartGuard.MAX_HOLD_MS)
+        assertEquals("once is enough", listOf(false), media3)
+    }
+
+    @Test
+    fun `command that leads to playback is left to Media3`() = runTest {
+        val guard = guard()
+        guard.begin(leaveIfUnused = true)
+        media3SeesPlayer = true
+        guard.media3Update()
+        pass(ForegroundStartGuard.MAX_HOLD_MS)
+        assertEquals(listOf(true), media3)
+    }
+
+    @Test
     fun `notification removed after a failed start does not come back`() = runTest {
         val guard = guard()
         guard.begin()
