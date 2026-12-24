@@ -230,6 +230,16 @@ class ProgramRemindersTest {
         assertNull(store.reminders.value.single().missedAtMs)
     }
 
+    @Test fun `a failed read does not delete the reminders`() = runTest {
+        reminders.save(reminder())
+        // What the real store delivers when the file can't be read at that moment.
+        val failing = object : ProgramReminderStore by store {
+            override val reminders = MutableStateFlow<List<ProgramReminder>>(emptyList())
+        }
+        ProgramReminders(context, failing).also { it.now = { now } }.sync()
+        assertEquals(listOf("r"), store.reminders.value.map { it.id })
+    }
+
     private class FakeStore : ProgramReminderStore {
         override val hasUnreadable = MutableStateFlow(false)
         override suspend fun discardUnreadable() = Unit
