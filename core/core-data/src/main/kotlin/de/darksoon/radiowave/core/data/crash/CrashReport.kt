@@ -18,7 +18,7 @@ import java.util.UUID
 
 /** Device and app, the same for every report of this installation. */
 internal data class CrashEnvironment(
-    /** `play` (installed by the Play Store) or `github` (everything else). */
+    /** `play` or `github`: which build it is, and with that which mapping file reads the trace. */
     val edition: String,
     val androidVersion: String,
     val androidApi: Int,
@@ -96,9 +96,9 @@ internal data class CrashReport(val json: JsonObject) {
             },
         )
 
-        /** The exception with its causes, in the form `retrace` understands. */
+        /** The exception with its causes, in the form `retrace` understands; see [KnownMessages]. */
         fun traceOf(errors: List<CrashDump.Error>): List<String> = errors.flatMapIndexed { index, error ->
-            val message = error.message?.let(CrashTextFilter::clean)?.takeIf { it.isNotEmpty() }
+            val message = KnownMessages.excerpt(error.message)
             val head = (if (index == 0) "" else "Caused by: ") + error.className +
                 if (message != null) ": $message" else ""
             buildList {

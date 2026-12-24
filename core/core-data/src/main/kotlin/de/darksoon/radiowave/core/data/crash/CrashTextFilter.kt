@@ -3,7 +3,10 @@
 package de.darksoon.radiowave.core.data.crash
 
 /**
- * Takes everything out of an exception text that could say what somebody listens to or where
+ * For the texts Android itself adds to the end of a process (reason of an ANR, abort message of
+ * native code); messages of exceptions have the stricter [KnownMessages].
+ *
+ * Takes everything out that could say what somebody listens to or where
  * they are: addresses, hosts, IPs, file paths, e-mail addresses, quoted text (station names,
  * search texts) and long codes. What helps to find the error stays: class names, Android's own
  * constants, method names and this app's services.
@@ -19,6 +22,9 @@ internal object CrashTextFilter {
             .replace(CONTROL, " ")
             .replace(SPACES, " ")
             .trim()
+            .replace(QUOTING_PARSER, "\$1 $TEXT")
+            .replace(NESTED_MESSAGE, "\$1")
+            .let(::withoutQuotes)
         return PATTERN.replace(line) { match ->
             val kind = REPLACEMENTS.indices.first { match.groups[it + 1] != null }
             when (val replacement = REPLACEMENTS[kind]) {
@@ -28,6 +34,25 @@ internal object CrashTextFilter {
                 else -> replacement
             }
         }
+    }
+
+    /**
+     * Quoted text can contain quotation marks itself, so pairs say nothing: everything from the
+     * first to the last one goes, and to the end if there is only one. Only signatures stay.
+     */
+    private fun withoutQuotes(line: String): String {
+        var text = line
+        for ((opening, closing) in QUOTES) {
+            var start = opening.find(text)?.range?.first
+            while (start != null) {
+                val signature = SIGNATURE.matchAt(text, start)?.takeIf { isSignature(it.value) } ?: break
+                start = opening.find(text, signature.range.last + 1)?.range?.first
+            }
+            if (start == null) continue
+            val end = closing.findAll(text).lastOrNull()?.range?.first?.takeIf { it > start } ?: text.lastIndex
+            text = text.replaceRange(start, end + 1, TEXT)
+        }
+        return text
     }
 
     /** `'int java.lang.String.length()'`: this is how Android quotes methods and fields. */
@@ -44,6 +69,18 @@ internal object CrashTextFilter {
 
     private val CONTROL = Regex("[\\p{Cc}\\p{Cf}\\u2028\\u2029]+")
     private val SPACES = Regex(" {2,}")
+
+    /** These parsers repeat a piece of what they read, starting anywhere in it. */
+    private val QUOTING_PARSER = Regex("(JSON input:|\\(?position:).*", RegexOption.IGNORE_CASE)
+
+    /** `x.y.SomeException: message` inside another text: the message can be anything. */
+    private val NESTED_MESSAGE = Regex("((?:[\\w\$]+\\.)+[\\w\$]*(?:Exception|Error)): .*")
+    private val QUOTES = listOf(
+        "\"" to "\"",
+        "(?<![\\p{L}\\p{N}])'" to "'",
+        "`" to "`",
+        "[\\u201C\\u201E\\u00AB\\u2018\\u201A]" to "[\\u201C\\u201D\\u00BB\\u2018\\u2019]",
+    ).map { (opening, closing) -> Regex(opening) to Regex(closing) }
     private val PRIMITIVES = setOf("void", "boolean", "byte", "char", "short", "int", "long", "float", "double")
     private val SIGNATURE =
         Regex("'(?:static )?([\\w.\$\\[\\]]+) [\\w.\$]+\\.[\\w\$<>]+(\\([\\w.\$\\[\\], ]*\\))?'")

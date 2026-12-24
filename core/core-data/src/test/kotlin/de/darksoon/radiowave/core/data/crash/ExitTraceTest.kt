@@ -153,6 +153,21 @@ class ExitTraceTest {
         assertEquals(CrashKind.LOW_MEMORY, exit(maybe).kind(steps(playing = true, foreground = false)))
     }
 
+    @Test fun `killed without a reason after the user swiped the app away is no error`() {
+        fun after(vararg steps: CrashStep) = steps(playing = true, foreground = false)
+            .copy(steps = steps.map { CrashDump.Step(it.id, 0) })
+        val maybe = exit(ProcessExit.Reason.KILLED_MAYBE_LOW_MEMORY)
+        assertNull(maybe.kind(after(CrashStep.APP_VISIBLE, CrashStep.APP_SWIPED_AWAY, CrashStep.STOP)))
+        assertEquals(
+            CrashKind.LOW_MEMORY,
+            maybe.kind(after(CrashStep.APP_SWIPED_AWAY, CrashStep.APP_VISIBLE, CrashStep.APP_HIDDEN)),
+        )
+        assertEquals(
+            CrashKind.LOW_MEMORY,
+            exit(ProcessExit.Reason.LOW_MEMORY).kind(after(CrashStep.APP_SWIPED_AWAY)),
+        )
+    }
+
     @Test fun `the same end is recognized by process and time`() {
         val end = exit(ProcessExit.Reason.CRASH, pid = 7, wallMs = 100_000)
         assertTrue(end.isSameAs(HandledCrash(7, 99_000)))

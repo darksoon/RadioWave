@@ -75,14 +75,15 @@ class CrashReportViewModel @Inject constructor(private val crashReports: CrashRe
         crashReports.discard()
     }
 
-    fun send(comment: String, onSent: () -> Unit) {
+    /** [onDone]: the reports are gone from the device, sent or useless to the server. */
+    fun send(comment: String, onDone: (CrashSendResult) -> Unit) {
         if (isSending) return
         isSending = true
         failure = null
         viewModelScope.launch {
             val result = crashReports.send(comment)
             isSending = false
-            if (result == CrashSendResult.SENT) onSent() else failure = result
+            if (result == CrashSendResult.SENT || result == CrashSendResult.REJECTED) onDone(result) else failure = result
         }
     }
 }
@@ -99,15 +100,24 @@ fun CrashReportPrompt(canShow: Boolean, viewModel: CrashReportViewModel = hiltVi
     }
     val prompt by viewModel.prompt.collectAsStateWithLifecycle()
     val alarm by AlarmRinging.state.collectAsStateWithLifecycle()
-    val current = prompt ?: return
+    // Before any return: a ringing alarm only hides the question, what was typed stays.
+    var comment by rememberSaveable { mutableStateOf("") }
+    var isViewing by rememberSaveable { mutableStateOf(false) }
+    val current = prompt
+    if (current == null) {
+        LaunchedEffect(Unit) {
+            comment = ""
+            isViewing = false
+        }
+        return
+    }
     if (!canShow || alarm != null) return
 
     LaunchedEffect(current) { viewModel.onShown() }
 
     val context = LocalContext.current
     val thanks = stringResource(R.string.crash_report_sent)
-    var comment by rememberSaveable { mutableStateOf("") }
-    var isViewing by rememberSaveable { mutableStateOf(false) }
+    val rejected = stringResource(R.string.crash_report_rejected)
     if (isViewing) {
         ReportTextDialog(texts = remember(current, comment) { current.texts(comment) }, onClose = { isViewing = false })
     } else {
@@ -119,8 +129,9 @@ fun CrashReportPrompt(canShow: Boolean, viewModel: CrashReportViewModel = hiltVi
             failure = viewModel.failure,
             onView = { isViewing = true },
             onSend = {
-                viewModel.send(comment) {
-                    Toast.makeText(context.applicationContext, thanks, Toast.LENGTH_SHORT).show()
+                viewModel.send(comment) { result ->
+                    val message = if (result == CrashSendResult.SENT) thanks else rejected
+                    Toast.makeText(context.applicationContext, message, Toast.LENGTH_LONG).show()
                 }
             },
             onDiscard = { viewModel.discard() },

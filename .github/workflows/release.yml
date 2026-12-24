@@ -219,6 +219,24 @@ jobs:
           )
           echo "SYMBOLS_PATH=$SYMBOLS_NAME" >> "$GITHUB_ENV"
 
+      # Both one by one: the upload below only fails if neither is there. Without its mapping file
+      # a crash of that edition can never be read. The Play one is also inside the AAB; the GitHub
+      # one goes to the release, because the artifact expires.
+      - name: Check R8 mappings and package the GitHub one
+        shell: bash
+        run: |
+          set -euo pipefail
+          for edition in play github; do
+            MAPPING="app/build/outputs/mapping/${edition}Release/mapping.txt"
+            if [ ! -s "$MAPPING" ] || ! grep -q -m 1 '^# pg_map_id' "$MAPPING"; then
+              echo "R8 mapping missing or damaged: $MAPPING" >&2
+              exit 1
+            fi
+          done
+          MAPPING_NAME="RadioWave-${VERSION}-github-mapping.txt.gz"
+          gzip -9 -n -c app/build/outputs/mapping/githubRelease/mapping.txt > "$MAPPING_NAME"
+          echo "MAPPING_PATH=$MAPPING_NAME" >> "$GITHUB_ENV"
+
       - name: Upload R8 mapping
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -360,6 +378,7 @@ jobs:
             ${{ env.APK_PATH }}
             ${{ env.AAB_PATH }}
             ${{ env.SYMBOLS_PATH }}
+            ${{ env.MAPPING_PATH }}
           generate_release_notes: false
 
       - name: Cleanup secrets

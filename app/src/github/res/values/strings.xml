@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Which build this is, for crash reports: decides which mapping file reads the trace. -->
+    <string name="edition" translatable="false">github</string>
     <!-- Replaces the general text of feature-settings: where this edition looks. -->
     <string name="settings_update_hints_subtitle">Shows a bar on Home when there is a new version. For this, RadioWave asks GitHub at most once a day.</string>
 </resources>

@@ -29,30 +29,33 @@ data class LocalIssueReport(
  */
 object LocalIssueReporter {
     private const val REPORT_DIR = "issue-reports"
-    private const val REPORT_FILE = "last_crash_report.txt"
     private const val SHARE_FILE = "radiowave-crash-report.txt"
     private const val ISSUE_URL = "https://github.com/darksoon/RadioWave/issues/new"
 
     fun getLatestReport(context: Context): LocalIssueReport? {
-        val latest = CrashReportStore(CrashRecorder.directoryOf(context)).reports().firstOrNull()
-        val body = latest?.report?.text()
-        // A report of 1.0.24 or older, which wrote its own text file.
-        val sourceFile = latest?.file ?: File(getReportDirectory(context), REPORT_FILE).takeIf { it.exists() }
-        if (sourceFile == null) return null
-        val timestampMs = latest?.wallMs ?: sourceFile.lastModified()
+        val latest = CrashReportStore(CrashRecorder.directoryOf(context)).reports().firstOrNull() ?: return null
+        val timestampMs = latest.wallMs
         return LocalIssueReport(
             title = buildIssueTitle(timestampMs),
             summary = buildIssueSummary(context, timestampMs),
-            body = body ?: sourceFile.readText(),
+            body = latest.report.text(),
             timestampMs = timestampMs,
-            sourceFile = sourceFile,
+            sourceFile = latest.file,
         )
     }
 
-    /** The text file of 1.0.24 and older, and the copy made for sharing. */
+    /** The text file of 1.0.24 and older, which was cleaned less thoroughly and never expired. */
     internal fun deleteOldReport(context: Context) {
-        File(getReportDirectory(context), REPORT_FILE).delete()
-        File(context.cacheDir, SHARE_FILE).delete()
+        File(context.filesDir, REPORT_DIR).deleteRecursively()
+    }
+
+    /**
+     * The copy made for sharing goes with its report, and after a day at the latest; until then
+     * the app it was shared with may still have to read it.
+     */
+    internal fun deleteSharedCopy(context: Context, olderThanMs: Long = 0) {
+        val copy = File(context.cacheDir, SHARE_FILE)
+        if (System.currentTimeMillis() - copy.lastModified() >= olderThanMs) copy.delete()
     }
 
     fun buildIssueUrl(context: Context): String? {
@@ -114,10 +117,6 @@ object LocalIssueReporter {
         val formattedDate = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
             .format(Date(timestampMs))
         return "Crash report: $formattedDate"
-    }
-
-    private fun getReportDirectory(context: Context): File {
-        return File(context.filesDir, REPORT_DIR).apply { mkdirs() }
     }
 
     private fun urlEncode(value: String): String {
