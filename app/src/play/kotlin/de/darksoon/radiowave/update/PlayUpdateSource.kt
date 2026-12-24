@@ -41,7 +41,7 @@ internal class PlayUpdateSource(
     private val mutableUpdate = MutableStateFlow<AvailableUpdate?>(null)
     override val update: StateFlow<AvailableUpdate?> = mutableUpdate.asStateFlow()
 
-    private val listener = InstallStateUpdatedListener { state ->
+    private val listener: InstallStateUpdatedListener = InstallStateUpdatedListener { state ->
         mutableUpdate.update { it?.copy(phase = phaseOf(state.installStatus())) }
         if (phaseOf(state.installStatus()) != Phase.LOADING) stopListening()
     }
@@ -83,12 +83,12 @@ internal class PlayUpdateSource(
         if (update.value?.phase == Phase.LOADING) startListening()
     }
 
-    private fun startListening() = synchronized(listener) {
+    private fun startListening(): Unit = synchronized(listener) {
         if (!listening) manager.registerListener(listener)
         listening = true
     }
 
-    private fun stopListening() = synchronized(listener) {
+    private fun stopListening(): Unit = synchronized(listener) {
         if (listening) manager.unregisterListener(listener)
         listening = false
     }
