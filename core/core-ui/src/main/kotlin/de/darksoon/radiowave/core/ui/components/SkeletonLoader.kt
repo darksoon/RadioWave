@@ -94,7 +94,7 @@ fun SkeletonStationRow(
                     .width(cardWidth.dp)
                     .height(cardHeight.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(skeletonBase)
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
                     .padding(10.dp),
             ) {
                 SkeletonBox(
