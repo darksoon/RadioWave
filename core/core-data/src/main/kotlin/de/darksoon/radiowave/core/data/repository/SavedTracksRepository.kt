@@ -24,7 +24,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 // Separate file from "settings" so clearing settings never touches the bookmarks.
-private val Context.savedTracksStore by preferencesDataStore(name = "saved_tracks")
+internal val Context.savedTracksStore by preferencesDataStore(name = "saved_tracks")
 
 /** What became of a song the user wanted to save. */
 enum class SaveSongResult {
@@ -37,7 +37,7 @@ enum class SaveSongResult {
     NO_TITLE,
 }
 
-/** The saved songs as part of the favorites backup, see [FavoriteRepository.exportFavoritesJson]. */
+/** The saved songs as part of the favorites backup, see [FavoriteRepository.exportFavorites]. */
 interface SavedTracksBackup {
     /** All saved songs, newest first. Throws if they can't be read. */
     suspend fun allTracks(): List<SavedTrack>
@@ -68,10 +68,16 @@ class SavedTracksRepository @Inject constructor(
     // Fair: changes are applied in the order they were asked for, although they leave the thread.
     private val changes = Mutex()
 
-    /** Newest first. Throws (through the flow) when the stored JSON can't be decoded. */
-    val tracks: Flow<List<SavedTrack>> = context.savedTracksStore.data
-        .map { prefs -> decode(prefs[key]) }
+    /**
+     * Newest first; a failure when the stored JSON can't be decoded. The flow goes on after a
+     * failure, so everyone sees the list again after [clear].
+     */
+    val results: Flow<Result<List<SavedTrack>>> = context.savedTracksStore.data
+        .map { prefs -> runCatching { decode(prefs[key]) } }
         .flowOn(Dispatchers.Default)
+
+    /** Newest first. Throws (through the flow) when the stored JSON can't be decoded. */
+    val tracks: Flow<List<SavedTrack>> = results.map { it.getOrThrow() }
 
     /**
      * Bookmarks the given ICY title/artist. A blank title is ignored. Saving a song that is
@@ -99,6 +105,7 @@ class SavedTracksRepository @Inject constructor(
         change { existing -> existing.filterNot { it.id == id } }
     }
 
+    /** Deletes all songs, also a list that can't be read any more. */
     suspend fun clear() {
         changes.withLock { context.savedTracksStore.edit { prefs -> prefs.remove(key) } }
     }

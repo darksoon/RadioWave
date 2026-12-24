@@ -57,7 +57,7 @@ interface FavoriteRepository {
     suspend fun setFavoriteFolder(uuid: String, folderId: Long?)
 
     /** Serializes the current favorites (in display order) and saved songs to a FavoritesExport JSON string. */
-    suspend fun exportFavoritesJson(): String
+    suspend fun exportFavorites(): FavoritesBackup
 
     /**
      * Parses [jsonString] as a favorites export and merges it into the local favorites: existing
@@ -71,3 +71,5 @@ interface FavoriteRepository {
     suspend fun importFavoritesJson(jsonString: String): FavoritesImportOutcome
 }
 
+/** [savedTracksMissing]: the saved songs can't be read and are not part of [json]. */
+data class FavoritesBackup(val json: String, val savedTracksMissing: Boolean)

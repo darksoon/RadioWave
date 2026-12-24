@@ -47,9 +47,10 @@ internal data class SongHeart(val song: HeartSong, val saved: Boolean) {
 
         /**
          * One value per real change: buffering, play time and cover updates of the player and
-         * other saved songs cause none. Null while no song is on or the saved songs can't be read.
+         * other saved songs cause none. Null while no song is on or the saved songs can't be read
+         * ([savedTracks] is null then).
          */
-        fun changes(states: Flow<PlayerState>, savedTracks: Flow<List<SavedTrack>>): Flow<SongHeart?> {
+        fun changes(states: Flow<PlayerState>, savedTracks: Flow<List<SavedTrack>?>): Flow<SongHeart?> {
             val songs = states
                 .distinctUntilChanged { old, new ->
                     old.currentStation?.name == new.currentStation?.name &&
@@ -58,7 +59,7 @@ internal data class SongHeart(val song: HeartSong, val saved: Boolean) {
                 }
                 .map { songOf(it) }
             val savedIds = savedTracks
-                .map<List<SavedTrack>, Set<String>?> { tracks -> tracks.mapTo(HashSet()) { it.id } }
+                .map<List<SavedTrack>?, Set<String>?> { tracks -> tracks?.mapTo(HashSet()) { it.id } }
                 .catch { emit(null) }
             return combine(songs, savedIds) { song, ids ->
                 if (song == null || ids == null) null else SongHeart(song, saved = song.id in ids)

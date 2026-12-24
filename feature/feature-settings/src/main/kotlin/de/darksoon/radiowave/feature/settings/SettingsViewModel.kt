@@ -15,6 +15,7 @@ import de.darksoon.radiowave.core.data.repository.AppSettingsState
 import de.darksoon.radiowave.core.data.repository.CoverArtRepository
 import de.darksoon.radiowave.core.data.repository.CustomStationRepository
 import de.darksoon.radiowave.core.data.repository.FavoriteRepository
+import de.darksoon.radiowave.core.data.repository.FavoritesBackup
 import de.darksoon.radiowave.core.data.repository.OfflineFirstStationRepository
 import de.darksoon.radiowave.core.data.repository.RecentRepository
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
@@ -160,9 +161,9 @@ class SettingsViewModel @Inject constructor(
      * Composable) is responsible for writing it to the SAF `Uri` it obtained from the
      * `CreateDocument` picker, since that's a `ContentResolver`/`Context` concern.
      */
-    fun exportFavorites(onResult: (String) -> Unit) {
+    fun exportFavorites(onResult: (FavoritesBackup) -> Unit) {
         viewModelScope.launch {
-            onResult(favoriteRepository.exportFavoritesJson())
+            onResult(favoriteRepository.exportFavorites())
         }
     }
 

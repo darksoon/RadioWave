@@ -2,6 +2,9 @@
 
 package de.darksoon.radiowave.core.data.repository
 
+import android.content.Context
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.core.app.ApplicationProvider
 import de.darksoon.radiowave.core.model.SavedTrack
 import kotlinx.coroutines.flow.first
@@ -26,7 +29,8 @@ class SavedTracksRepositoryTest {
     // One test for all steps: the DataStore file is a process-wide singleton.
     @Test
     fun `save, remove, merge and a full list`() = runBlocking {
-        val repository = SavedTracksRepository(ApplicationProvider.getApplicationContext())
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repository = SavedTracksRepository(context)
         repository.clear()
 
         assertEquals(SaveSongResult.SAVED, repository.save(" Waterloo ", "ABBA", "Radio Bob"))
@@ -63,6 +67,15 @@ class SavedTracksRepositoryTest {
         assertEquals(SaveSongResult.SAVED, repository.save("Too many", null, "Radio Bob"))
         repository.clear()
         assertTrue(repository.allTracks().isEmpty())
+
+        // An unreadable list: reported, refuses changes, can be deleted, then works again.
+        context.savedTracksStore.edit { it[stringPreferencesKey("bookmarks_v1")] = "[{broken" }
+        assertTrue(repository.results.first().isFailure)
+        assertTrue(runCatching { repository.save("Waterloo", "ABBA", "Radio Bob") }.isFailure)
+        repository.clear()
+        assertEquals(emptyList<SavedTrack>(), repository.results.first().getOrNull())
+        assertEquals(SaveSongResult.SAVED, repository.save("Waterloo", "ABBA", "Radio Bob"))
+        repository.clear()
     }
 
     @Test
