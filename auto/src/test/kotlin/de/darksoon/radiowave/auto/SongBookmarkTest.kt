@@ -33,7 +33,7 @@ import org.robolectric.annotation.Config
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class SongHeartTest {
+class SongBookmarkTest {
 
     private val bob = Station(uuid = "s1", name = "Radio Bob", streamUrl = "https://bob.example/live")
     private val rock = Station(uuid = "s2", name = "Rock Antenne", streamUrl = "https://rock.example/live")
@@ -48,29 +48,29 @@ class SongHeartTest {
     private fun saved(title: String, artist: String?) =
         SavedTrack(SavedTracksRepository.idOf(title, artist)!!, title, artist, "Radio Bob", 1L)
 
-    private fun heart(title: String, artist: String?, saved: Boolean = false) =
-        SongHeart(SongHeart.songOf(state(title, artist))!!, saved)
+    private fun bookmark(title: String, artist: String?, saved: Boolean = false) =
+        SongBookmark(SongBookmark.songOf(state(title, artist))!!, saved)
 
     @Test
-    fun `only a real song gets a heart`() {
-        assertEquals("Waterloo", SongHeart.songOf(state("Waterloo", "ABBA"))?.title)
-        assertEquals("Waterloo", SongHeart.songOf(state("Waterloo", "ABBA", recognized = true))?.title)
-        assertEquals("Waterloo", SongHeart.songOf(state("Waterloo"))?.title)
-        assertNull(SongHeart.songOf(PlayerState(currentStation = bob)))
-        assertNull(SongHeart.songOf(state("Waterloo", "ABBA", station = null)))
-        assertNull(SongHeart.songOf(state(null)))
-        assertNull(SongHeart.songOf(state("  ")))
-        assertNull(SongHeart.songOf(state("RADIO BOB")))
-        assertNull(SongHeart.songOf(state("die besten Hits", "Radio Bob")))
-        assertNull(SongHeart.songOf(state("Nur bei Radio Bob!")))
+    fun `only a real song gets a bookmark`() {
+        assertEquals("Waterloo", SongBookmark.songOf(state("Waterloo", "ABBA"))?.title)
+        assertEquals("Waterloo", SongBookmark.songOf(state("Waterloo", "ABBA", recognized = true))?.title)
+        assertEquals("Waterloo", SongBookmark.songOf(state("Waterloo"))?.title)
+        assertNull(SongBookmark.songOf(PlayerState(currentStation = bob)))
+        assertNull(SongBookmark.songOf(state("Waterloo", "ABBA", station = null)))
+        assertNull(SongBookmark.songOf(state(null)))
+        assertNull(SongBookmark.songOf(state("  ")))
+        assertNull(SongBookmark.songOf(state("RADIO BOB")))
+        assertNull(SongBookmark.songOf(state("die besten Hits", "Radio Bob")))
+        assertNull(SongBookmark.songOf(state("Nur bei Radio Bob!")))
     }
 
     @Test
-    fun `heart follows title, station and saved songs without extra updates`() = runTest {
+    fun `bookmark follows title, station and saved songs without extra updates`() = runTest {
         val states = MutableStateFlow(PlayerState())
         val tracks = MutableStateFlow(emptyList<SavedTrack>())
-        val seen = mutableListOf<SongHeart?>()
-        backgroundScope.launch { SongHeart.changes(states, tracks).collect { seen += it } }
+        val seen = mutableListOf<SongBookmark?>()
+        backgroundScope.launch { SongBookmark.changes(states, tracks).collect { seen += it } }
         runCurrent()
         fun show(state: PlayerState) {
             states.value = state
@@ -95,23 +95,23 @@ class SongHeartTest {
 
         assertEquals(
             listOf(null, "Waterloo" to false, "Waterloo" to true, "Waterloo" to false, "Jóga" to true, null),
-            seen.map { heart -> heart?.let { it.song.title to it.saved } },
+            seen.map { bookmark -> bookmark?.let { it.song.title to it.saved } },
         )
     }
 
     @Test
-    fun `unreadable saved songs hide the heart`() = runTest {
+    fun `unreadable saved songs hide the bookmark`() = runTest {
         val broken = flow<List<SavedTrack>> { throw IllegalArgumentException("broken") }
         val states = flow { emit(state("Waterloo", "ABBA")) }
-        assertEquals(listOf(null), SongHeart.changes(states, broken).toList())
+        assertEquals(listOf(null), SongBookmark.changes(states, broken).toList())
     }
 
     @Test
-    fun `heart comes back once the saved songs are readable again`() = runTest {
+    fun `bookmark comes back once the saved songs are readable again`() = runTest {
         val tracks = MutableStateFlow<List<SavedTrack>?>(null)
-        val seen = mutableListOf<SongHeart?>()
+        val seen = mutableListOf<SongBookmark?>()
         backgroundScope.launch {
-            SongHeart.changes(MutableStateFlow(state("Waterloo", "ABBA")), tracks).collect { seen += it }
+            SongBookmark.changes(MutableStateFlow(state("Waterloo", "ABBA")), tracks).collect { seen += it }
         }
         runCurrent()
         tracks.value = emptyList()
@@ -122,16 +122,16 @@ class SongHeartTest {
     @Test
     fun `button carries its own song and the wanted result`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val empty = SongHeartButton.build(context, heart("Waterloo", "ABBA"))
-        assertEquals(CommandButton.ICON_HEART_UNFILLED, empty.icon)
+        val empty = SongBookmarkButton.build(context, bookmark("Waterloo", "ABBA"))
+        assertEquals(CommandButton.ICON_BOOKMARK_UNFILLED, empty.icon)
         assertEquals(listOf(CommandButton.SLOT_OVERFLOW), empty.slots.asList())
-        assertEquals(SongHeartButton.COMMAND, empty.sessionCommand)
-        val tap = SongHeartTap.from(empty.sessionCommand!!.customExtras)!!
-        assertEquals(SongHeartTap(heart("Waterloo", "ABBA").song, save = true), tap)
+        assertEquals(SongBookmarkButton.COMMAND, empty.sessionCommand)
+        val tap = SongBookmarkTap.from(empty.sessionCommand!!.customExtras)!!
+        assertEquals(SongBookmarkTap(bookmark("Waterloo", "ABBA").song, save = true), tap)
 
-        val filled = SongHeartButton.build(context, heart("Waterloo", null, saved = true))
-        assertEquals(CommandButton.ICON_HEART_FILLED, filled.icon)
-        val removal = SongHeartTap.from(filled.sessionCommand!!.customExtras)!!
+        val filled = SongBookmarkButton.build(context, bookmark("Waterloo", null, saved = true))
+        assertEquals(CommandButton.ICON_BOOKMARK_FILLED, filled.icon)
+        val removal = SongBookmarkTap.from(filled.sessionCommand!!.customExtras)!!
         assertFalse(removal.save)
         assertNull(removal.song.artist)
     }
@@ -140,30 +140,30 @@ class SongHeartTest {
     fun `buttons of two songs are different for Media3`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertNotEquals(
-            SongHeartButton.build(context, heart("Waterloo", "ABBA")),
-            SongHeartButton.build(context, heart("Jóga", "Björk")),
+            SongBookmarkButton.build(context, bookmark("Waterloo", "ABBA")),
+            SongBookmarkButton.build(context, bookmark("Jóga", "Björk")),
         )
     }
 
     @Test
     fun `tap without usable extras is not a tap on a known song`() {
-        assertNull(SongHeartTap.from(Bundle.EMPTY))
-        assertNull(SongHeartTap.from(SongHeartTap.on(heart("Waterloo", "ABBA")).toBundle().apply { clear() }))
+        assertNull(SongBookmarkTap.from(Bundle.EMPTY))
+        assertNull(SongBookmarkTap.from(SongBookmarkTap.on(bookmark("Waterloo", "ABBA")).toBundle().apply { clear() }))
     }
 
     @Test
     fun `double tap does not undo itself, a later tap does`() {
         var now = 1_000L
-        val guard = SongHeartDoubleTapGuard({ now })
-        val save = SongHeartTap.on(heart("Waterloo", "ABBA"))
-        val remove = SongHeartTap.on(heart("Waterloo", "ABBA", saved = true))
+        val guard = SongBookmarkDoubleTapGuard({ now })
+        val save = SongBookmarkTap.on(bookmark("Waterloo", "ABBA"))
+        val remove = SongBookmarkTap.on(bookmark("Waterloo", "ABBA", saved = true))
 
         assertTrue(guard.accept(save))
         now += 100
         assertTrue("same wish again is harmless", guard.accept(save))
         now += 200
         assertFalse(guard.accept(remove))
-        assertTrue("another song is never blocked", guard.accept(SongHeartTap.on(heart("Jóga", "Björk"))))
+        assertTrue("another song is never blocked", guard.accept(SongBookmarkTap.on(bookmark("Jóga", "Björk"))))
         now += 100
         assertTrue(guard.accept(save))
         now += 700

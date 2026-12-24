@@ -62,6 +62,9 @@ internal class WidgetPlaybackRequests(
 ) {
     private var activeRequest: Job? = null
 
+    /** A request is being handled; it still decides about the foreground state. */
+    val isActive: Boolean get() = activeRequest?.isActive == true
+
     fun isWidgetRequest(intent: Intent?): Boolean =
         intent?.action == PlaybackServiceIntents.ACTION_PLAY_FAVORITE ||
             intent?.action == PlaybackServiceIntents.ACTION_PLAY_STATION ||
