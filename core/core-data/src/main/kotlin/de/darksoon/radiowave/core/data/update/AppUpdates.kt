@@ -8,11 +8,16 @@ import de.darksoon.radiowave.core.data.repository.SettingsRepository
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 data class AvailableUpdate(
     /** Identifies the version; closing the hint applies to this id only. */
@@ -47,28 +52,58 @@ interface UpdateSource {
 
 /** The "new version" hint on the home screen. */
 @Singleton
-class AppUpdates @Inject constructor(
+class AppUpdates internal constructor(
     private val source: UpdateSource,
     private val store: UpdateStore,
     private val settingsRepository: SettingsRepository,
+    /** Lives as long as the process. */
+    private val scope: CoroutineScope,
 ) {
+    @Inject
+    constructor(source: UpdateSource, store: UpdateStore, settingsRepository: SettingsRepository) :
+        this(source, store, settingsRepository, CoroutineScope(SupervisorJob() + Dispatchers.IO))
+
+    /** Closed while the update was loading or ready: hidden until the app is left. */
+    private val hiddenId = MutableStateFlow<String?>(null)
+
     /** What the hint shows; null = no hint. */
     val hint: Flow<AvailableUpdate?> = combine(
         source.update,
         store.state.map { it.dismissedId }.distinctUntilChanged(),
         settingsRepository.data.map { it.updateHints }.distinctUntilChanged(),
-    ) { update, dismissedId, enabled ->
-        update.takeIf { enabled && it?.id != dismissedId }
+        hiddenId,
+    ) { update, dismissedId, enabled, hiddenId ->
+        update.takeIf { enabled && it?.id != dismissedId && it?.id != hiddenId }
     }.distinctUntilChanged()
 
-    /** The app was opened. Asks nobody while the hint is turned off. */
-    suspend fun refresh() = quietly("Looking for a new version failed") {
-        if (settingsRepository.data.first().updateHints) source.refresh()
+    /**
+     * The app was opened. Asks nobody while the hint is turned off. Goes on when the caller is
+     * cancelled (app left, device turned): a source with a daily limit has used up its day by
+     * then, so its answer must not be lost.
+     */
+    suspend fun refresh() {
+        scope.launch {
+            quietly("Looking for a new version failed") {
+                if (settingsRepository.data.first().updateHints) source.refresh()
+            }
+        }.join()
     }
 
-    /** ✕: no more hint for this version. */
+    /** The app is no longer visible. */
+    fun onAppLeft() {
+        hiddenId.value = null
+    }
+
+    /**
+     * ✕: no more hint for this version. Once the user has agreed to the download it only hides
+     * the hint for now; otherwise nothing would ever offer to install what was downloaded.
+     */
     suspend fun dismiss(update: AvailableUpdate) = quietly("Could not remember the closed hint") {
-        store.update { it.copy(dismissedId = update.id) }
+        if (update.phase == AvailableUpdate.Phase.AVAILABLE) {
+            store.update { it.copy(dismissedId = update.id) }
+        } else {
+            hiddenId.value = update.id
+        }
     }
 
     suspend fun start(activity: Activity) = quietly("Could not start the update") { source.start(activity) }

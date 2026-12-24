@@ -4,6 +4,7 @@ package de.darksoon.radiowave.core.data.update
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import de.darksoon.radiowave.core.data.repository.AppSettingsState
+import de.darksoon.radiowave.core.model.AppSettings
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -91,5 +92,15 @@ class WhatsNewTest {
         trace.parentFile?.mkdirs()
         trace.writeText("<map/>")
         assertEquals(true, InstalledApp.read(context)?.ran1024)
+    }
+
+    /** It runs before the language is read from that file (RadioWaveApp.onCreate). */
+    @Test fun `reading the installation leaves the old settings file alone`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences(AppSettings.PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putString(AppSettings.KEY_APP_LANGUAGE, AppSettings.LANGUAGE_DE)
+            .commit()
+        InstalledApp.read(context)
+        assertTrue(File(context.applicationInfo.dataDir, "shared_prefs/${AppSettings.PREFS_NAME}.xml").exists())
     }
 }

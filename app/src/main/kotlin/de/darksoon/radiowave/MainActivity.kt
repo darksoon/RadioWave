@@ -140,6 +140,7 @@ import de.darksoon.radiowave.R
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
@@ -694,7 +695,16 @@ fun RadioWaveMainScreen(
     val activity = LocalActivity.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(showOnboarding, lifecycle) {
-        if (!showOnboarding) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { appUpdates.refresh() }
+        if (showOnboarding) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            try {
+                appUpdates.refresh()
+                awaitCancellation()
+            } finally {
+                // Turning the device is not leaving the app.
+                if (activity?.isChangingConfigurations != true) appUpdates.onAppLeft()
+            }
+        }
     }
 
     BackHandler(enabled = showFullscreenPlayer) {
