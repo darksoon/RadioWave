@@ -4,6 +4,7 @@ package de.darksoon.radiowave.core.data.repository
 
 import de.darksoon.radiowave.core.model.Country
 import de.darksoon.radiowave.core.model.Genre
+import de.darksoon.radiowave.core.model.SimilarStationsResult
 import de.darksoon.radiowave.core.model.Station
 import kotlinx.coroutines.flow.Flow
 
@@ -29,6 +30,8 @@ interface StationRepository {
     /** Playback must not wait for a directory request. */
     suspend fun getCachedStationVariants(station: Station): List<Station> = listOf(station)
     suspend fun getSimilarStations(station: Station): List<Station>
+    /** Ranked suggestions, or why there are none. The default keeps test fakes source-compatible. */
+    suspend fun findSimilarStations(station: Station): SimilarStationsResult = SimilarStationsResult.NoMatch
     fun getTags(): Flow<List<Genre>>
     fun getCountries(): Flow<List<Country>>
     suspend fun registerClick(stationUuid: String)

@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Tune
@@ -109,6 +110,7 @@ import de.darksoon.radiowave.core.model.DataUsageEstimate
 import de.darksoon.radiowave.core.model.FavoritesImportOutcome
 // Shared audio output button (+ dialog), also used by the player and the car mode.
 import de.darksoon.radiowave.feature.player.AudioOutputButton
+import de.darksoon.radiowave.feature.reminders.RemindersOverview
 import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -125,6 +127,7 @@ private enum class SettingsCategory(val titleRes: Int, val icon: ImageVector) {
     DISPLAY(R.string.settings_display_category, Icons.Filled.Tune),
     PLAYBACK(R.string.settings_playback_category, Icons.AutoMirrored.Filled.VolumeUp),
     ALARM(R.string.settings_alarm_category, Icons.Filled.Alarm),
+    REMINDERS(R.string.settings_reminders_category, Icons.Filled.Notifications),
     RELIABILITY(R.string.settings_reliability_category, Icons.Filled.VerifiedUser),
     CAR(R.string.settings_car_category, Icons.Filled.DirectionsCar),
     NETWORK(R.string.settings_network_category, Icons.Filled.Storage),
@@ -696,6 +699,13 @@ fun SettingsScreen(
                     selectedCategory = SettingsCategory.RELIABILITY
                 },
             )
+        },
+        SettingsEntry(
+            key = "program_reminders",
+            category = SettingsCategory.REMINDERS,
+            searchTerms = listOf(R.string.settings_reminders_category, R.string.settings_reminders_summary),
+        ) {
+            RemindersOverview()
         },
         SettingsEntry(
             key = "reliability",
@@ -1536,6 +1546,7 @@ private fun categorySummary(
         } else {
             stringResource(R.string.settings_alarm_summary_off)
         }
+        SettingsCategory.REMINDERS -> stringResource(R.string.settings_reminders_summary)
         SettingsCategory.RELIABILITY -> stringResource(
             if (reliabilityBlocked) {
                 R.string.settings_reliability_summary_check

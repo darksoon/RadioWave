@@ -37,6 +37,13 @@
     <string name="player_status_disconnected">Nicht verbunden</string>
     <string name="player_similar_based_on_tags">Passend zu %1$s</string>
     <string name="player_similar_based_on_country">Ebenfalls aus %1$s</string>
+    <string name="player_similar_loading">Ähnliche Sender werden gesucht</string>
+    <string name="player_similar_empty">Keine ähnlichen Sender gefunden.</string>
+    <string name="player_similar_no_info">Über diesen Sender ist zu wenig bekannt, um ähnliche zu finden.</string>
+    <string name="player_similar_no_info_own">Das ist ein eigener Sender ohne Genre. Ohne Genre kann RadioWave keine ähnlichen Sender finden.</string>
+    <string name="player_similar_error">Ähnliche Sender konnten nicht geladen werden. Prüfe deine Verbindung.</string>
+    <string name="player_similar_favorite_add">%1$s zu Favoriten hinzufügen</string>
+    <string name="player_similar_favorite_remove">%1$s aus Favoriten entfernen</string>
     <string name="player_cd_favorite_add">Zu Favoriten hinzufügen</string>
     <string name="player_cd_favorite_remove">Aus Favoriten entfernen</string>
     <string name="player_cd_skip_previous">Vorheriger Sender</string>

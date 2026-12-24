@@ -57,6 +57,7 @@ Die oeffentliche Roadmap liegt in [ROADMAP.de.md](./ROADMAP.de.md).
 - Android Auto mit Favoriten, Quick Access, Podcasts, Suche und Vor/Zurueck im Car-Player
 - Chromecast / Google Cast mit direkter Geräteauswahl aus dem Player
 - Sleep Timer und direkte Teilen-Aktion im Fullscreen-Player
+- Erinnerungen an Sendungen: Benachrichtigung mit „Jetzt hören“ zur gewählten Zeit, einmalig oder wöchentlich
 - Kostenlose EQ-Presets (Bass-Boost, Höhen-Boost, Stimme) — keine Paywall
 - Favoriten-Backup/-Wiederherstellung (JSON) und Sender-Bulk-Import aus M3U/PLS-Playlists
 - Lokaler Crash-Report mit Export/Share und vorbereiteter GitHub-Issue-Erstellung

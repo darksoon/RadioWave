@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reminders_add">Remind me</string>
+    <string name="reminders_new_title">Programme reminder</string>
+    <string name="reminders_edit_title">Edit reminder</string>
+    <string name="reminders_name_label">Programme name (optional)</string>
+    <string name="reminders_next_weekly">Every week on the chosen days. Next: %1$s</string>
+    <string name="reminders_next_once">No day chosen: once, on %1$s</string>
+    <string name="reminders_inexact_hint">Android may deliver the reminder a few minutes late, in rare cases up to an hour. It is on time with the “Alarms &amp; reminders” access.</string>
+    <string name="reminders_exact_action">Allow on time</string>
+    <string name="reminders_save">Save</string>
+    <string name="reminders_cancel">Cancel</string>
+    <string name="reminders_saved">Reminder saved</string>
+    <string name="reminders_saved_no_notifications">Saved, but notifications are off. RadioWave can\'t remind you until you allow them.</string>
+    <string name="reminders_empty">No reminders yet. Create one in the player with “Remind me” or in the ⋮ menu of a favourite. RadioWave then notifies you when your programme starts.</string>
+    <string name="reminders_notifications_off">Notifications are off. RadioWave can\'t remind you until you allow them.</string>
+    <string name="reminders_allow">Allow notifications</string>
+    <!-- %1$s days ("Fri", "Every day"), %2$s time -->
+    <string name="reminders_when">%1$s · %2$s</string>
+    <string name="reminders_daily">Every day</string>
+    <string name="reminders_once">Once</string>
+    <string name="reminders_delete">Delete</string>
+    <string name="reminders_delete_named">Delete reminder %1$s</string>
+    <string name="reminders_delete_title">Delete reminder?</string>
+    <string name="reminders_delete_text">“%1$s” will be removed.</string>
+</resources>
