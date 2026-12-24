@@ -37,6 +37,7 @@ All notable changes to this project will be documented in this file.
 - Dead zones: the network was no longer watched after a pause or stop followed by another station, so reconnecting was slower and “Wi-Fi only” could react late.
 - Android Auto, steering wheel and headset keys: “next”, “previous” or a station ending its stream could play one station under the name of another. What you hear and what is shown now always match.
 - Radio alarm: it now also rings when the radio is on but silent (muted, volume at zero) or just reconnecting, and on the phone instead of a television or speaker still connected by Cast (that Cast session is ended).
+- Player: the Cast button was black on the dark player when the phone uses light mode.
 - Station logos and podcast covers are loaded at the size they are shown, which saves a lot of memory in lists.
 - A damaged settings file no longer keeps the app from starting: settings start over with their defaults. Damaged saved songs or reminders are reported in the app instead of vanishing silently.
 - Quality setting and fallback streams: of two different stations with the same name in one country (“KISS FM”), the app could play the other one. It now only switches between streams that provably belong to the same station, and otherwise keeps the stored one.
