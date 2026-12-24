@@ -88,6 +88,8 @@ import de.darksoon.radiowave.core.ui.R as CoreUiR
 import de.darksoon.radiowave.core.ui.components.HomeSkeletonLoader
 import de.darksoon.radiowave.core.ui.components.StationLogoImage
 import de.darksoon.radiowave.core.ui.components.StationNameText
+import de.darksoon.radiowave.core.ui.components.codecLabel
+import de.darksoon.radiowave.core.ui.components.rememberCountryName
 import de.darksoon.radiowave.core.ui.theme.CardBodyStyle
 import de.darksoon.radiowave.core.ui.theme.CardCaptionStyle
 import de.darksoon.radiowave.core.ui.theme.RadioAccent
@@ -503,8 +505,8 @@ private fun ContinueListeningCard(
                     maxLines = 1,
                 )
                 val details = listOfNotNull(
-                    station.country?.takeUnless { it.isBlank() },
-                    station.codec?.takeUnless { it.isBlank() }?.uppercase(),
+                    rememberCountryName(station.countryCode, station.country),
+                    codecLabel(station.codec),
                     station.bitrate?.takeIf { it > 0 }?.let { "$it kbps" },
                 ).joinToString(" · ")
                 if (details.isNotBlank()) {
@@ -1035,7 +1037,7 @@ private fun RecentStationCard(
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                station.country?.let { country ->
+                rememberCountryName(station.countryCode, station.country)?.let { country ->
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
                         text = country,

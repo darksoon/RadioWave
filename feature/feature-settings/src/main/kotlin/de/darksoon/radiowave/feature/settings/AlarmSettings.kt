@@ -336,7 +336,7 @@ private fun notificationsGranted(context: android.content.Context): Boolean =
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED)
 
-private fun formatTime(context: android.content.Context, hour: Int, minute: Int): String {
+internal fun formatTime(context: android.content.Context, hour: Int, minute: Int): String {
     val pattern = DateFormat.getBestDateTimePattern(
         context.resources.configuration.locales[0],
         if (DateFormat.is24HourFormat(context)) "HHmm" else "hmma",

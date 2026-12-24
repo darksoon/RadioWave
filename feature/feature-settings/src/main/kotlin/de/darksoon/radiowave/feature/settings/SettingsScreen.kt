@@ -1669,7 +1669,7 @@ private fun categorySummary(
         SettingsCategory.ALARM -> if (settings.alarmEnabled) {
             stringResource(
                 R.string.settings_alarm_summary_on,
-                "%02d:%02d".format(settings.alarmHour, settings.alarmMinute),
+                formatTime(LocalContext.current, settings.alarmHour, settings.alarmMinute),
             )
         } else {
             stringResource(R.string.settings_alarm_summary_off)

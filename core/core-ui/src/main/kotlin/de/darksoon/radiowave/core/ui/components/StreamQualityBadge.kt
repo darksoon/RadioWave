@@ -42,8 +42,12 @@ fun StreamQualityBadge(
     )
 }
 
+/** Radio Browser says "UNKNOWN" when it could not tell the format; better show nothing then. */
+fun codecLabel(codec: String?): String? =
+    codec?.trim()?.uppercase()?.takeUnless { it.isEmpty() || it == "UNKNOWN" }
+
 fun formatStreamQualityLabel(codec: String?, bitrate: Int?): String? {
-    val normalizedCodec = codec?.trim().takeUnless { it.isNullOrBlank() }?.uppercase()
+    val normalizedCodec = codecLabel(codec)
     val normalizedBitrate = bitrate?.takeIf { it > 0 }
     return when {
         normalizedCodec != null && normalizedBitrate != null -> "$normalizedCodec $normalizedBitrate kbps"

@@ -55,6 +55,8 @@ import de.darksoon.radiowave.core.model.PlayerState
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.ui.components.StationLogoImage
 import de.darksoon.radiowave.core.ui.components.StationNameText
+import de.darksoon.radiowave.core.ui.components.codecLabel
+import de.darksoon.radiowave.core.ui.components.rememberCountryName
 import de.darksoon.radiowave.core.ui.theme.DarkBackground
 import de.darksoon.radiowave.core.ui.theme.DarkBorder
 import de.darksoon.radiowave.core.ui.theme.DarkOnSurfaceVariant
@@ -348,8 +350,8 @@ private fun CarStationTile(
                     maxLines = 1,
                 )
                 val subtitle = listOfNotNull(
-                    station.country?.takeUnless { it.isBlank() },
-                    station.codec?.takeUnless { it.isBlank() }?.uppercase(),
+                    rememberCountryName(station.countryCode, station.country),
+                    codecLabel(station.codec),
                 ).joinToString(" · ")
                 if (subtitle.isNotBlank()) {
                     Text(
