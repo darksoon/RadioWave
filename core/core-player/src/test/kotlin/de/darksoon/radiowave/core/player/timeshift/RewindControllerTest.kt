@@ -112,7 +112,7 @@ class RewindControllerTest {
         override var config = RewindController.Config(enabled = true, windowMinutes = 15, bufferWhilePaused = false)
         override val player: Player get() = fakePlayer
         var unmetered = true
-        var pausedBuffering = false
+        var keepsAwake = false
         val titles = mutableListOf<String>()
         val jumps = mutableListOf<String?>()
         var reloads = 0
@@ -120,7 +120,7 @@ class RewindControllerTest {
 
         override fun isUnmeteredNetwork() = unmetered
         override fun setPausedBuffering(active: Boolean) {
-            pausedBuffering = active
+            keepsAwake = active
         }
 
         override fun reloadPlayer() {
@@ -310,7 +310,7 @@ class RewindControllerTest {
         tick()
         playing = false
         rewind.onPaused(mayBuffer = true)
-        assertFalse(host.pausedBuffering)
+        assertFalse(host.keepsAwake)
         val heard = positionMs
         now += 120_000L
         playing = true
@@ -346,26 +346,26 @@ class RewindControllerTest {
         playing = false
         host.unmetered = false
         rewind.onPaused(mayBuffer = true)
-        assertFalse(host.pausedBuffering)
+        assertFalse(host.keepsAwake)
 
         host.unmetered = true
         playing = true
         rewind.onResumed()
         playing = false
         rewind.onPaused(mayBuffer = false)
-        assertFalse(host.pausedBuffering)
+        assertFalse(host.keepsAwake)
 
         playing = true
         rewind.onResumed()
         playing = false
         rewind.onPaused(mayBuffer = true)
-        assertTrue(host.pausedBuffering)
+        assertTrue(host.keepsAwake)
         tick()
-        assertTrue(host.pausedBuffering)
+        assertTrue(host.keepsAwake)
         // Wi-Fi is gone.
         host.unmetered = false
         tick()
-        assertFalse(host.pausedBuffering)
+        assertFalse(host.keepsAwake)
     }
 
     @Test
