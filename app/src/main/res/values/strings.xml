@@ -9,7 +9,7 @@
     <string name="toast_favorite_added">Added to favorites</string>
     <string name="toast_favorite_removed">Removed from favorites</string>
     <string name="onboarding_step_welcome_title">Ad-free radio, built for daily use</string>
-    <string name="onboarding_step_welcome_body">RadioWave gives you fast internet radio without ads, accounts, or hidden tracking.</string>
+    <string name="onboarding_step_welcome_body">RadioWave gives you fast internet radio without ads, accounts or ad trackers.</string>
     <string name="onboarding_step_search_title">Find stations quickly</string>
     <string name="onboarding_step_search_body">Use Search to browse stations, filter by country or genre, and save your favorites for later.</string>
     <string name="onboarding_step_player_title">Playback works beyond the app</string>

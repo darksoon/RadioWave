@@ -22,7 +22,7 @@
   </a>
 
   <h3>The modern, ad-free internet radio app for Android.</h3>
-  <p>Fast | Privacy-first | No tracking | 45,000+ stations</p>
+  <p>Fast | Privacy-first | No ad trackers | 45,000+ stations</p>
   <p>Project website: <a href="https://radiowave.sven-neurath.de">radiowave.sven-neurath.de</a></p>
 </div>
 
@@ -49,7 +49,7 @@ The public roadmap is available in [ROADMAP.md](./ROADMAP.md).
 **New in 1.0.20:** car mode with big buttons for the dashboard, an audio spectrum in the player, a home screen you can customise (genres, sorted favourites, “Continue listening”), saved songs, reorganised settings with search, light/dark/system theme, separate quality for Wi-Fi and mobile, Wi-Fi-only playback, fallback streams and a new design.
 
 - No account required; favorites, history and settings stay on the device
-- Completely ad-free, no analytics, no behavior tracking
+- Completely ad-free, no ad trackers, no analytics of our own
 - 45,000+ stations via Radio Browser
 - Album art lookup via the iTunes Search API
 - Launcher quick actions for `Search`, `Favorites`, `Player`, and `Settings`
@@ -212,29 +212,31 @@ Available under `Actions -> Manual Android Build -> Run workflow`.
 
 ## Privacy
 
-- No analytics, no ads, no account, no tracking SDKs
-- Favorites, history, recent searches, custom stations, podcast subscriptions, listening progress and settings are stored only on the device
+- No ads, no account, no ad trackers, no analytics of our own
+- Chromecast support uses the Google Cast SDK, which sends anonymised usage data to Google; Google offers no switch for this
+- Favorites, history, recent searches, saved songs, programme reminders, custom stations, podcast subscriptions, listening progress and settings are stored only on the device
 - The song history ("Recently played" in the player: up to 200 songs per station, kept for 30 days) is stored only on the device as well; it is not part of the favorites backup and is never sent anywhere. Turn it off or clear it under Settings -> Privacy & data
 - Listening statistics (opt-in, off by default) are counted and stored only on the device: time per station and day, songs and artists. They are not part of the favorites backup and leave the device only as the text you share yourself. After about 13 months songs are deleted and times are merged per month and weekday; "Delete all" on the statistics page removes everything
 - Song titles from Pixel "Now Playing" (opt-in, Pixel only): with notification access granted, RadioWave reads only the title of the "Now Playing" notification (song and artist) and ignores all other notifications unread; notifications are never stored, RadioWave uses no microphone. A recognized song is treated like a station title afterwards: saved in the song history if that is on, and sent to the iTunes Search API for the cover if "Look up song covers online" is on
 - Crash reports are stored locally only and shared explicitly by the user
+- "Only on the device" includes one exception you start yourself: when you move directly to a new phone, Android can take the app data along (not the recent searches). Cloud backup is switched off
 
 An internet radio app has to talk to the internet. These are all connections RadioWave makes:
 
 | Destination | When | What is sent | How to turn it off |
 |---|---|---|---|
-| Radio Browser API (`all.api.radio-browser.info`) | Browsing, search, top list, genres/countries, station-quality lookup, offline directory sync | Search terms, filters and station IDs, plus your IP address | Required for the directory; the offline directory (Settings -> Storage & Data) reduces live requests |
-| Radio Browser click counter (`json/url/<station-id>`) | Once per station session after the stream started playing | The station ID (and your IP address) — feeds the community popularity ranking | Settings -> Storage & Data -> Privacy -> "Report station plays to Radio Browser" |
-| iTunes Search API (`itunes.apple.com`) | When a station sends artist/title and no own cover | Artist and title of the current song (and your IP address) | Settings -> Storage & Data -> Privacy -> "Look up song covers online" (the station logo is shown instead) |
+| Radio Browser API (`all.api.radio-browser.info`) | Browsing, search, top list, genres/countries, station-quality lookup, offline directory sync | Search terms, filters and station IDs, plus your IP address | Required for the directory; the offline directory (Settings -> Network & storage) reduces live requests |
+| Radio Browser click counter (`json/url/<station-id>`) | Once per station session after the stream started playing | The station ID (and your IP address) — feeds the community popularity ranking | Settings -> Privacy & data -> "Report station plays to Radio Browser" |
+| iTunes Search API (`itunes.apple.com`) | When a station sends artist/title and no own cover | Artist and title of the current song (and your IP address) | Settings -> Privacy & data -> "Look up song covers online" (the station logo is shown instead) |
 | iTunes Search API (`itunes.apple.com`), podcast search | Only when you search in the Podcasts tab | The search term and your store country (system region, otherwise the country of your mobile network or SIM) (plus your IP address) | Don't use the podcast search; add shows by RSS link instead |
 | Apple podcast charts (`rss.marketingtools.apple.com`, `itunes.apple.com`) | While the Podcasts tab shows "Discover" (at most once per country and category every 12 hours; the last list is kept and shown when loading fails). With "Podcast suggestions" on, also the charts of the 1–3 most common categories of the podcasts you follow, once that section is on screen | Your store country (system region, else the mobile network's country) and, for a category, its genre ID (plus your IP address). Apple can thereby learn which categories are suggested to you, never your podcast list itself | Charts: not configurable, loaded only while the Podcasts tab is open. Suggestions: Settings -> Privacy & data -> "Podcast suggestions" |
 | iTunes lookup (`itunes.apple.com/lookup`) | Only when you open a show from the charts (for its preview) | Apple's ID of that show and your store country (plus your IP address), to get its feed address | Don't open shows from the charts |
 | Podcast feed and episode hosts | When you follow or refresh a podcast, play or download an episode, open an episode with a chapters file (https only), import an OPML list, or open a preview (the feed is loaded into memory and stored only when you follow). With "Podcast suggestions" on and only on Wi-Fi/Ethernet: feeds that a podcast you follow recommends (`podcast:podroll`; https to public addresses only, the first 256 KB, at most 4 at a time, at most once a week, for title and cover) | A normal HTTP(S) request for the feed, audio or chapters file (IP address, `RadioWave/1.0` user agent); there is no RadioWave proxy | Don't follow podcasts; podroll: Settings -> Privacy & data -> "Podcast suggestions" |
-| Station stream hosts | While playing | A normal HTTP(S) request for the stream (IP address, `RadioWave/1.0` user agent) | Inherent to playback; plain-HTTP stations can be hidden in Settings -> Storage & Data |
+| Station stream hosts | While playing | A normal HTTP(S) request for the stream (IP address, `RadioWave/1.0` user agent) | Inherent to playback; plain-HTTP stations can be hidden in Settings -> Network & storage |
 | Stream hosts of the next/previous station | Only with "Preload neighbouring stations" on, while playing on Wi-Fi: once per neighbouring station, then a redirect check every few minutes | The same request as for playing (IP address, `RadioWave/1.0` user agent), closed right after the response headers; DNS lookups of the stream host | Off by default; Settings -> Network & storage -> "Preload neighbouring stations" |
 | Station logo / cover image hosts, podcast cover hosts | When a list, the player, the notification or Android Auto shows a logo or cover — including podcast covers in the charts, suggestions and previews | An image request to the host named in the directory entry, chart or feed (IP address) | Not configurable |
 | Station homepage (logo fallback) | Only when a shown station has no logo in the directory or it does not load; at most once per station every 30 days (3 days if nothing was found), not on mobile data when playback is Wi-Fi only | A request for the homepage named in the directory entry (up to 512 KB of HTML) and then for the icon found there (IP address, `RadioWave/1.0` user agent); only public internet addresses are contacted | Settings -> Privacy & data -> "Find missing station logos on the station website" |
-| Google Cast (Google Play services, Default Media Receiver) | Only when you open the Cast dialog or cast | Device discovery on the local network; while casting, the stream URL, station name and logo URL go to the Cast device, which then connects to the stream host itself | Don't use Cast |
+| Google Cast (Google Play services, Default Media Receiver) | The Cast SDK starts together with the app; devices are searched for when you open the Cast dialog or cast | Anonymised usage data of the SDK to Google (when exactly is up to Google); device discovery on the local network; while casting, the stream URL, station name and logo URL go to the Cast device, which then connects to the stream host itself | Casting: don't use it. The usage data: no switch available |
 | Your music app (Spotify `open.spotify.com` by default; or `music.youtube.com`, `www.deezer.com`, `music.apple.com`, `music.amazon.com`) | Only when you tap the song search in the player or next to a saved or recently played song | Opens a search link with artist and title in the service's app or your browser; nothing is sent before the tap | Don't tap it; choose the service in Settings |
 | GitHub | Only when you tap a GitHub link or "Open GitHub issue" | Whatever you choose to submit there | Don't tap it |
 | dontkillmyapp.com | Only when you tap "Step-by-step guide" on the "Background & alarm" page | Opens the guide for your phone maker in your browser; nothing is sent beyond the page request | Don't tap it |
@@ -243,7 +245,7 @@ Bluetooth autoplay (off by default) makes no connections either: the names and a
 
 The home-screen widget makes no connections of its own: station logos come only from the app's local image cache, otherwise it shows the station's initials.
 
-The app does not send playback history, song history, favorites or device identifiers anywhere.
+RadioWave never sends your playback history, song history or favorites as a list, and it creates no device identifier. What does leave the device one item at a time (for example the ID of the station you play) is in the table above.
 
 ## License
 

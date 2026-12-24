@@ -1,23 +1,24 @@
 # Play-Store-Eintrag
 
-Stand: 21.12.2026 (1.0.23). Bilder: de-1…7 / en-1…7 (1080×1920), feature-de/en (1024×500).
+Stand: 24.12.2026 (1.0.25). Bilder: de-1…7 / en-1…7 (1080×1920), feature-de/en (1024×500).
 Screenshots aus dem Emulator (Pixel 8, Android 16, dunkler Modus, Cover-Suche aus), gerahmt mit Inter.
 
 ## en-US
 
 **Titel:** RadioWave – Radio & Podcasts
 
-**Kurzbeschreibung:** 45,000+ radio stations, podcasts and a radio alarm. No ads, no tracking.
+**Kurzbeschreibung:** 45,000+ radio stations, podcasts and a radio alarm. No ads, no ad trackers.
 
 **Beschreibung:**
 
-RadioWave is a fast, focused internet radio and podcast app: over 45,000 stations from around the world, your podcasts, a radio alarm and a clean design with nothing that gets in the way. No ads, no tracking, no account.
+RadioWave is a fast, focused internet radio and podcast app: over 45,000 stations from around the world, your podcasts, a radio alarm and a clean design with nothing that gets in the way. No ads, no ad trackers, no account.
 
 WHAT YOU GET
-• 45,000+ stations from the open Radio Browser directory – search by name, genre, country, language, codec or bitrate
-• Live song info with LIVE status, similar stations and quick genres on the home screen
+• 45,000+ stations from the open Radio Browser directory – search by name, genre and country
+• Live song info with LIVE status, similar stations and a fast search that forgives typos
 • Favourites in folders (“Car”, “Work”, “Sleep” …), a home-screen widget and your own stations (stream URL or M3U/PLS playlist import)
-• “Recently played” per station, save songs and look them up on Spotify with one tap
+• “Recently played” per station, save songs with one tap – also from the notification and in Android Auto – and open them in your music app or export the list
+• Reminders for your favourite shows and listening statistics that stay on your device (off until you turn them on)
 • Chromecast: send your station to a speaker or TV
 
 PODCASTS
@@ -37,9 +38,10 @@ BUILT FOR THE ROAD
 • Data-saving quality on mobile data, optional Wi-Fi-only mode and a separate quality limit for the car
 
 PRIVATE BY DESIGN
-• No ads, no analytics, no tracking, no sign-in
-• Favourites, song history and podcast progress stay on your device; export and import them as a file
-• Podcasts load directly from the podcast's host – no RadioWave server in between; the podcast search sends only the search term to Apple
+• No ads, no ad trackers, no analytics of our own, no sign-in
+• Chromecast uses Google's Cast component, which sends anonymised usage data to Google
+• Favourites, song history and podcast progress stay on your device; favourites, saved songs and your podcast list can be backed up as a file
+• Podcasts load directly from the podcast's host – no RadioWave server in between; the podcast search sends the search term and your country to Apple
 • Optional and switchable: song cover lookup (artist and title to Apple's iTunes search) and anonymous play counts for the community ranking of Radio Browser
 • HTTP streams are marked and can be hidden
 
@@ -54,17 +56,18 @@ Feedback and bug reports are welcome on GitHub – a local crash report can be s
 
 **Titel:** RadioWave – Radio & Podcasts
 
-**Kurzbeschreibung:** Über 45.000 Radiosender, Podcasts und Radiowecker. Ohne Werbung, ohne Tracking.
+**Kurzbeschreibung:** Über 45.000 Sender, Podcasts und Radiowecker. Ohne Werbung und Werbe-Tracker.
 
 **Beschreibung:**
 
-RadioWave ist eine schnelle, aufgeräumte App für Internetradio und Podcasts: über 45.000 Sender aus aller Welt, deine Podcasts, ein Radiowecker und ein klares Design ohne Ablenkung. Keine Werbung, kein Tracking, kein Konto.
+RadioWave ist eine schnelle, aufgeräumte App für Internetradio und Podcasts: über 45.000 Sender aus aller Welt, deine Podcasts, ein Radiowecker und ein klares Design ohne Ablenkung. Keine Werbung, keine Werbe-Tracker, kein Konto.
 
 DAS BEKOMMST DU
-• Über 45.000 Sender aus dem offenen Radio-Browser-Verzeichnis – Suche nach Name, Genre, Land, Sprache, Codec oder Bitrate
-• Aktueller Titel mit LIVE-Status, ähnliche Sender und Schnell-Genres auf der Startseite
+• Über 45.000 Sender aus dem offenen Radio-Browser-Verzeichnis – Suche nach Name, Genre und Land
+• Aktueller Titel mit LIVE-Status, ähnliche Sender und eine schnelle Suche, die Tippfehler verzeiht
 • Favoriten in Ordnern („Auto“, „Arbeit“, „Einschlafen“ …), Widget für den Startbildschirm und eigene Sender (Stream-URL oder Import von M3U-/PLS-Playlists)
-• „Zuletzt gespielt“ pro Sender, Titel merken und mit einem Tipp bei Spotify suchen
+• „Zuletzt gespielt“ pro Sender, Titel mit einem Tipp merken – auch aus der Benachrichtigung und in Android Auto – und in deiner Musik-App öffnen oder als Liste exportieren
+• Erinnerungen an Lieblingssendungen und eine Hörstatistik, die auf deinem Gerät bleibt (aus, bis du sie einschaltest)
 • Chromecast: Sender auf Lautsprecher oder Fernseher übertragen
 
 PODCASTS
@@ -84,9 +87,10 @@ GEMACHT FÜRS AUTO
 • Datensparende Qualität im Mobilnetz, optional nur WLAN und eigene Qualitätsgrenze fürs Auto
 
 PRIVAT VON GRUND AUF
-• Keine Werbung, keine Analyse, kein Tracking, keine Anmeldung
-• Favoriten, Songverlauf und Podcast-Fortschritt bleiben auf deinem Gerät; Export und Import als Datei
-• Podcasts kommen direkt vom Anbieter – kein RadioWave-Server dazwischen; die Podcast-Suche schickt nur den Suchbegriff an Apple
+• Keine Werbung, keine Werbe-Tracker, keine eigenen Analysen, keine Anmeldung
+• Chromecast nutzt Googles Cast-Baustein, der anonymisierte Nutzungsdaten an Google sendet
+• Favoriten, Songverlauf und Podcast-Fortschritt bleiben auf deinem Gerät; Favoriten, gemerkte Titel und Podcast-Liste lassen sich als Datei sichern
+• Podcasts kommen direkt vom Anbieter – kein RadioWave-Server dazwischen; die Podcast-Suche schickt Suchbegriff und Land an Apple
 • Optional und abschaltbar: Cover-Suche (Künstler und Titel an die iTunes-Suche von Apple) und anonyme Wiedergabezählung für die Beliebtheitsliste von Radio Browser
 • HTTP-Streams werden gekennzeichnet und lassen sich ausblenden
 

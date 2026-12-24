@@ -9,7 +9,7 @@
     <string name="toast_favorite_added">Zu Favoriten hinzugefuegt</string>
     <string name="toast_favorite_removed">Aus Favoriten entfernt</string>
     <string name="onboarding_step_welcome_title">Werbefreies Radio für jeden Tag</string>
-    <string name="onboarding_step_welcome_body">RadioWave bringt dir schnelles Internetradio ohne Werbung, Konten oder verstecktes Tracking.</string>
+    <string name="onboarding_step_welcome_body">RadioWave bringt dir schnelles Internetradio ohne Werbung, Konten oder Werbe-Tracker.</string>
     <string name="onboarding_step_search_title">Sender schnell finden</string>
     <string name="onboarding_step_search_body">Nutze die Suche, filtere nach Land oder Genre und speichere deine Favoriten für später.</string>
     <string name="onboarding_step_player_title">Wiedergabe läuft auch außerhalb der App</string>
