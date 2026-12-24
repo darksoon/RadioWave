@@ -78,4 +78,17 @@
     <string name="player_title_recognized">Erkannt über Pixel „Now Playing“</string>
     <!-- Share text when the song was recognized by the phone (Pixel "Now Playing"), not sent by the station. -->
     <string name="player_share_recognized_track">Ich hoere gerade %3$s auf RadioWave — mein Handy hat \"%1$s – %2$s\" erkannt</string>
+    <!-- Rewinding the live stream -->
+    <string name="player_rewind_back">10 Sekunden zurück</string>
+    <string name="player_rewind_forward">10 Sekunden vor</string>
+    <string name="player_rewind_return_to_live">Zurück zu LIVE</string>
+    <string name="player_rewind_position">Position im Live-Stream</string>
+    <string name="player_rewind_behind">%1$s hinter LIVE</string>
+    <string name="player_rewind_unsupported">Zurückspulen ist bei diesem Sender nicht möglich.</string>
+    <string name="player_rewind_no_space">Zu wenig freier Speicher zum Zurückspulen.</string>
+    <string name="player_rewind_play_song">„%1$s“ ab hier abspielen</string>
+    <plurals name="player_rewind_songs_hint">
+        <item quantity="one">Die letzte Minute, nur auf deinem Handy</item>
+        <item quantity="other">Die letzten %1$d Minuten, nur auf deinem Handy</item>
+    </plurals>
 </resources>

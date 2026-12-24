@@ -29,6 +29,8 @@ data class LocalIssueReport(
 object LocalIssueReporter {
     private const val REPORT_DIR = "issue-reports"
     private const val REPORT_FILE = "last_crash_report.txt"
+    // The only folder the FileProvider can share (file_paths.xml).
+    private const val SHARE_DIR = "shared_reports"
     private const val SHARE_FILE = "radiowave-crash-report.txt"
     private const val ISSUE_URL = "https://github.com/darksoon/RadioWave/issues/new"
     private val installed = AtomicBoolean(false)
@@ -81,7 +83,7 @@ object LocalIssueReporter {
 
     fun buildShareIntent(context: Context): Intent? {
         val report = getLatestReport(context) ?: return null
-        val cacheFile = File(context.cacheDir, SHARE_FILE).apply {
+        val cacheFile = File(File(context.cacheDir, SHARE_DIR).apply { mkdirs() }, SHARE_FILE).apply {
             parentFile?.mkdirs()
             writeText(report.body)
         }

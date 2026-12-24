@@ -393,4 +393,12 @@ class TrackChangeDetectorTest {
         val detector = TrackChangeDetector("a", RadioPlayerManager.trackKey(state(a, "One")))
         assertFalse(detector.hasChanged(state(null, null)))
     }
+
+    @Test fun `jumping to another moment only moves the reference`() {
+        val detector = TrackChangeDetector("a", RadioPlayerManager.trackKey(state(a, "One")))
+        assertFalse(detector.hasChanged(state(a, "Earlier").copy(jumpCount = 1)))
+        assertFalse(detector.hasChanged(state(a, "Earlier").copy(jumpCount = 1)))
+        // The song after it does end the timer.
+        assertTrue(detector.hasChanged(state(a, "One").copy(jumpCount = 1)))
+    }
 }

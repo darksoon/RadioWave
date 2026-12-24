@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -34,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -41,7 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import de.darksoon.radiowave.core.model.SongHistoryEntry
+import de.darksoon.radiowave.core.model.RewindState
 import de.darksoon.radiowave.feature.savedtracks.MusicSearchIconButton
 import de.darksoon.radiowave.feature.savedtracks.SaveTrackIconButton
 import java.time.Instant
@@ -53,13 +56,16 @@ import java.util.Locale
 /**
  * Player button "Recently played": opens a bottom sheet with the song history of the current
  * station (newest first) — time, artist/title, Spotify search and "Save song" per row.
- * Everything comes from the local database; nothing is loaded from the network.
+ * Everything comes from the local database; nothing is loaded from the network. Songs that are
+ * still inside the rewind window have a play button.
  */
 @Composable
 fun RecentSongsButton(
     stationUuid: String,
     stationName: String,
     tint: Color,
+    rewind: RewindState = RewindState(),
+    onPlaySong: (Long) -> Unit = {},
 ) {
     var showSheet by rememberSaveable { mutableStateOf(false) }
     TextButton(onClick = { showSheet = true }) {
@@ -71,6 +77,11 @@ fun RecentSongsButton(
         RecentSongsSheet(
             stationUuid = stationUuid,
             stationName = stationName,
+            rewind = rewind,
+            onPlaySong = { songId ->
+                showSheet = false
+                onPlaySong(songId)
+            },
             onDismiss = { showSheet = false },
         )
     }
@@ -81,13 +92,18 @@ fun RecentSongsButton(
 private fun RecentSongsSheet(
     stationUuid: String,
     stationName: String,
+    rewind: RewindState,
+    onPlaySong: (Long) -> Unit,
     onDismiss: () -> Unit,
     viewModel: SongHistoryViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(stationUuid) { viewModel.showStation(stationUuid) }
     val entries by viewModel.entries.collectAsStateWithLifecycle()
     val enabled by viewModel.historyEnabled.collectAsStateWithLifecycle()
-    val visibleEntries = entries.filter { it.stationUuid == stationUuid }
+    val visibleEntries = mergeRecentSongs(
+        history = entries.filter { it.stationUuid == stationUuid },
+        rewindSongs = rewind.songs,
+    )
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
@@ -109,11 +125,23 @@ private fun RecentSongsSheet(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (rewind.songs.isNotEmpty()) {
+                Text(
+                    text = pluralStringResource(
+                        R.plurals.player_rewind_songs_hint,
+                        rewind.windowMinutes,
+                        rewind.windowMinutes,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Spacer(modifier = Modifier.height(8.dp))
             when {
                 visibleEntries.isNotEmpty() -> RecentSongsList(
-                    entries = visibleEntries,
+                    songs = visibleEntries,
                     stationName = stationName,
+                    onPlaySong = onPlaySong,
                     // Long lists scroll inside the sheet; the hint below stays visible.
                     modifier = Modifier.weight(1f, fill = false),
                 )
@@ -135,19 +163,21 @@ private fun RecentSongsSheet(
 
 @Composable
 private fun RecentSongsList(
-    entries: List<SongHistoryEntry>,
+    songs: List<RecentSong>,
     stationName: String,
+    onPlaySong: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val zone = remember { ZoneId.systemDefault() }
     val locale = Locale.getDefault()
     val today = remember(zone) { java.time.LocalDate.now(zone) }
     LazyColumn(modifier = modifier.fillMaxWidth()) {
-        items(entries, key = { it.id }) { entry ->
+        items(songs) { song ->
             RecentSongRow(
-                entry = entry,
-                timeLabel = songHistoryTimeLabel(entry.playedAt, today, zone, locale),
+                song = song,
+                timeLabel = songHistoryTimeLabel(song.atMs, today, zone, locale),
                 stationName = stationName,
+                onPlaySong = onPlaySong,
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
         }
@@ -155,7 +185,7 @@ private fun RecentSongsList(
 }
 
 @Composable
-private fun RecentSongRow(entry: SongHistoryEntry, timeLabel: String, stationName: String) {
+private fun RecentSongRow(song: RecentSong, timeLabel: String, stationName: String, onPlaySong: (Long) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -171,12 +201,12 @@ private fun RecentSongRow(entry: SongHistoryEntry, timeLabel: String, stationNam
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = entry.title,
+                text = song.title,
                 style = MaterialTheme.typography.titleSmall,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            entry.trackInfo?.artist?.let { artist ->
+            song.track?.artist?.let { artist ->
                 Text(
                     text = artist,
                     style = MaterialTheme.typography.bodySmall,
@@ -186,12 +216,20 @@ private fun RecentSongRow(entry: SongHistoryEntry, timeLabel: String, stationNam
                 )
             }
         }
-        entry.trackInfo?.let { track -> MusicSearchIconButton(track) }
+        song.track?.let { track -> MusicSearchIconButton(track) }
         SaveTrackIconButton(
-            title = entry.title,
-            artist = entry.trackInfo?.artist,
+            title = song.title,
+            artist = song.track?.artist,
             stationName = stationName,
         )
+        song.rewindSongId?.let { songId ->
+            IconButton(onClick = { onPlaySong(songId) }) {
+                Icon(
+                    imageVector = Icons.Filled.PlayArrow,
+                    contentDescription = stringResource(R.string.player_rewind_play_song, song.title),
+                )
+            }
+        }
     }
 }
 

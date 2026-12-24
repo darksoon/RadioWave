@@ -47,6 +47,7 @@ import de.darksoon.radiowave.core.model.AppSettings
 import de.darksoon.radiowave.core.model.PlayerError
 import de.darksoon.radiowave.core.model.PlayerNotice
 import de.darksoon.radiowave.core.model.PlayerState
+import de.darksoon.radiowave.core.model.RewindState
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.model.StreamMetadata
 import de.darksoon.radiowave.core.model.StreamTitleParser
@@ -57,6 +58,7 @@ import de.darksoon.radiowave.core.player.nowplaying.RecognizedTitleMerger
 import de.darksoon.radiowave.core.model.duplicateKey
 import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
 import de.darksoon.radiowave.core.player.coordination.PlaybackSource
+import de.darksoon.radiowave.core.player.timeshift.RewindController
 import de.darksoon.radiowave.core.player.visualizer.AudioVisualizerTap
 import de.darksoon.radiowave.core.player.visualizer.SilenceMeter
 import de.darksoon.radiowave.core.player.visualizer.VisualizerAudioProcessor
@@ -342,7 +344,28 @@ class PlayerControllerImpl @Inject constructor(
     private val _playerState = MutableStateFlow(PlayerState())
     override val playerState: StateFlow<PlayerState> = _playerState.asStateFlow()
 
+    // FIX 2026-12-14 (Funkloch): OkHttp instead of HttpURLConnection, see
+    // streamHttpClient. Timeouts: a live stream sends data all the time — 12 s without a
+    // byte means the connection is dead (was 30 s), 8 s to connect (was 15 s).
+    private val streamDataSourceFactory = OkHttpDataSource.Factory(streamHttpClient)
+        .setUserAgent("RadioWave/1.0")
+
+    // Rewinding the live stream (opt-in). Without a session every start goes the direct way.
+    private val rewind = RewindController(
+        cacheDirectory = context.cacheDir,
+        scope = controllerScope,
+        dataSourceFactory = streamDataSourceFactory,
+        host = RewindHost(),
+        clock = SystemClock::elapsedRealtime,
+    )
+    override val rewindState: StateFlow<RewindState> = rewind.state
+
+    // False for the radio alarm: it always takes the direct way.
+    private var rewindAllowed = true
+
     init {
+        controllerScope.launch(Dispatchers.IO) { runCatching { rewind.deleteLeftovers() } }
+        controllerScope.launch { observeRewindSettings() }
         // Reads the small stream-health file off the main thread before the first start.
         controllerScope.launch(Dispatchers.IO) { runCatching { streamHealth.prewarm() } }
         controllerScope.launch {
@@ -408,11 +431,6 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     private fun createPlayer(bufferProfile: String): ExoPlayer {
-        // FIX 2026-12-14 (Funkloch): OkHttp instead of HttpURLConnection, see
-        // streamHttpClient. Timeouts: a live stream sends data all the time — 12 s without a
-        // byte means the connection is dead (was 30 s), 8 s to connect (was 15 s).
-        val httpDataSourceFactory = OkHttpDataSource.Factory(streamHttpClient)
-            .setUserAgent("RadioWave/1.0")
         val bufferDurations = resolveBufferDurations(bufferProfile)
 
         // Own RenderersFactory: the audio sink gets the VisualizerAudioProcessor in its
@@ -447,9 +465,12 @@ class PlayerControllerImpl @Inject constructor(
                     .build(),
             )
             .setMediaSourceFactory(
-                DefaultMediaSourceFactory(context)
-                    .setDataSourceFactory(httpDataSourceFactory)
-                    .setLoadErrorHandlingPolicy(RadioLoadErrorHandlingPolicy()),
+                RewindController.SourceFactory(
+                    rewind = rewind,
+                    direct = DefaultMediaSourceFactory(context)
+                        .setDataSourceFactory(streamDataSourceFactory)
+                        .setLoadErrorHandlingPolicy(RadioLoadErrorHandlingPolicy()),
+                ),
             )
             .setHandleAudioBecomingNoisy(true)
             // CPU wake lock held by Media3 exactly while playing or buffering, released
@@ -513,6 +534,7 @@ class PlayerControllerImpl @Inject constructor(
         shouldResumeAfterAudioFocusGain = false
         exoPlayer?.playWhenReady = false
         exoPlayer?.stop()
+        rewind.end()
         abandonAudioFocus()
         _playerState.update {
             it.copy(
@@ -609,6 +631,7 @@ class PlayerControllerImpl @Inject constructor(
                 ) {
                     resetFailureStateForManualResume()
                 }
+                if (playWhenReady) rewind.onResumed() else rewind.onPaused(mayBuffer = true)
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -755,6 +778,8 @@ class PlayerControllerImpl @Inject constructor(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                // Only about the rewind buffer (format, storage, lost position): handled there.
+                if (!isStopping && rewind.handleError(error) { restartWithoutRewind() }) return
                 // Error handling:
                 //  1. bis zu [maxQuickRetries] normale Reconnects (exponentiell, kein 350-ms-
                 //     Schnellversuch mehr) — außer der Fehler ist dauerhaft (4xx, Format …),
@@ -975,6 +1000,12 @@ class PlayerControllerImpl @Inject constructor(
     private fun handleStreamSilence(generation: Long, sessionPlayer: Player? = exoPlayer) {
         // A report from before a reset (other station, restart, flush) is stale.
         if (generation != silenceMeter.generation) return
+        // Silence further back says nothing about the stream now, and switching it would
+        // throw the buffer away.
+        if (!rewind.isAtLive) {
+            silenceMeter.rearm()
+            return
+        }
         val player = sessionPlayer ?: return
         val state = _playerState.value
         val station = state.currentStation ?: return
@@ -1547,6 +1578,7 @@ class PlayerControllerImpl @Inject constructor(
         playbackLostRecoveryJob?.cancel()
         bufferingWatchdogJob?.cancel()
         exoPlayer?.playWhenReady = false
+        rewind.onPlaybackFailed()
         val mapped = mapPlayerError(error)
         _playerState.update {
             it.copy(
@@ -1814,12 +1846,9 @@ class PlayerControllerImpl @Inject constructor(
             }
             return
         }
-        isInternalRestartInProgress = true
-        restartGuardJob?.cancel()
-        restartGuardJob = controllerScope.launch {
-            delay(2_000L)
-            isInternalRestartInProgress = false
-        }
+        guardInternalRestart()
+        // Before stop(): reads the position the user has reached.
+        rewind.start(station, allowed = rewindAllowed)
         player.stop()
         player.setMediaItem(mediaItem)
         player.prepare()
@@ -1831,6 +1860,138 @@ class PlayerControllerImpl @Inject constructor(
         } finally {
             isProgrammaticPlayWhenReady = false
         }
+    }
+
+    /** The next BUFFERING/not-playing events come from us, not from the stream. */
+    private fun guardInternalRestart() {
+        isInternalRestartInProgress = true
+        restartGuardJob?.cancel()
+        restartGuardJob = controllerScope.launch {
+            delay(2_000L)
+            isInternalRestartInProgress = false
+        }
+    }
+
+    // Rewind ----------------------------------------------------------------------------------
+
+    private suspend fun observeRewindSettings() {
+        var wasEnabled: Boolean? = null
+        settingsState.map { it.rewindEnabled to it.rewindWindowMinutes }.distinctUntilChanged()
+            .collect { (enabled, windowMinutes) ->
+                val before = wasEnabled
+                wasEnabled = enabled
+                if (before == null) return@collect
+                if (before == enabled) {
+                    rewind.setWindowMinutes(windowMinutes)
+                    return@collect
+                }
+                // Switched on or off: the running station changes to the other way right now.
+                val wasActive = rewind.isActive
+                rewind.end()
+                if (!enabled && !wasActive) return@collect
+                val player = exoPlayer ?: return@collect
+                val station = _playerState.value.currentStation ?: return@collect
+                if (player.playWhenReady && player.playbackState != Player.STATE_IDLE) {
+                    restartStream(player, station)
+                } else {
+                    // Paused: resuming starts the station afresh.
+                    player.stop()
+                }
+            }
+    }
+
+    /** The buffer cannot be used for this station: start it the direct way. */
+    private fun restartWithoutRewind() {
+        val player = exoPlayer ?: return
+        val station = _playerState.value.currentStation ?: return
+        if (playbackWanted(player)) restartStream(player, station) else player.stop()
+    }
+
+    override fun rewindBy(deltaMs: Long) = rewind.moveBy(deltaMs)
+
+    override fun rewindToTime(broadcastMs: Long) = rewind.moveToTime(broadcastMs)
+
+    override fun rewindToSong(songId: Long) = rewind.moveToSong(songId)
+
+    override fun returnToLive() {
+        if (!rewind.isActive) return
+        // "Back to live" while paused means: play.
+        if (exoPlayer?.playWhenReady == false) togglePlayPause()
+        rewind.goLive()
+    }
+
+    private inner class RewindHost : RewindController.Host {
+        private val wakeLock: PowerManager.WakeLock? by lazy {
+            runCatching {
+                context.getSystemService(PowerManager::class.java)
+                    ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "RadioWave:rewindPause")
+                    ?.apply { setReferenceCounted(false) }
+            }.getOrNull()
+        }
+
+        override val config: RewindController.Config
+            get() = settingsState.value.let {
+                RewindController.Config(it.rewindEnabled, it.rewindWindowMinutes, it.rewindWhilePaused)
+            }
+
+        override val player: Player? get() = exoPlayer
+
+        override fun isUnmeteredNetwork(): Boolean {
+            val manager = connectivityManager ?: return false
+            val capabilities = manager.activeNetwork?.let(manager::getNetworkCapabilities) ?: return false
+            return !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        }
+
+        override fun setPausedBuffering(active: Boolean) {
+            runCatching {
+                if (active) {
+                    wakeLock?.acquire(config.windowMinutes * 60_000L + 60_000L)
+                } else if (wakeLock?.isHeld == true) {
+                    wakeLock?.release()
+                }
+            }
+        }
+
+        override fun reloadPlayer() {
+            val player = exoPlayer ?: return
+            if (player.mediaItemCount == 0) return
+            guardInternalRestart()
+            clearSilenceNotice()
+            // All items: Android Auto keeps its queue. The same items, so no title flickers.
+            val items = List(player.mediaItemCount, player::getMediaItemAt)
+            player.setMediaItems(items, player.currentMediaItemIndex, C.TIME_UNSET)
+            player.prepare()
+        }
+
+        override fun onTitle(raw: String) {
+            streamTitleSourceSeen = true
+            onStreamTitleCandidate(raw)
+        }
+
+        override fun onJump(raw: String?) = showTitleAfterJump(raw)
+
+        override fun onReplayChanged(replay: Boolean) {
+            _playerState.update { it.copy(isReplay = replay) }
+        }
+    }
+
+    /** After a jump the title there applies at once; nothing is held back or smoothed. */
+    private fun showTitleAfterJump(raw: String?) {
+        streamTitleHoldJob?.cancel()
+        pendingStreamTitle = null
+        throttledStreamTitleJob?.cancel()
+        throttledStreamTitle = null
+        val shown = shownStreamTitle(_playerState.value.metadata)
+        val sameSong = shown != null && raw != null && TitleStabilizer.isSameTitle(shown, raw)
+        _playerState.update {
+            it.copy(jumpCount = it.jumpCount + 1, metadata = if (sameSong) it.metadata else null)
+        }
+        if (sameSong) return
+        coverArtFetchJob?.cancel()
+        if (raw.isNullOrBlank()) publishNowPlayingMetadata() else applyStreamTitle(raw)
+        // The bare station name is not applied as a title: show the station again.
+        if (_playerState.value.metadata == null) publishNowPlayingMetadata()
     }
 
     private fun mapPlayerError(error: PlaybackException): PlayerError {
@@ -2057,6 +2218,7 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     private fun playStationFromNavigation(target: Station) {
+        rewindAllowed = true
         controllerScope.launch {
             playStation(target, addCurrentToBackStack = false, clearForwardStack = false)
         }
@@ -2091,6 +2253,11 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     override suspend fun playStation(station: Station) {
+        playStation(station, allowRewind = true)
+    }
+
+    override suspend fun playStation(station: Station, allowRewind: Boolean) {
+        rewindAllowed = allowRewind
         playStation(
             station = station,
             addCurrentToBackStack = true,
@@ -2124,6 +2291,7 @@ class PlayerControllerImpl @Inject constructor(
 
         controllerScope.launch {
             val nextStation = pickNextStationCandidate() ?: return@launch
+            rewindAllowed = true
             playStation(
                 station = nextStation,
                 addCurrentToBackStack = true,
@@ -2135,6 +2303,7 @@ class PlayerControllerImpl @Inject constructor(
     private suspend fun startPlayback(station: Station) {
         // Reset the spectrum and start the failover state afresh.
         visualizerTap.reset()
+        rewind.end()
         playbackGeneration++
         streamFailoverJob?.cancel()
         isPermanentPlaybackFailure = false
@@ -2293,6 +2462,8 @@ class PlayerControllerImpl @Inject constructor(
         restartGuardJob?.cancel()
         player.playWhenReady = false
         player.pause()
+        // Cast, a podcast or the alarm tone takes over, or the car is gone: stop buffering.
+        if (!markAsUserPaused) rewind.onPaused(mayBuffer = false)
         unregisterNetworkCallbackIfNeeded()
         abandonAudioFocus()
         _playerState.update {
@@ -2444,6 +2615,7 @@ class PlayerControllerImpl @Inject constructor(
         wasDuckedForAudioFocus = false
         lastPlaybackResumedAtElapsedMs = null
         exoPlayer?.stop()
+        rewind.end()
         playbackBackStack.clear()
         playbackForwardStack.clear()
         unregisterNetworkCallbackIfNeeded()
@@ -2499,6 +2671,7 @@ class PlayerControllerImpl @Inject constructor(
         equalizerController.release()
         exoPlayer?.release()
         exoPlayer = null
+        rewind.end()
         activeBufferProfile = null
         activeBaseBufferProfile = null
         _playerState.update { PlayerState() }

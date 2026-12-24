@@ -72,7 +72,8 @@ class SongHistoryRecorder @Inject constructor(
          */
         fun songChanges(states: Flow<PlayerState>): Flow<SongChange> =
             states
-                .map { state -> songOf(state) }
+                // Rewound: what was heard before is in the history already.
+                .map { state -> if (state.isReplay) null else songOf(state) }
                 .distinctUntilChanged { old, new ->
                     old?.stationUuid == new?.stationUuid &&
                         old?.artist == new?.artist &&

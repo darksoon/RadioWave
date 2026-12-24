@@ -189,7 +189,11 @@ internal class RadioAlarmRequests(
 
     private suspend fun startStream(station: Station, rampUp: Boolean, speaker: Boolean): Boolean {
         try {
-            radioPlayerManager.playStation(station, automotiveMode = isAutomotiveSession())
+            radioPlayerManager.playStation(
+                station,
+                automotiveMode = isAutomotiveSession(),
+                allowRewind = false,
+            )
         } catch (e: Exception) {
             Log.w(LOG_TAG, "Alarm playStation failed", e)
             return false

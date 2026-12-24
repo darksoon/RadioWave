@@ -4,6 +4,7 @@ package de.darksoon.radiowave.core.player
 
 import android.os.SystemClock
 import de.darksoon.radiowave.core.model.PlayerState
+import de.darksoon.radiowave.core.model.RewindState
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.model.TitleStabilizer
 import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
@@ -96,7 +97,12 @@ class RadioPlayerManager @Inject constructor(
         val endsAt = SystemClock.elapsedRealtime() + TRACK_END_CAP_MS
         _sleepTimerEndsAtElapsedMs.value = endsAt
         _sleepTimerMode.value = SleepTimerMode.END_OF_TRACK
-        val detector = TrackChangeDetector(state.currentStation?.uuid, title, state.metadata?.isRecognized == true)
+        val detector = TrackChangeDetector(
+            stationUuid = state.currentStation?.uuid,
+            reference = title,
+            referenceRecognized = state.metadata?.isRecognized == true,
+            jumpCount = state.jumpCount,
+        )
         sleepTimerJob = managerScope.launch {
             var fadeStarted = false
             try {
@@ -216,6 +222,8 @@ class RadioPlayerManager @Inject constructor(
     suspend fun playStation(
         station: Station,
         automotiveMode: Boolean = false,
+        /** False for the radio alarm: starts without the rewind buffer. */
+        allowRewind: Boolean = true,
     ) {
         // An episode end can't come while the radio plays: don't let it linger.
         if (_sleepTimerMode.value == SleepTimerMode.END_OF_EPISODE) setSleepTimer(null)
@@ -223,8 +231,22 @@ class RadioPlayerManager @Inject constructor(
             station = station,
             automotiveMode = automotiveMode,
         )
-        playerController.playStation(selectedStation)
+        if (allowRewind) {
+            playerController.playStation(selectedStation)
+        } else {
+            playerController.playStation(selectedStation, allowRewind = false)
+        }
     }
+
+    val rewindState: StateFlow<RewindState> get() = playerController.rewindState
+
+    fun rewindBy(deltaMs: Long) = playerController.rewindBy(deltaMs)
+
+    fun rewindToTime(broadcastMs: Long) = playerController.rewindToTime(broadcastMs)
+
+    fun rewindToSong(songId: Long) = playerController.rewindToSong(songId)
+
+    fun returnToLive() = playerController.returnToLive()
 
     fun playPreviousStation() {
         playerController.playPreviousStation()
@@ -310,19 +332,22 @@ class RadioPlayerManager @Inject constructor(
  * not, nor the same song spelled slightly differently ([TitleStabilizer.isSameTitle]).
  * Switching the station makes its current title the new reference, and so does a switch
  * between a recognized title (Pixel "Now Playing") and the station's own one: the two
- * sources spell the same song differently, so that switch alone is no track change.
+ * sources spell the same song differently, so that switch alone is no track change. The same
+ * goes for the user jumping to another moment while rewinding.
  */
 internal class TrackChangeDetector(
     private var stationUuid: String?,
     private var reference: String?,
     private var referenceRecognized: Boolean = false,
+    private var jumpCount: Int = 0,
 ) {
     fun hasChanged(state: PlayerState): Boolean {
         val uuid = state.currentStation?.uuid
         val key = RadioPlayerManager.trackKey(state)
         val recognized = state.metadata?.isRecognized == true
-        if (uuid != stationUuid) {
+        if (uuid != stationUuid || state.jumpCount != jumpCount) {
             stationUuid = uuid
+            jumpCount = state.jumpCount
             reference = key
             referenceRecognized = recognized
             return false

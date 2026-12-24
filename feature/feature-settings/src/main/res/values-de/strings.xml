@@ -88,6 +88,13 @@
     <string name="settings_buffer_large">Groß</string>
     <string name="settings_outage_buffer_title">Kurze Verbindungsabbrüche überbrücken</string>
     <string name="settings_outage_buffer_subtitle">Erhöht den Puffer und wartet länger bei kurzen Verbindungsabbrüchen.</string>
+    <string name="settings_rewind_title">Zurückspulen</string>
+    <string name="settings_rewind_subtitle">Im laufenden Radioprogramm zurückgehen. RadioWave behält die letzten Minuten auf deinem Handy und löscht sie, wenn du den Sender wechselst oder stoppst. Klappt bei den meisten Sendern, nicht beim Wecker und nicht beim Streamen auf andere Geräte.</string>
+    <string name="settings_rewind_window_title">Wie weit zurück</string>
+    <string name="settings_rewind_window_option">%1$d Minuten (bis %2$d MB)</string>
+    <string name="settings_rewind_paused_title">Bei Pause weiterlaufen lassen</string>
+    <string name="settings_rewind_paused_subtitle">In der Pause verpasst du nichts, so weit wie oben eingestellt. Das braucht auch während der Pause Daten, deshalb nur im WLAN ohne Datenlimit, nie über mobile Daten. Dein Handy kann es im Hintergrund beenden.</string>
+    <string name="settings_rewind_disabled_hint">Zuerst „Zurückspulen“ einschalten.</string>
     <string name="settings_preload_neighbors_title">Nachbarsender vorladen</string>
     <string name="settings_preload_neighbors_subtitle">Bereitet beim Hören den nächsten und vorherigen Sender vor (Favoriten, in Android Auto die gerade gespielte Liste), damit der Senderwechsel schneller startet. Nur im WLAN, nie über mobile Daten, nicht im Energiesparmodus oder Hitzemodus. RadioWave verbindet sich dafür kurz mit den Servern dieser Sender (sie sehen deine IP-Adresse). Es wird kein Audio vorgepuffert; pro Nachbarsender fallen einmalig (und etwa stündlich erneut) bis etwa 100 KB an, sonst alle paar Minuten nur wenige Kilobyte.</string>
     <string name="settings_thermal_mode_title">Hitzemodus (Auto/Laden)</string>

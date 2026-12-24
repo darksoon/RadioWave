@@ -17,6 +17,10 @@ data class PlayerState(
     val metadata: StreamMetadata? = null,
     /** Non-fatal hint shown next to a running stream; playback goes on. */
     val notice: PlayerNotice? = null,
+    /** Goes up whenever the user jumps to another moment of the stream (rewind). */
+    val jumpCount: Int = 0,
+    /** True while something is audible that was heard before (rewind). */
+    val isReplay: Boolean = false,
 )
 
 /** Hints about a stream that plays but may not work as expected. */
