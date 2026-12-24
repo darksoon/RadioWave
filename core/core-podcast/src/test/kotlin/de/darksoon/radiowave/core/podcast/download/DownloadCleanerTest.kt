@@ -112,6 +112,17 @@ class DownloadCleanerTest {
         assertEquals(1, dao.deleteCompletedDownload(id, generation = 2))
     }
 
+    @Test fun `started or lined up after the plan was made, a download stays`() = runBlocking {
+        val id = downloaded("a")
+        dao.upsertState(EpisodeStateEntity(id, positionMs = 5, updatedAtMs = 1))
+        assertEquals(0, dao.deleteCompletedDownload(id, generation = 1))
+        dao.upsertState(EpisodeStateEntity(id, played = true, updatedAtMs = 2))
+        dao.replaceQueue(listOf(id))
+        assertEquals(0, dao.deleteCompletedDownload(id, generation = 1))
+        dao.replaceQueue(emptyList())
+        assertEquals(1, dao.deleteCompletedDownload(id, generation = 1))
+    }
+
     @Test fun `the episode in the player is safe until it is released`() = runBlocking {
         val id = downloaded("a", played = true)
         settings.setCleanupRules(CleanupRules(deletePlayed = true))

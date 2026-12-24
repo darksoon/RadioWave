@@ -43,6 +43,8 @@
     <string name="auto_podcast_no_episodes">Keine Folgen</string>
     <string name="auto_podcast_skip_back">15 Sekunden zurück</string>
     <string name="auto_podcast_skip_forward">30 Sekunden vor</string>
+    <string name="auto_podcast_next_episode">Nächste Folge</string>
+    <string name="auto_podcasts_up_next">Als Nächstes</string>
     <string name="auto_podcast_minutes_left">noch %1$d Min.</string>
     <string name="auto_podcast_error_wifi_only">Nur WLAN – mobile Daten sind aus. Lade die Folge herunter oder erlaube mobile Daten in den Einstellungen.</string>
     <string name="auto_podcast_error_source">Diese Folge lässt sich gerade nicht abspielen.</string>

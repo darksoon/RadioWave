@@ -45,6 +45,8 @@ data class CleanupCandidate(
     val completedAtMs: Long,
     val fileName: String?,
     val generation: Long,
+    /** In "Up next". */
+    val queued: Boolean = false,
 ) {
     val isStarted: Boolean get() = !played && positionMs > 0L
 }
@@ -55,13 +57,13 @@ object CleanupPlanner {
     data class Removal(val download: CleanupCandidate, val reason: CleanupReason)
 
     /**
-     * Never removed: the episode loaded in the player ([inUse]), a started one, and one downloaded
-     * by hand unless the rules say so. Doing what the plan says and planning again removes nothing.
+     * Never removed: the episode loaded in the player ([inUse]), a started one, one in "Up next",
+     * and one downloaded by hand unless the rules say so. Doing what the plan says and planning again removes nothing.
      */
     fun plan(downloads: List<CleanupCandidate>, rules: CleanupRules, inUse: Long?): List<Removal> {
         if (!rules.isActive) return emptyList()
         fun mayGo(it: CleanupCandidate) =
-            it.episodeId != inUse && !it.isStarted && (it.automatic || rules.includeManual)
+            it.episodeId != inUse && !it.isStarted && !it.queued && (it.automatic || rules.includeManual)
 
         val removals = mutableListOf<Removal>()
         var left = downloads

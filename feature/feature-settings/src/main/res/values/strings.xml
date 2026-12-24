@@ -161,7 +161,7 @@
     <string name="settings_podcast_downloads_delete_all_body">All downloaded episodes are removed from this device and running downloads are cancelled. Subscriptions and listening progress are kept.</string>
     <string name="settings_podcast_downloads_deleted">Podcast downloads deleted.</string>
     <string name="settings_podcast_cleanup_title">Tidy up podcast downloads</string>
-    <string name="settings_podcast_cleanup_subtitle">The episode in the player and started episodes are never deleted automatically.</string>
+    <string name="settings_podcast_cleanup_subtitle">The episode in the player, started episodes and those in “Up next” are never deleted automatically.</string>
     <string name="settings_podcast_cleanup_played_title">Delete after listening</string>
     <string name="settings_podcast_cleanup_played_subtitle">Once you have finished an episode, its download is deleted. You can still stream it.</string>
     <string name="settings_podcast_cleanup_keep_title">Downloads per podcast</string>

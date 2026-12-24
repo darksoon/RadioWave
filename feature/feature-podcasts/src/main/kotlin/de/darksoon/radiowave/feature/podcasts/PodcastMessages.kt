@@ -18,6 +18,9 @@ internal fun messageText(resources: Resources, message: PodcastMessage): String 
     PodcastMessage.DownloadWaitingForWifi -> resources.getString(R.string.podcasts_download_waiting_wifi)
     PodcastMessage.DownloadNotPossible -> resources.getString(R.string.podcasts_download_not_possible)
     PodcastMessage.AutoDownloadOn -> resources.getString(R.string.podcasts_auto_download_on)
+    PodcastMessage.AddedFirst -> resources.getString(R.string.podcasts_queue_added_first)
+    PodcastMessage.AddedLast -> resources.getString(R.string.podcasts_queue_added_last)
+    PodcastMessage.QueueFull -> resources.getString(R.string.podcasts_queue_full)
     PodcastMessage.DiscoverFailed -> resources.getString(R.string.podcasts_discover_lookup_error)
     PodcastMessage.DiscoverNoFeed -> resources.getString(R.string.podcasts_discover_no_feed)
 }

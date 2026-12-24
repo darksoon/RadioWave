@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RssFeed
 import androidx.compose.material.icons.filled.Search
@@ -65,6 +66,7 @@ import de.darksoon.radiowave.core.podcast.model.Podcast
 fun PodcastLibraryScreen(
     onOpenSearch: () -> Unit,
     onOpenPodcast: (Long) -> Unit,
+    onOpenQueue: () -> Unit,
     onOpenPreview: (feedUrl: String?, appleId: Long?, genreId: Int?) -> Unit,
     viewModel: PodcastLibraryViewModel = hiltViewModel(),
     discoverViewModel: PodcastDiscoverViewModel = hiltViewModel(),
@@ -74,6 +76,7 @@ fun PodcastLibraryScreen(
     val followed by discoverViewModel.followed.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val isAdding by viewModel.isAdding.collectAsStateWithLifecycle()
+    val queueSize by viewModel.queueSize.collectAsStateWithLifecycle()
     val cleanupHistory by viewModel.cleanupHistory.collectAsStateWithLifecycle()
     var showCleanupHistory by rememberSaveable { mutableStateOf(false) }
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
@@ -152,6 +155,11 @@ fun PodcastLibraryScreen(
                         )
                     }
                 }
+                if (queueSize > 0) {
+                    item(key = "queue") {
+                        UpNextCard(count = queueSize, onClick = onOpenQueue, modifier = Modifier.padding(horizontal = 16.dp))
+                    }
+                }
                 val list = podcasts
                 when {
                     list == null -> item(key = "loading") {
@@ -216,6 +224,36 @@ fun PodcastLibraryScreen(
             onAdd = viewModel::addByLink,
             onDismiss = { if (!isAdding) showAddDialog = false },
         )
+    }
+}
+
+@Composable
+private fun UpNextCard(count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Card(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    ) {
+        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.AutoMirrored.Filled.QueueMusic,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.width(14.dp))
+            Text(
+                text = stringResource(R.string.podcasts_queue_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = pluralStringResource(R.plurals.podcasts_queue_count, count, count),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

@@ -9,6 +9,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import de.darksoon.radiowave.core.podcast.data.EpisodeQueue
 import de.darksoon.radiowave.core.podcast.data.PodcastRepository
 import de.darksoon.radiowave.core.podcast.db.PodcastDao
 import de.darksoon.radiowave.core.podcast.db.PodcastDatabase
@@ -153,6 +154,10 @@ object PodcastModule {
     @Provides
     @Singleton
     fun provideDownloadSettings(@ApplicationContext context: Context): DownloadSettings = DownloadSettings(context)
+
+    @Provides
+    @Singleton
+    fun provideEpisodeQueue(@ApplicationContext context: Context, dao: PodcastDao): EpisodeQueue = EpisodeQueue(context, dao)
 
     @Provides
     @Singleton

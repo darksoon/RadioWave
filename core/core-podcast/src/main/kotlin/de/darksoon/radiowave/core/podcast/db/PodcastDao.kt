@@ -2,6 +2,7 @@
 
 package de.darksoon.radiowave.core.podcast.db
 
+import de.darksoon.radiowave.core.podcast.download.CleanupCandidate
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -9,7 +10,6 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.Upsert
-import de.darksoon.radiowave.core.podcast.download.CleanupCandidate
 import kotlinx.coroutines.flow.Flow
 
 /** Columns of [EpisodeWithState]; used with [EPISODE_JOINS]. */
@@ -19,14 +19,6 @@ internal const val EPISODE_COLUMNS = "e.*, IFNULL(s.positionMs, 0) AS positionMs
 
 internal const val EPISODE_JOINS = "episodes e LEFT JOIN episode_state s ON s.episodeId = e.id " +
     "LEFT JOIN episode_downloads d ON d.episodeId = e.id"
-
-/** Finished downloads as CleanupCandidate. */
-internal const val CLEANUP_QUERY = "SELECT d.episodeId AS episodeId, e.podcastId AS podcastId, e.title AS title, " +
-    "p.title AS podcastTitle, e.publishedAtMs AS publishedAtMs, IFNULL(s.positionMs, 0) AS positionMs, " +
-    "IFNULL(s.played, 0) AS played, IFNULL(d.totalBytes, d.downloadedBytes) AS bytes, d.automatic AS automatic, " +
-    "d.updatedAtMs AS completedAtMs, d.fileName AS fileName, d.generation AS generation " +
-    "FROM episode_downloads d JOIN episodes e ON e.id = d.episodeId JOIN podcasts p ON p.id = e.podcastId " +
-    "LEFT JOIN episode_state s ON s.episodeId = e.id WHERE d.status = 'COMPLETED'"
 
 @Dao
 interface PodcastDao {
@@ -204,10 +196,50 @@ interface PodcastDao {
     @Query(CLEANUP_QUERY)
     suspend fun getCleanupCandidates(): List<CleanupCandidate>
 
-    /** Only the finished download of this [generation], never one queued again meanwhile. */
-    @Query("DELETE FROM episode_downloads WHERE episodeId = :episodeId AND generation = :generation AND status = 'COMPLETED'")
+    /**
+     * For the cleanup: only the finished download of this [generation], never one queued again
+     * meanwhile, started, or put into "Up next" since the cleanup was planned.
+     */
+    @Query(
+        """
+        DELETE FROM episode_downloads
+        WHERE episodeId = :episodeId AND generation = :generation AND status = 'COMPLETED'
+            AND NOT EXISTS (SELECT 1 FROM episode_state s WHERE s.episodeId = :episodeId AND s.played = 0 AND s.positionMs > 0)
+            AND NOT EXISTS (SELECT 1 FROM episode_queue q WHERE q.episodeId = :episodeId)
+        """,
+    )
     suspend fun deleteCompletedDownload(episodeId: Long, generation: Long): Int
 
     @Query("DELETE FROM episode_downloads")
     suspend fun deleteAllDownloads()
+
+    // --- Up next ---
+
+    @Query(
+        """
+        SELECT $EPISODE_COLUMNS, p.title AS podcastTitle, p.artworkUrl AS podcastArtworkUrl
+        FROM $EPISODE_JOINS JOIN episode_queue q ON q.episodeId = e.id JOIN podcasts p ON p.id = e.podcastId
+        ORDER BY q.position
+        """,
+    )
+    fun observeQueue(): Flow<List<QueuedEpisodeRow>>
+
+    @Query("SELECT episodeId FROM episode_queue ORDER BY position")
+    fun observeQueueIds(): Flow<List<Long>>
+
+    @Query("SELECT episodeId FROM episode_queue ORDER BY position")
+    suspend fun getQueueIds(): List<Long>
+
+    @Transaction
+    suspend fun replaceQueue(episodeIds: List<Long>) {
+        clearQueue()
+        episodeIds.forEachIndexed { index, id -> insertIntoQueue(id, index) }
+    }
+
+    @Query("DELETE FROM episode_queue")
+    suspend fun clearQueue()
+
+    /** An episode that is gone meanwhile (podcast unfollowed) is simply left out. */
+    @Query("INSERT OR IGNORE INTO episode_queue (episodeId, position) SELECT id, :position FROM episodes WHERE id = :episodeId")
+    suspend fun insertIntoQueue(episodeId: Long, position: Int)
 }

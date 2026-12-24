@@ -11,6 +11,7 @@ import androidx.room.RoomDatabase
  *
  * Version 2: downloads ([EpisodeDownloadEntity]), chapters on episodes and the per-podcast
  * auto-download switch — see [PodcastMigrations.MIGRATION_1_2].
+ * Version 3: "Up next" ([QueuedEpisodeEntity]) — see [PodcastMigrations.MIGRATION_2_3].
  */
 @Database(
     entities = [
@@ -18,8 +19,9 @@ import androidx.room.RoomDatabase
         EpisodeEntity::class,
         EpisodeStateEntity::class,
         EpisodeDownloadEntity::class,
+        QueuedEpisodeEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class PodcastDatabase : RoomDatabase() {

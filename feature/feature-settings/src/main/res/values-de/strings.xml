@@ -161,7 +161,7 @@
     <string name="settings_podcast_downloads_delete_all_body">Alle heruntergeladenen Folgen werden vom Gerät entfernt und laufende Downloads abgebrochen. Abos und Hörfortschritt bleiben erhalten.</string>
     <string name="settings_podcast_downloads_deleted">Podcast-Downloads gelöscht.</string>
     <string name="settings_podcast_cleanup_title">Podcast-Downloads aufräumen</string>
-    <string name="settings_podcast_cleanup_subtitle">Die laufende Folge und angefangene Folgen werden nie automatisch gelöscht.</string>
+    <string name="settings_podcast_cleanup_subtitle">Die laufende Folge, angefangene Folgen und solche in „Als Nächstes“ werden nie automatisch gelöscht.</string>
     <string name="settings_podcast_cleanup_played_title">Nach dem Hören löschen</string>
     <string name="settings_podcast_cleanup_played_subtitle">Ist eine Folge zu Ende gehört, wird ihr Download gelöscht. Streamen geht weiterhin.</string>
     <string name="settings_podcast_cleanup_keep_title">Downloads je Podcast</string>
