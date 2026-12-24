@@ -52,6 +52,9 @@ internal class RadioAlarmRequests(
     private val isAutomotiveSession: () -> Boolean,
 ) {
     private var ringJob: Job? = null
+
+    /** The alarm is starting its station (or fading in); it still decides about the foreground state. */
+    val isActive: Boolean get() = ringJob?.isActive == true
     private var playingWatch: Job? = null
 
     fun isAlarmRequest(intent: Intent?): Boolean =

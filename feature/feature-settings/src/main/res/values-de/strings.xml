@@ -74,8 +74,8 @@
     <string name="settings_notification_previous_subtitle">Spielt den vorherigen Sender aus dem Verlauf ab.</string>
     <string name="settings_notification_next_title">Weiter-Schaltfläche</string>
     <string name="settings_notification_next_subtitle">Startet den nächsten Sender aus Verlauf oder Top-Sendern.</string>
-    <string name="settings_notification_save_song_title">Herz zum Merken von Titeln</string>
-    <string name="settings_notification_save_song_subtitle">Merkt den laufenden Titel aus der Benachrichtigung und vom Sperrbildschirm. In Android Auto ist das Herz immer da.</string>
+    <string name="settings_notification_save_song_title">Taste „Titel merken“</string>
+    <string name="settings_notification_save_song_subtitle">Das Lesezeichen merkt den laufenden Titel aus der Benachrichtigung und vom Sperrbildschirm. In Android Auto ist es immer da.</string>
     <string name="settings_music_app_title">Musik-App für die Titelsuche</string>
     <string name="settings_music_app_hint">Öffnet sich, wenn du neben einem Titel auf Suchen tippst. Vorher wird nichts gesendet.</string>
     <string name="settings_notification_stop_title">Stopp-Schaltfläche</string>

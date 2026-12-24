@@ -54,7 +54,7 @@ data class AppSettingsState(
     val notificationShowStop: Boolean = true,
     val notificationShowPrevious: Boolean = true,
     val notificationShowNext: Boolean = true,
-    // Heart ("save song") in the media notification.
+    // Bookmark ("save song") in the media notification; the heart is for favourite stations.
     val notificationShowSaveSong: Boolean = true,
     /** Service that opens the song search. */
     val musicApp: MusicApp = MusicApp.DEFAULT,

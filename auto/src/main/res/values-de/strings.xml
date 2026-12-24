@@ -13,7 +13,7 @@
     <string name="auto_last_station">Letzter Sender</string>
     <string name="auto_previous">Vorheriger Sender</string>
     <string name="auto_next">Naechster Sender</string>
-    <!-- Heart button in the notification and Android Auto; %1$s = "Artist – Title" -->
+    <!-- Bookmark button in the notification and Android Auto; %1$s = "Artist – Title" -->
     <string name="auto_song_save">„%1$s“ merken</string>
     <string name="auto_song_remove">„%1$s“ aus den gemerkten Titeln entfernen</string>
     <string name="auto_saved_songs_full">Deine Liste der gemerkten Titel ist voll (%1$d). Lösche zuerst Titel in RadioWave.</string>

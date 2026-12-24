@@ -20,29 +20,29 @@ internal object MediaButtons {
 
     /**
      * The notification's switches count on the phone only. [inCar] shows everything: without
-     * "next" Android Auto would put the heart in its place.
+     * "next" Android Auto would put the bookmark in its place.
      */
     fun radio(
         context: Context,
         settings: AppSettingsState,
         inCar: Boolean,
-        heart: SongHeart?,
+        bookmark: SongBookmark?,
     ): List<CommandButton> = radio(
         context = context,
         showPrevious = inCar || settings.notificationShowPrevious,
         showNext = inCar || settings.notificationShowNext,
-        heart = heart?.takeIf { inCar || settings.notificationShowSaveSong },
+        bookmark = bookmark?.takeIf { inCar || settings.notificationShowSaveSong },
     )
 
     /**
-     * [heart] always comes last and only in the overflow slot: it never takes the place of
+     * [bookmark] always comes last and only in the overflow slot: it never takes the place of
      * previous, play or next and never appears in the notification's compact view.
      */
     fun radio(
         context: Context,
         showPrevious: Boolean,
         showNext: Boolean,
-        heart: SongHeart?,
+        bookmark: SongBookmark?,
     ): List<CommandButton> = buildList {
         if (showPrevious) {
             add(
@@ -64,6 +64,6 @@ internal object MediaButtons {
                     .build(),
             )
         }
-        if (heart != null) add(SongHeartButton.build(context, heart))
+        if (bookmark != null) add(SongBookmarkButton.build(context, bookmark))
     }
 }

@@ -9,15 +9,18 @@ import de.darksoon.radiowave.core.model.SavedTrack
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.model.StreamMetadata
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** The gate wired to the heart like in the service; every refresh notes the player state it met. */
+/** The gate wired to the bookmark like in the service; every refresh notes the player state it met. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class MediaButtonsGateTest {
 
@@ -30,15 +33,19 @@ class MediaButtonsGateTest {
 
     private val states = MutableStateFlow(PlayerState())
     private val tracks = MutableStateFlow(emptyList<SavedTrack>())
-    private var heart: SongHeart? = null
+    private var bookmark: SongBookmark? = null
     private var car = false
     private var showing = true
+    private var startPending = false
+    private var recheck: Job? = null
+    private var startRecheck: () -> Unit = {}
 
-    /** "phase: title shown by the heart" for each refresh. */
+    /** "phase: title shown by the bookmark" for each refresh. */
     private val refreshes = mutableListOf<String>()
 
     private val gate = MediaButtonsGate(
         playerState = { states.value },
+        startPending = { startPending },
         carConnected = { car },
         notificationShowing = { showing },
         refresh = {
@@ -48,15 +55,29 @@ class MediaButtonsGateTest {
                 state.isLoading || state.isBuffering -> "starting"
                 else -> "paused"
             }
-            refreshes += "$phase: ${heart?.song?.title}${if (heart?.saved == true) " saved" else ""}"
+            refreshes += "$phase: ${bookmark?.song?.title}${if (bookmark?.saved == true) " saved" else ""}"
         },
+        recheckLater = { startRecheck() },
     )
 
+    /** Longer than the service waits before it asks again. */
+    private fun TestScope.settle() {
+        advanceTimeBy(SETTLE_MS + 1)
+        runCurrent()
+    }
+
     private fun TestScope.observe() {
+        startRecheck = {
+            recheck?.cancel()
+            recheck = backgroundScope.launch {
+                delay(SETTLE_MS)
+                gate.recheck()
+            }
+        }
         backgroundScope.launch {
-            SongHeart.changes(states, tracks).collect { new ->
-                if (new != heart) {
-                    heart = new
+            SongBookmark.changes(states, tracks).collect { new ->
+                if (new != bookmark) {
+                    bookmark = new
                     gate.request()
                 }
             }
@@ -83,9 +104,9 @@ class MediaButtonsGateTest {
         assertEquals(listOf("playing: Waterloo"), refreshes)
         refreshes.clear()
 
-        // Widget, tile, alarm: the title goes, and with it the heart, before Media3 knows.
+        // Widget, tile, alarm: the title goes, and with it the bookmark, before Media3 knows.
         show(starting)
-        assertEquals("the heart is gone, but nothing was sent", null, heart)
+        assertEquals("the bookmark is gone, but nothing was sent", null, bookmark)
         show(starting.copy(isLoading = false))
         assertEquals(emptyList<String>(), refreshes)
 
@@ -107,17 +128,79 @@ class MediaButtonsGateTest {
         assertEquals(emptyList<String>(), refreshes)
     }
 
+    private val failed = PlayerState(currentStation = station, error = PlayerError.MobileDataBlocked)
+
     @Test
-    fun `failed start sends nothing`() = runTest {
+    fun `failed start sends the buttons once it is over, not before`() = runTest {
         observe()
         show(playing)
         show(paused)
         refreshes.clear()
         show(starting)
-        show(PlayerState(currentStation = station, error = PlayerError.MobileDataBlocked))
+        show(failed)
+        assertEquals(emptyList<String>(), refreshes)
+        settle()
+        assertEquals(listOf("paused: null"), refreshes)
+        settle()
+        assertEquals("only once", 1, refreshes.size)
+    }
+
+    @Test
+    fun `widget, alarm or media key finish their own notification first`() = runTest {
+        observe()
+        show(playing)
+        show(paused)
+        refreshes.clear()
+        // The request holds the foreground before the player shows anything …
+        startPending = true
+        save("Waterloo", "ABBA")
+        settle()
+        show(starting)
+        // … and still after the error (retries, taking the notification down).
+        show(failed)
+        repeat(5) { settle() }
+        assertEquals(emptyList<String>(), refreshes)
+
+        startPending = false
+        settle()
+        assertEquals(listOf("paused: null"), refreshes)
+    }
+
+    @Test
+    fun `retry right after an error is a start again`() = runTest {
+        car = true
+        observe()
+        show(playing)
+        show(paused)
+        refreshes.clear()
+        show(starting)
+        show(failed)
+        show(starting)
+        settle()
+        assertEquals(emptyList<String>(), refreshes)
+        show(playing.copy(metadata = null))
+        assertEquals(listOf("playing: null"), refreshes)
+    }
+
+    @Test
+    fun `failed start without a visible notification waits, a car gets its buttons`() = runTest {
+        showing = false
+        observe()
+        show(playing)
+        show(paused)
+        refreshes.clear()
+        show(starting)
         // The mobile data lock may also reset the player completely.
         show(PlayerState())
+        settle()
         assertEquals(emptyList<String>(), refreshes)
+
+        // Car connects while the station is in error: previous/next are asked for again.
+        car = true
+        gate.request()
+        assertEquals(emptyList<String>(), refreshes)
+        settle()
+        assertEquals(listOf("paused: null"), refreshes)
     }
 
     @Test
@@ -144,7 +227,7 @@ class MediaButtonsGateTest {
     }
 
     @Test
-    fun `saving while paused fills the heart where it can be seen`() = runTest {
+    fun `saving while paused fills the bookmark where it can be seen`() = runTest {
         observe()
         show(playing)
         show(paused)
@@ -158,5 +241,9 @@ class MediaButtonsGateTest {
         tracks.value = emptyList()
         runCurrent()
         assertEquals(listOf("paused: Waterloo saved", "paused: Waterloo"), refreshes)
+    }
+
+    private companion object {
+        const val SETTLE_MS = 1_000L
     }
 }
