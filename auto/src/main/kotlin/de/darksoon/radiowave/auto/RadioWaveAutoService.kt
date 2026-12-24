@@ -154,6 +154,7 @@ class RadioWaveAutoService : MediaLibraryService() {
             isAutomotiveSession = { automotiveSessionActive },
             notificationChannelId = NOTIFICATION_CHANNEL_ID,
             notificationId = NOTIFICATION_ID,
+            onForegroundEntered = { if (!foregroundGuardDisabled) foregroundStartGuard.begin() },
         )
     }
 
@@ -233,6 +234,24 @@ class RadioWaveAutoService : MediaLibraryService() {
         recheckLater = ::recheckMediaButtonsLater,
     )
     private var mediaButtonsRecheck: Job? = null
+    private val foregroundStartGuard = ForegroundStartGuard(
+        scope = serviceScope,
+        nowMs = SystemClock::elapsedRealtime,
+        startPending = ::isExternalStartPending,
+        playerActive = ::isAnythingStartingOrPlaying,
+        playerEngaged = {
+            mediaLibrarySession?.player?.let { player ->
+                player.playWhenReady &&
+                    (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
+            } == true
+        },
+        notificationShowing = ::isMediaNotificationShowing,
+        requestUpdate = { triggerNotificationUpdate() },
+        log = { message -> if (isDebuggable) ForegroundDebug.log(message) },
+    )
+    private val foregroundGuardDisabled by lazy {
+        isDebuggable && ForegroundDebug.property(ForegroundDebug.PROPERTY_GUARD) == "off"
+    }
     // The car's own "play" right after connecting only resumes with autoplay enabled (MA-1).
     private val carConnectPlayGuard = CarConnectPlayGuard(SystemClock::elapsedRealtime)
     // elapsedRealtime of the last disconnect-triggered pause — see onDisconnected and
@@ -315,12 +334,21 @@ class RadioWaveAutoService : MediaLibraryService() {
         // Media3 builds and updates the foreground notification via this provider
         // — replaces the deleted legacy PlaybackForegroundService completely.
         setMediaNotificationProvider(
-            DefaultMediaNotificationProvider.Builder(this)
-                .setChannelId(NOTIFICATION_CHANNEL_ID)
-                .setChannelName(de.darksoon.radiowave.core.player.R.string.notification_channel_name)
-                .setNotificationId(NOTIFICATION_ID)
-                .build()
+            GuardedNotificationProvider(
+                provider = DefaultMediaNotificationProvider.Builder(this)
+                    .setChannelId(NOTIFICATION_CHANNEL_ID)
+                    .setChannelName(de.darksoon.radiowave.core.player.R.string.notification_channel_name)
+                    .setNotificationId(NOTIFICATION_ID)
+                    .build(),
+                guard = foregroundStartGuard,
+            )
         )
+        if (isDebuggable) {
+            ForegroundDebug.property(ForegroundDebug.PROPERTY_TIMEOUT_MS)?.toLongOrNull()?.let { timeoutMs ->
+                setForegroundServiceTimeoutMs(timeoutMs)
+                ForegroundDebug.log("Media3 foreground timeout: $timeoutMs ms")
+            }
+        }
         // Push live setting changes into the phone notification buttons —
         // only re-emit when the notificationShow* flags actually change,
         // to avoid IPC churn on unrelated toggles like buffer profile.
@@ -352,6 +380,26 @@ class RadioWaveAutoService : MediaLibraryService() {
                 .collect { mediaButtonsGate.onPlayerStateChanged() }
         }
         observeSongBookmark()
+    }
+
+    /**
+     * The one place all of Media3's notification updates pass, and with them its decision to
+     * leave the foreground: see [ForegroundStartGuard].
+     */
+    override fun onUpdateNotificationAsync(
+        session: MediaSession,
+        startInForegroundRequired: Boolean,
+    ): ListenableFuture<Void?> {
+        val allowed = foregroundStartGuard.allowUpdate(startInForegroundRequired)
+        if (isDebuggable) {
+            val player = session.player
+            ForegroundDebug.log(
+                "update foreground=$startInForegroundRequired ${if (allowed) "passed" else "held back"} " +
+                    "playWhenReady=${player.playWhenReady} state=${player.playbackState} by ${ForegroundDebug.callers()}",
+            )
+        }
+        if (!allowed) return Futures.immediateVoidFuture()
+        return super.onUpdateNotificationAsync(session, startInForegroundRequired)
     }
 
     /** Keeps the bookmark button on the current song; also after saving or removing it in the app. */

@@ -59,6 +59,8 @@ internal class WidgetPlaybackRequests(
     private val isAutomotiveSession: () -> Boolean,
     private val notificationChannelId: String,
     private val notificationId: Int,
+    /** This service has just entered the foreground for a start (see [ForegroundStartGuard]). */
+    private val onForegroundEntered: () -> Unit,
 ) {
     private var activeRequest: Job? = null
 
@@ -230,6 +232,7 @@ internal class WidgetPlaybackRequests(
                 notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
             )
+            onForegroundEntered()
             true
         } catch (error: RuntimeException) {
             // ForegroundServiceStartNotAllowedException and friends.
