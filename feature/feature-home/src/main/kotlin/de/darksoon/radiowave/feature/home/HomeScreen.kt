@@ -20,9 +20,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
@@ -75,11 +77,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.darksoon.radiowave.core.data.repository.AppSettingsState
@@ -93,7 +96,6 @@ import de.darksoon.radiowave.core.ui.R as CoreUiR
 import de.darksoon.radiowave.core.ui.components.HomeSkeletonLoader
 import de.darksoon.radiowave.core.ui.components.StationLogoImage
 import de.darksoon.radiowave.core.ui.components.StationNameText
-import de.darksoon.radiowave.core.ui.components.codecLabel
 import de.darksoon.radiowave.core.ui.components.rememberCountryName
 import de.darksoon.radiowave.core.ui.theme.CardBodyStyle
 import de.darksoon.radiowave.core.ui.theme.CardCaptionStyle
@@ -539,7 +541,8 @@ private fun HomeHeader(onSearch: () -> Unit, savedTracksButton: @Composable () -
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = HomeSidePadding, end = 8.dp),
+            // The pictures have different empty margins; both logos line up with the cards.
+            .padding(start = if (useLightWordmark) 11.dp else 18.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(
@@ -625,14 +628,13 @@ private fun ContinueListeningCard(
                 )
                 val details = listOfNotNull(
                     rememberCountryName(station.countryCode, station.country),
-                    codecLabel(station.codec),
                     station.bitrate?.takeIf { it > 0 }?.let { "$it kbps" },
                 ).joinToString(" · ")
                 if (details.isNotBlank()) {
                     Text(
                         text = details,
                         overflow = TextOverflow.Ellipsis,
-                        maxLines = 1,
+                        maxLines = 2,
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -870,13 +872,16 @@ private fun SectionTitle(
     FlowRow(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = HomeSidePadding, end = HomeSidePadding, top = 14.dp, bottom = 6.dp),
+            .padding(start = HomeSidePadding, end = HomeSidePadding, top = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = title,
+            // As high as a line with a button, so all sections have the same distances.
             modifier = Modifier
+                .heightIn(min = 48.dp)
+                .wrapContentHeight()
                 .padding(end = 8.dp)
                 .semantics { heading() },
             style = SectionTitleStyle,
@@ -911,6 +916,11 @@ private fun SectionTitle(
     }
 }
 
+/** Large sizes grow less than small ones, and a line grows like its letters. */
+@Composable
+private fun TextStyle.shownLineHeight(): Dp =
+    with(LocalDensity.current) { fontSize.toDp() * (lineHeight.value / fontSize.value) }
+
 @Composable
 private fun RecentStationCard(
     station: Station,
@@ -918,7 +928,7 @@ private fun RecentStationCard(
     modifier: Modifier = Modifier,
 ) {
     // Fixed height, so all cards of a row are equal; it grows with the text.
-    val textHeight = with(LocalDensity.current) { 54.sp.toDp() }
+    val textHeight = CardBodyStyle.shownLineHeight() * 2 + CardCaptionStyle.shownLineHeight()
     Card(
         onClick = onClick,
         modifier = modifier

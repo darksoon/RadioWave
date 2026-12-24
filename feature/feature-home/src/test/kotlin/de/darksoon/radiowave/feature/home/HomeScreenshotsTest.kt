@@ -34,7 +34,7 @@ import java.io.File
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "de-w411dp-h1700dp-xhdpi")
+@Config(sdk = [34], qualifiers = "de-rDE-w411dp-h1700dp-xhdpi")
 class HomeScreenshotsTest {
 
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
@@ -101,26 +101,26 @@ class HomeScreenshotsTest {
     )
 
     @Test
-    @Config(qualifiers = "de-w411dp-h3000dp-xhdpi")
+    @Config(qualifiers = "de-rDE-w411dp-h3000dp-xhdpi")
     fun largeText() = draw("07-text-200-percent", playing, fontScale = 2f)
 
     @Test
-    @Config(qualifiers = "de-w411dp-h3000dp-xhdpi")
+    @Config(qualifiers = "de-rDE-w411dp-h3000dp-xhdpi")
     fun firstUseLargeText() = draw("08-first-use-text-200-percent", HomeTestData.firstUse, fontScale = 2f)
 
     @Test
-    @Config(qualifiers = "de-w914dp-h411dp-land-xhdpi")
+    @Config(qualifiers = "de-rDE-w914dp-h411dp-land-xhdpi")
     fun landscape() = draw("09-landscape", HomeTestData.regular, dark = true)
 
     @Test
-    @Config(qualifiers = "de-w1280dp-h1400dp-hdpi")
+    @Config(qualifiers = "de-rDE-w1280dp-h1400dp-hdpi")
     fun tabletDark() = draw("10-tablet-dark", playing, dark = true)
 
     @Test
-    @Config(qualifiers = "de-w800dp-h1280dp-hdpi")
+    @Config(qualifiers = "de-rDE-w800dp-h1280dp-hdpi")
     fun tabletLight() = draw("11-tablet-portrait-light", HomeTestData.regular)
 
     @Test
-    @Config(qualifiers = "en-w360dp-h1700dp-xhdpi")
+    @Config(qualifiers = "en-rUS-w360dp-h1700dp-xhdpi")
     fun smallEnglish() = draw("12-small-english", HomeTestData.regular)
 }

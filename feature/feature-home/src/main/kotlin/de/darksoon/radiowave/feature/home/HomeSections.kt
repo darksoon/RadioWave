@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -429,7 +430,14 @@ internal fun EpisodeRow(
                     EpisodeStatusLine(episode, playback.error.takeIf { isCurrent })
                 }
             }
-            FilledTonalIconButton(onClick = onTogglePlay, modifier = Modifier.size(48.dp)) {
+            FilledTonalIconButton(
+                onClick = onTogglePlay,
+                modifier = Modifier.size(48.dp),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = colors.primaryContainer,
+                    contentColor = colors.onPrimaryContainer,
+                ),
+            ) {
                 Icon(
                     imageVector = if (isActive) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                     contentDescription = stringResource(
@@ -527,7 +535,7 @@ internal fun WeekCard(week: HomeWeek, onClick: () -> Unit) {
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = HomeSidePadding, vertical = 10.dp),
+            .padding(start = HomeSidePadding, end = HomeSidePadding, top = 20.dp, bottom = 10.dp),
         shape = RoundedCornerShape(20.dp),
         color = colors.surfaceVariant,
         contentColor = colors.onSurface,

@@ -27,6 +27,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import de.darksoon.radiowave.core.data.repository.AppSettingsState
 import de.darksoon.radiowave.core.data.repository.HomeLayout
 import de.darksoon.radiowave.core.podcast.playback.PodcastPlaybackError
@@ -194,11 +195,24 @@ class HomeContentTest {
         show(fontScale = 2f)
         // The first station is also in the continue card, so look at the second and third tile.
         val names = HomeTestData.stations.slice(1..2).map { it.name }
-        state = state.copy(ui = state.ui.copy(favoriteStations = emptyList()))
+        // Nowhere else on the page, so each name is found once.
+        state = state.copy(
+            ui = state.ui.copy(favoriteStations = emptyList(), recentStations = listOf(HomeTestData.groove)),
+            overview = state.overview.copy(upcoming = null),
+        )
         scrollTo(hasText(names[1]))
         val (second, third) = names.map { compose.onNodeWithText(it).getUnclippedBoundsInRoot() }
         assertEquals(second.left.value, third.left.value, 1f)
         assertTrue(second.bottom <= third.top)
+    }
+
+    @Test fun `station cards grow with the text`() {
+        show(fontScale = 2f)
+        scrollTo(hasText("Recently played"))
+        scrollTo(hasText("Austria"))
+        // Name on two lines and the country, not cut off at the bottom.
+        val card = compose.onNode(hasText("Austria")).getUnclippedBoundsInRoot()
+        assertTrue("${card.height}", card.height > 175.dp)
     }
 
     @Test
