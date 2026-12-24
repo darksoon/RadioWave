@@ -100,7 +100,7 @@ class HomeContentTest {
         state = HomeTestData.firstUse
         show()
         compose.onNodeWithText("Good to have you here").assertIsDisplayed()
-        compose.onNodeWithText("Search stations").performClick()
+        compose.onNodeWithText("Search stations and genres").performClick()
         compose.onNodeWithText("Discover podcasts").performClick()
         assertEquals(listOf("search", "podcasts"), calls)
         compose.onNodeWithText("Continue listening").assertDoesNotExist()
@@ -167,12 +167,16 @@ class HomeContentTest {
 
     @Test fun `everything that was reachable from Home still is`() {
         show()
-        compose.onNodeWithContentDescription("Search stations and genres").performClick()
+        assertTrue(top("Search stations and genres") < top("Continue listening"))
+        compose.onNodeWithText("Search stations and genres").performClick()
         scrollTo(hasText("Recently played"))
         compose.onNodeWithText("Statistics").performClick()
+        scrollTo(hasText("Your genres"))
+        scrollTo(hasText("Discover"))
+        // The very last thing on the page.
         scrollTo(hasText("Customize Home"))
         compose.onNodeWithText("Customize Home").assertIsDisplayed()
-        scrollTo(hasText("Discover"))
+        assertTrue(top("Discover") < top("Customize Home"))
         assertEquals(listOf("search", "stats"), calls)
     }
 

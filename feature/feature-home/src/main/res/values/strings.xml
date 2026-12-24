@@ -38,8 +38,7 @@
     <string name="home_section_podcasts">Podcasts</string>
     <string name="home_favorites_hint">Tap the heart in the player to keep a station here.</string>
     <string name="home_welcome_title">Good to have you here</string>
-    <string name="home_welcome_text">Find a station you like. What you listen to shows up here.</string>
-    <string name="home_welcome_search">Search stations</string>
+    <string name="home_welcome_text">Find a station above or pick a genre. What you listen to shows up here.</string>
     <string name="home_welcome_podcasts">Discover podcasts</string>
     <string name="home_upcoming_alarm">Next alarm</string>
     <string name="home_upcoming_reminder">Next reminder</string>

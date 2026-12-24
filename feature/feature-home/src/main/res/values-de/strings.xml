@@ -38,8 +38,7 @@
     <string name="home_section_podcasts">Podcasts</string>
     <string name="home_favorites_hint">Tippe im Player auf das Herz, dann steht der Sender hier.</string>
     <string name="home_welcome_title">Schön, dass du da bist</string>
-    <string name="home_welcome_text">Such dir einen Sender. Was du hörst, findest du hier wieder.</string>
-    <string name="home_welcome_search">Sender suchen</string>
+    <string name="home_welcome_text">Such dir oben einen Sender oder nimm ein Genre. Was du hörst, findest du hier wieder.</string>
     <string name="home_welcome_podcasts">Podcasts entdecken</string>
     <string name="home_upcoming_alarm">Nächster Wecker</string>
     <string name="home_upcoming_reminder">Nächste Erinnerung</string>

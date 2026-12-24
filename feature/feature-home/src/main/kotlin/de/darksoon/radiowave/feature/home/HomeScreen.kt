@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -47,6 +48,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -272,7 +274,9 @@ internal fun HomeContent(
                 bottom = 120.dp,
             ),
         ) {
-            item(key = "brand") { HomeHeader(onSearch = actions.onSearch, savedTracksButton = savedTracksButton) }
+            item(key = "brand") { HomeHeader(savedTracksButton) }
+
+            item(key = "search") { HomeSearchCard(onClick = actions.onSearch) }
 
             val updateHint = state.updateHint
             if (updateHint != null) {
@@ -287,7 +291,7 @@ internal fun HomeContent(
 
             if (state.isFirstUse) {
                 item(key = "welcome") {
-                    WelcomeCard(onSearch = actions.onSearch, onOpenPodcasts = actions.onOpenPodcasts)
+                    WelcomeCard(onOpenPodcasts = actions.onOpenPodcasts)
                 }
             }
 
@@ -413,7 +417,7 @@ internal fun HomeContent(
                 item(key = "week") { WeekCard(week = week, onClick = actions.onOpenListeningStats) }
             }
 
-            genreItems(state.genre, settings.homeGenres, actions, onCustomize = { showCustomize = true })
+            genreItems(state.genre, settings.homeGenres, actions)
 
             if (settings.homeShowDiscover) {
                 // The list may stem from an earlier station and then contain the current one.
@@ -450,6 +454,27 @@ internal fun HomeContent(
                     }
                 }
             }
+
+            item(key = "customize") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = HomeSidePadding, vertical = 20.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    OutlinedButton(onClick = { showCustomize = true }) {
+                        Icon(
+                            imageVector = Icons.Filled.Tune,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.home_customize),
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -470,14 +495,9 @@ private fun LazyListScope.genreItems(
     genreState: HomeGenreState,
     genres: List<String>,
     actions: HomeActions,
-    onCustomize: () -> Unit,
 ) {
     item(key = "personalize") {
-        SectionTitle(
-            title = stringResource(R.string.home_your_genres),
-            actionLabel = stringResource(R.string.home_customize),
-            onActionClick = onCustomize,
-        )
+        SectionTitle(title = stringResource(R.string.home_your_genres))
     }
 
     item(key = "genres") {
@@ -534,9 +554,9 @@ private fun LazyListScope.genreItems(
     }
 }
 
-/** Wordmark (light/dark variant), search and the saved-songs shortcut. */
+/** Wordmark (light/dark variant) and the saved-songs shortcut. */
 @Composable
-private fun HomeHeader(onSearch: () -> Unit, savedTracksButton: @Composable () -> Unit) {
+private fun HomeHeader(savedTracksButton: @Composable () -> Unit) {
     val useLightWordmark = MaterialTheme.colorScheme.background.luminance() > 0.5f
     Row(
         modifier = Modifier
@@ -556,14 +576,39 @@ private fun HomeHeader(onSearch: () -> Unit, savedTracksButton: @Composable () -
             alignment = Alignment.CenterStart,
             contentScale = ContentScale.Fit,
         )
-        IconButton(onClick = onSearch) {
+        savedTracksButton()
+    }
+}
+
+/**
+ * Entry to the station/genre search. Home has no inline search field — the card opens
+ * Browse with an empty query.
+ */
+@Composable
+private fun HomeSearchCard(onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Icon(
                 imageVector = Icons.Filled.Search,
-                contentDescription = stringResource(R.string.home_search_hint),
+                contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
             )
+            Text(
+                text = stringResource(R.string.home_search_hint),
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
-        savedTracksButton()
     }
 }
 

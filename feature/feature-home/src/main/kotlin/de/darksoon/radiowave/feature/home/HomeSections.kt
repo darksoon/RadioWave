@@ -10,7 +10,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,7 +41,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -89,9 +87,9 @@ internal const val LARGE_TEXT = 1.3f
 @Composable
 internal fun textScale(): Float = with(LocalDensity.current) { 16.sp.toDp() / 16.dp }.coerceAtLeast(1f)
 
-/** First start: nothing heard and nothing saved yet. */
+/** First start: nothing heard and nothing saved yet. The search field is right above. */
 @Composable
-internal fun WelcomeCard(onSearch: () -> Unit, onOpenPodcasts: () -> Unit) {
+internal fun WelcomeCard(onOpenPodcasts: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier
@@ -119,13 +117,7 @@ internal fun WelcomeCard(onSearch: () -> Unit, onOpenPodcasts: () -> Unit) {
                 modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
                 style = MaterialTheme.typography.bodyLarge,
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                Button(onClick = onSearch) { Text(stringResource(R.string.home_welcome_search)) }
-                TextButton(onClick = onOpenPodcasts) { Text(stringResource(R.string.home_welcome_podcasts)) }
-            }
+            Button(onClick = onOpenPodcasts) { Text(stringResource(R.string.home_welcome_podcasts)) }
         }
     }
 }
