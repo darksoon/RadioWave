@@ -7,11 +7,13 @@
         <exclude domain="file" path="datastore/recent_searches.preferences_pb"/>
     </cloud-backup>
     <device-transfer>
-        <!-- Only this file is excluded; everything else (DataStore settings, databases,
+        <!-- Only the Bluetooth autoplay file and the recent searches are excluded; everything else (DataStore settings, databases,
              other preferences) still moves to a new phone as before. Bluetooth autoplay
              stores device addresses of this phone's pairings, which mean nothing on the
              new one, and its receiver component state is not transferred anyway
              (RadioWaveApp re-applies it via BluetoothAutoplayStore.syncReceiver). -->
         <exclude domain="sharedpref" path="bluetooth_autoplay.xml"/>
+        <!-- Recent search terms stay on this phone (RecentSearchStore). -->
+        <exclude domain="file" path="datastore/recent_searches.preferences_pb"/>
     </device-transfer>
 </data-extraction-rules>
