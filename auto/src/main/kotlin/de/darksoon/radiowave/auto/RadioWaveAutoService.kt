@@ -154,6 +154,7 @@ class RadioWaveAutoService : MediaLibraryService() {
             isAutomotiveSession = { automotiveSessionActive },
             notificationChannelId = NOTIFICATION_CHANNEL_ID,
             notificationId = NOTIFICATION_ID,
+            onForegroundEntered = ::onForegroundEntered,
         )
     }
 
@@ -233,6 +234,16 @@ class RadioWaveAutoService : MediaLibraryService() {
         recheckLater = ::recheckMediaButtonsLater,
     )
     private var mediaButtonsRecheck: Job? = null
+    private val foregroundStartGuard = ForegroundStartGuard(
+        scope = serviceScope,
+        nowMs = SystemClock::elapsedRealtime,
+        starting = {
+            val state = playerController.playerState.value
+            isExternalStartPending() || state.isLoading || state.isBuffering
+        },
+        notificationShowing = ::isMediaNotificationShowing,
+        requestUpdate = { triggerNotificationUpdate() },
+    )
     // The car's own "play" right after connecting only resumes with autoplay enabled (MA-1).
     private val carConnectPlayGuard = CarConnectPlayGuard(SystemClock::elapsedRealtime)
     // elapsedRealtime of the last disconnect-triggered pause — see onDisconnected and
@@ -321,6 +332,12 @@ class RadioWaveAutoService : MediaLibraryService() {
                 .setNotificationId(NOTIFICATION_ID)
                 .build()
         )
+        if (isDebuggable) {
+            ForegroundDebug.property(ForegroundDebug.PROPERTY_TIMEOUT_MS)?.toLongOrNull()?.let { timeoutMs ->
+                setForegroundServiceTimeoutMs(timeoutMs)
+                ForegroundDebug.log("Media3 foreground timeout: $timeoutMs ms")
+            }
+        }
         // Push live setting changes into the phone notification buttons —
         // only re-emit when the notificationShow* flags actually change,
         // to avoid IPC churn on unrelated toggles like buffer profile.
@@ -352,6 +369,33 @@ class RadioWaveAutoService : MediaLibraryService() {
                 .collect { mediaButtonsGate.onPlayerStateChanged() }
         }
         observeSongBookmark()
+    }
+
+    /** Our own startForeground() for a start from outside succeeded; Media3 follows later. */
+    private fun onForegroundEntered() {
+        val provoke = if (isDebuggable) ForegroundDebug.property(ForegroundDebug.PROPERTY_PROVOKE) else null
+        if (provoke != ForegroundDebug.PROVOKE_UNGUARDED) foregroundStartGuard.begin()
+        if (provoke != null) triggerNotificationUpdate()
+    }
+
+    /**
+     * The one place all of Media3's notification updates pass, and with them its decision to
+     * leave the foreground: see [ForegroundStartGuard].
+     */
+    override fun onUpdateNotificationAsync(
+        session: MediaSession,
+        startInForegroundRequired: Boolean,
+    ): ListenableFuture<Void?> {
+        val allowed = foregroundStartGuard.allowUpdate(startInForegroundRequired)
+        if (isDebuggable) {
+            val player = session.player
+            ForegroundDebug.log(
+                "update foreground=$startInForegroundRequired ${if (allowed) "passed" else "held back"} " +
+                    "playWhenReady=${player.playWhenReady} state=${player.playbackState} by ${ForegroundDebug.callers()}",
+            )
+        }
+        if (!allowed) return Futures.immediateVoidFuture()
+        return super.onUpdateNotificationAsync(session, startInForegroundRequired)
     }
 
     /** Keeps the bookmark button on the current song; also after saving or removing it in the app. */
@@ -2330,8 +2374,8 @@ class RadioWaveAutoService : MediaLibraryService() {
          *  foreground again (covers RESUMPTION_START_WAIT_MS plus Media3's own handling). */
         const val MEDIA_BUTTON_START_WINDOW_MS = 15_000L
         const val DANGLING_PLAY_CLEAR_DELAY_MS = 500L
-        /** After a failed start or stop, before held back buttons are sent (see MediaButtonsGate). */
-        const val MEDIA_BUTTONS_SETTLE_MS = 1_000L
+        /** Without playback, before changed buttons are sent (see MediaButtonsGate). */
+        const val MEDIA_BUTTONS_SETTLE_MS = 500L
         /** One episode start per media key: both cold-start paths may fire within this time. */
         const val EPISODE_START_GATE_MS = 10_000L
         const val SEARCH_REMOTE_TIMEOUT_MS = 3500L

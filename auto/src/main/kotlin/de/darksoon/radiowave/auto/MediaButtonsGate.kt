@@ -16,11 +16,11 @@ import de.darksoon.radiowave.core.model.PlayerState
  * user has swiped away.
  *
  * So: at once while the radio plays (also while it rebuffers or changes station), never during
- * a start until sound is there, and while paused only where someone sees the buttons. After a
- * failed start or a stop the same rule as for a pause applies, but only once things have
- * settled: whoever started the radio has taken its notification down again, no retry is running
- * and Media3 knows the final state. Anything still held back follows as soon as the radio
- * plays. Main thread only.
+ * a start until sound is there. Without playback only where someone sees the buttons and only
+ * once things have settled, never on the spot: in the middle of a start the player is stopped
+ * for its new stream and looks paused for a moment, and after a failed start whoever started it
+ * first has to take its notification down. Anything still held back follows as soon as the
+ * radio plays. Main thread only.
  */
 internal class MediaButtonsGate(
     private val playerState: () -> PlayerState,
@@ -49,7 +49,7 @@ internal class MediaButtonsGate(
     /** Playing, loading, error or station changed. */
     fun onPlayerStateChanged() = flush()
 
-    /** Nothing has changed since [recheckLater]: is it over now? */
+    /** A moment has passed since [recheckLater]: is the radio really not starting? */
     fun recheck() = flush(settled = true)
 
     private fun flush(settled: Boolean = false) {
@@ -60,11 +60,10 @@ internal class MediaButtonsGate(
             !starting -> running = false
         }
         if (!pending) return
-        val failedOrStopped = state.currentStation == null || state.error != null
         val allowed = when {
             running -> true
             starting -> false
-            startPending() || (failedOrStopped && !settled) -> {
+            startPending() || !settled -> {
                 recheckLater()
                 false
             }
