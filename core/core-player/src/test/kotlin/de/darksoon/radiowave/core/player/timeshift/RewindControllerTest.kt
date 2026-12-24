@@ -265,16 +265,12 @@ class RewindControllerTest {
         assertTrue(state.behindLiveMs in 58_000L..61_000L)
         assertFalse(state.canGoBack)
 
-        rewind.returnLiveAndCheck()
-        assertEquals(1, connections.get())
-    }
-
-    private fun RewindController.returnLiveAndCheck() {
-        goLive()
+        rewind.goLive()
         receive(1)
         tick()
         assertTrue(state.isLive)
         assertEquals(0L, state.behindLiveMs)
+        assertEquals(1, connections.get())
     }
 
     @Test
