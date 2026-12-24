@@ -217,7 +217,7 @@ internal class TimeshiftSession(
             addTitle(title)
         }
 
-        private fun icyInterval(headers: Map<String?, List<String>>): Int =
+        private fun icyInterval(headers: Map<String, List<String>>): Int =
             headers.entries.firstOrNull { it.key.equals(ICY_INTERVAL_HEADER, ignoreCase = true) }
                 ?.value?.firstOrNull()?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: 0
     }
