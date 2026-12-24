@@ -33,8 +33,8 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
             }
 
             val hasTestSources =
-                layout.projectDirectory.dir("src/test").asFile.exists() ||
-                    layout.projectDirectory.dir("src/androidTest").asFile.exists()
+                listOf("test", "testGithub", "testPlay", "androidTest")
+                    .any { layout.projectDirectory.dir("src/$it").asFile.exists() }
 
             tasks.withType<Test>().configureEach {
                 onlyIf { hasTestSources }

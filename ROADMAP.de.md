@@ -39,10 +39,6 @@ Diese Roadmap ist fuer GitHub gedacht und zeigt den oeffentlichen Produktstatus 
 - Android-Auto-Low-Load-Verhalten automatisch waehrend Verbindung
 - Android-Auto-Qualitaetsbegrenzung in den Einstellungen fuer Car-Sessions konfigurierbar
 - Erststart-Info-Dialog integriert
-- In-App-Updateflow ueber GitHub Releases
-- Update-Settings mit Popup-Toggle, Auto-Check-Toggle, manueller Pruefung und Versionsstatus
-- Live-Download-Fortschritt fuer Updates
-- Stable/Beta-Updatekanal
 - Manueller Signed-Release-Workflow mit Versionspflege in `gradle.properties`
 - Release-/Distributions-Split fuer GitHub-APK (`github`) und Play-Store-AAB (`play`)
 - Android-Auto-Dev-Mode-Anleitung in App und Doku verlinkt
@@ -72,7 +68,8 @@ Diese Roadmap ist fuer GitHub gedacht und zeigt den oeffentlichen Produktstatus 
 - Accessibility-Labels fuer interaktive Icons in Browse und Favorites ergaenzt
 - Automotive-Modus hat jetzt Vorrang vor Timeshift-Guard, reduziert Akku-Verbrauch im Auto
 - WiFi-Lock-Typ von High-Perf auf Standard reduziert (genuegt fuer Audio-Streaming)
-- GitHub-Updater und What's-New-Dialog entfernt — nur noch Play Store
+- Erster In-App-Updater (lud und installierte APKs von GitHub, mit Beta-Kanal) und sein What's-New-Dialog entfernt
+- Leiste "Neue Version" auf der Startseite und "Neu in dieser Version" nach einem Update (1.0.25): Google-Play-In-App-Update in der Play-Ausgabe; die GitHub-Ausgabe verweist nur auf die Release-Seite und installiert selbst nichts
 - Sichtbarer Player-Error-Banner mit Retry (Netzwerk, kaputter Stream, etc.)
 - Custom-Station-URL-Validierung mit Live-Inline-Feedback
 - Android Auto Auto-Resume bei aktivem Telefonat oder Klingeln unterdrueckt

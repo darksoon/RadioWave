@@ -56,9 +56,26 @@
     <string name="alarm_screen_title">Radiowecker</string>
     <string name="alarm_screen_starting">Sender wird gestartet …</string>
     <string name="alarm_screen_playing">Guten Morgen! Dein Radiowecker spielt.</string>
-    <string name="alarm_screen_tone">Der Sender war nicht erreichbar, stattdessen klingelt der Weckton.</string>
     <string name="alarm_screen_snooze">Schlummern · %1$d Min.</string>
     <string name="alarm_screen_off">Ausschalten</string>
     <string name="tile_playing">Spielt</string>
     <string name="tile_paused">Pausiert</string>
+    <!-- Freiwilliger Absturzbericht, Frage beim nächsten Start. -->
+    <string name="crash_report_title">RadioWave wurde unerwartet beendet</string>
+    <string name="crash_report_body">Möchtest du einen Bericht senden? Er hilft, den Fehler zu finden. Er enthält dein Handymodell, die App-Version und technische Angaben, aber keine Sender, Suchbegriffe oder Adressen.</string>
+    <plurals name="crash_report_several">
+        <item quantity="one">%1$d Bericht wartet.</item>
+        <item quantity="other">%1$d Berichte warten. Sie werden zusammen gesendet oder gelöscht.</item>
+    </plurals>
+    <string name="crash_report_view">Bericht ansehen</string>
+    <string name="crash_report_view_title">Das wird gesendet</string>
+    <string name="crash_report_view_back">Zurück</string>
+    <string name="crash_report_comment">Was hast du gerade gemacht? (freiwillig)</string>
+    <string name="crash_report_comment_hint">Bitte nichts Persönliches · %1$d/%2$d</string>
+    <string name="crash_report_send">Senden</string>
+    <string name="crash_report_discard">Nicht senden</string>
+    <string name="crash_report_sent">Danke! Der Bericht ist gesendet.</string>
+    <string name="crash_report_rejected">Dieser Bericht ist nicht auswertbar und wurde gelöscht. Trotzdem danke!</string>
+    <string name="crash_report_failed">Das hat nicht geklappt. Der Bericht bleibt gespeichert, bitte versuche es später noch einmal.</string>
+    <string name="crash_report_full">Heute können keine Berichte mehr angenommen werden. Der Bericht bleibt gespeichert, bitte versuche es morgen noch einmal.</string>
 </resources>

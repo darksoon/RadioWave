@@ -31,6 +31,8 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import dagger.hilt.android.AndroidEntryPoint
+import de.darksoon.radiowave.core.data.crash.CrashRecorder
+import de.darksoon.radiowave.core.data.crash.CrashStep
 import de.darksoon.radiowave.core.data.repository.FavoriteRepository
 import de.darksoon.radiowave.core.data.repository.RecentRepository
 import de.darksoon.radiowave.core.data.repository.SaveSongResult
@@ -45,6 +47,8 @@ import de.darksoon.radiowave.core.model.voice.StationNameMatcher
 import de.darksoon.radiowave.core.model.voice.StationNameNormalizer
 import de.darksoon.radiowave.core.model.voice.VoiceSearchRequest
 import de.darksoon.radiowave.core.model.voice.VoiceStationRanker
+import de.darksoon.radiowave.core.player.ForegroundObligation
+import de.darksoon.radiowave.core.player.PlaybackServiceIntents
 import de.darksoon.radiowave.core.player.PlayerController
 import de.darksoon.radiowave.core.player.RadioPlayerManager
 import de.darksoon.radiowave.core.player.StreamQualityResolver
@@ -154,6 +158,7 @@ class RadioWaveAutoService : MediaLibraryService() {
             isAutomotiveSession = { automotiveSessionActive },
             notificationChannelId = NOTIFICATION_CHANNEL_ID,
             notificationId = NOTIFICATION_ID,
+            onForegroundEntered = ::onForegroundEntered,
         )
     }
 
@@ -221,6 +226,12 @@ class RadioWaveAutoService : MediaLibraryService() {
     // Used to distinguish "user left the car" (pause playback) from an ordinary
     // phone-side controller disconnect during normal phone playback (do nothing).
     private var automotiveSessionActive = false
+        set(value) {
+            if (field != value) {
+                CrashRecorder.step(if (value) CrashStep.AUTO_CONNECTED else CrashStep.AUTO_DISCONNECTED)
+            }
+            field = value
+        }
     // The song that is on and whether it is saved, for the bookmark button. Main thread only.
     private var songBookmark: SongBookmark? = null
     private val songBookmarkGuard = SongBookmarkDoubleTapGuard(SystemClock::elapsedRealtime)
@@ -233,6 +244,20 @@ class RadioWaveAutoService : MediaLibraryService() {
         recheckLater = ::recheckMediaButtonsLater,
     )
     private var mediaButtonsRecheck: Job? = null
+    private val foregroundStartGuard = ForegroundStartGuard(
+        scope = serviceScope,
+        nowMs = SystemClock::elapsedRealtime,
+        starting = {
+            val state = playerController.playerState.value
+            isExternalStartPending() || state.isLoading || state.isBuffering
+        },
+        notificationShowing = ::isMediaNotificationShowing,
+        requestUpdate = { triggerNotificationUpdate() },
+        leaveForeground = {
+            androidx.core.app.ServiceCompat.stopForeground(this, androidx.core.app.ServiceCompat.STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        },
+    )
     // The car's own "play" right after connecting only resumes with autoplay enabled (MA-1).
     private val carConnectPlayGuard = CarConnectPlayGuard(SystemClock::elapsedRealtime)
     // elapsedRealtime of the last disconnect-triggered pause — see onDisconnected and
@@ -263,7 +288,11 @@ class RadioWaveAutoService : MediaLibraryService() {
         }
     }
 
+    /** The last thing Media3 wanted; only changes are a step in a crash report. */
+    private var media3WantsForeground: Boolean? = null
+
     override fun onCreate() {
+        CrashRecorder.step(CrashStep.RADIO_SERVICE_CREATED)
         super.onCreate()
         // Unified Media3 service for BOTH phone notification AND Android Auto.
         // We no longer pre-disable a phone-side notification because Media3's own
@@ -321,6 +350,12 @@ class RadioWaveAutoService : MediaLibraryService() {
                 .setNotificationId(NOTIFICATION_ID)
                 .build()
         )
+        if (isDebuggable) {
+            ForegroundDebug.property(ForegroundDebug.PROPERTY_TIMEOUT_MS)?.toLongOrNull()?.let { timeoutMs ->
+                setForegroundServiceTimeoutMs(timeoutMs)
+                ForegroundDebug.log("Media3 foreground timeout: $timeoutMs ms")
+            }
+        }
         // Push live setting changes into the phone notification buttons —
         // only re-emit when the notificationShow* flags actually change,
         // to avoid IPC churn on unrelated toggles like buffer profile.
@@ -352,6 +387,43 @@ class RadioWaveAutoService : MediaLibraryService() {
                 .collect { mediaButtonsGate.onPlayerStateChanged() }
         }
         observeSongBookmark()
+    }
+
+    /** Our own startForeground() for a start from outside succeeded; Media3 follows later. */
+    private fun onForegroundEntered(leaveIfUnused: Boolean) {
+        val provoke = if (isDebuggable) ForegroundDebug.property(ForegroundDebug.PROPERTY_PROVOKE) else null
+        if (provoke != ForegroundDebug.PROVOKE_UNGUARDED) foregroundStartGuard.begin(leaveIfUnused)
+        if (provoke != null) triggerNotificationUpdate()
+    }
+
+    /**
+     * The one place all of Media3's notification updates pass, and with them its decision to
+     * leave the foreground: see [ForegroundStartGuard].
+     */
+    override fun onUpdateNotificationAsync(
+        session: MediaSession,
+        startInForegroundRequired: Boolean,
+    ): ListenableFuture<Void?> {
+        val allowed = foregroundStartGuard.allowUpdate(startInForegroundRequired)
+        if (isDebuggable) {
+            val player = session.player
+            ForegroundDebug.log(
+                "update foreground=$startInForegroundRequired ${if (allowed) "passed" else "held back"} " +
+                    "playWhenReady=${player.playWhenReady} state=${player.playbackState} by ${ForegroundDebug.callers()}",
+            )
+        }
+        if (!allowed) return Futures.immediateVoidFuture()
+        if (media3WantsForeground != startInForegroundRequired) {
+            media3WantsForeground = startInForegroundRequired
+            CrashRecorder.step(
+                if (startInForegroundRequired) {
+                    CrashStep.RADIO_MEDIA3_WANTS_FOREGROUND
+                } else {
+                    CrashStep.RADIO_MEDIA3_WANTS_BACKGROUND
+                },
+            )
+        }
+        return super.onUpdateNotificationAsync(session, startInForegroundRequired)
     }
 
     /** Keeps the bookmark button on the current song; also after saving or removing it in the app. */
@@ -475,7 +547,17 @@ class RadioWaveAutoService : MediaLibraryService() {
         return mediaLibrarySession
     }
 
+    private fun startStep(intent: android.content.Intent?): CrashStep = when {
+        intent == null -> CrashStep.RADIO_SERVICE_START_SYSTEM
+        intent.action == PlaybackServiceIntents.ACTION_APP_START -> CrashStep.RADIO_SERVICE_START_APP
+        intent.action == android.content.Intent.ACTION_MEDIA_BUTTON -> CrashStep.RADIO_SERVICE_START_MEDIA_BUTTON
+        radioAlarmRequests.isAlarmRequest(intent) -> CrashStep.RADIO_SERVICE_START_ALARM
+        widgetPlaybackRequests.isWidgetRequest(intent) -> CrashStep.RADIO_SERVICE_START_WIDGET
+        else -> CrashStep.RADIO_SERVICE_START_OTHER
+    }
+
     override fun onStartCommand(intent: android.content.Intent?, flags: Int, startId: Int): Int {
+        CrashRecorder.step(startStep(intent))
         val isColdStart = awaitingFirstStartCommand
         awaitingFirstStartCommand = false
         if (intent != null && radioAlarmRequests.isAlarmRequest(intent)) {
@@ -502,8 +584,12 @@ class RadioWaveAutoService : MediaLibraryService() {
         // sticky service on its own (null intent), so the key arrives as a later command.
         // An empty player means nothing to resume through Media3 either way.
         val playerEmpty = isSessionPlayerEmpty()
-        if ((isColdStart || playerEmpty) && intent != null && isPlayKeyIntent(intent)) {
+        val resumes = (isColdStart || playerEmpty) && intent != null && ForegroundObligation.isPlayKey(intent) &&
             handleMediaButtonStart(startId)
+        // Every other command that may be a foreground start: Android wants startForeground()
+        // even if nothing will play (audio focus refused, Wi-Fi only, nothing to do).
+        if (!resumes && ForegroundObligation.mayBeOwed(intent) && !ForegroundObligation.isInForeground(this)) {
+            widgetPlaybackRequests.enterForeground(justInCase = true)
         }
         return super.onStartCommand(intent, flags, startId)
     }
@@ -528,10 +614,11 @@ class RadioWaveAutoService : MediaLibraryService() {
      * playback resumption can legitimately end with nothing playing (no station, Wi-Fi-only
      * lock, audio focus refused). Same rule as for widget taps: go foreground right away and
      * leave the foreground again if nothing started within [MEDIA_BUTTON_START_WINDOW_MS].
+     * False if something plays already: nothing done here.
      */
-    private fun handleMediaButtonStart(startId: Int) {
-        if (isAnythingStartingOrPlaying()) return
-        if (!widgetPlaybackRequests.enterForeground()) return
+    private fun handleMediaButtonStart(startId: Int): Boolean {
+        if (isAnythingStartingOrPlaying()) return false
+        if (!widgetPlaybackRequests.enterForeground()) return true
         // Start the station ourselves. On a cold start the key reaches Media3 before its
         // notification controller is connected; Media3 then hands it to the platform session,
         // whose legacy PlaybackState does not advertise ACTION_PLAY, so the framework drops it
@@ -565,6 +652,7 @@ class RadioWaveAutoService : MediaLibraryService() {
             stopSelf(startId)
             logInfo("Media button start: nothing playing after ${MEDIA_BUTTON_START_WINDOW_MS} ms, left foreground")
         }
+        return true
     }
 
     /** Cold-start media key: same rules as [RadioWaveLibraryCallback.onPlaybackResumption]. */
@@ -597,20 +685,6 @@ class RadioWaveAutoService : MediaLibraryService() {
         if (activePlaybackStartJob?.isActive == true) return
         logInfo("Media button start: resuming '${station.name}'")
         startStationPlayback(station)
-    }
-
-    /** The keys [RadioWaveMediaButtonReceiver] turns into a foreground start (play-type only;
-     *  Media3 also routes its own notification buttons through ACTION_MEDIA_BUTTON). */
-    private fun isPlayKeyIntent(intent: android.content.Intent): Boolean {
-        if (intent.action != android.content.Intent.ACTION_MEDIA_BUTTON) return false
-        val keyEvent = androidx.core.content.IntentCompat.getParcelableExtra(
-            intent,
-            android.content.Intent.EXTRA_KEY_EVENT,
-            android.view.KeyEvent::class.java,
-        ) ?: return false
-        return keyEvent.keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PLAY ||
-            keyEvent.keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
-            keyEvent.keyCode == android.view.KeyEvent.KEYCODE_HEADSETHOOK
     }
 
     private fun de.darksoon.radiowave.core.model.PlayerState.isStartingOrPlaying(): Boolean =
@@ -725,6 +799,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         // Not a swipe: the invisible shortcut/tile trampoline finished and its own task
         // (excluded from recents) went away — right after it started playback here.
         if (de.darksoon.radiowave.core.player.PlaybackServiceIntents.isTrampolineTask(rootIntent)) return
+        CrashRecorder.step(CrashStep.APP_SWIPED_AWAY)
         if (podcastPresented) {
             // An episode behaves like in its own service: save, keep playing if it plays.
             podcastPlayer.saveProgress()
@@ -740,6 +815,7 @@ class RadioWaveAutoService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        CrashRecorder.step(CrashStep.RADIO_SERVICE_DESTROYED)
         mediaButtonStartWatchdog?.cancel()
         neighborPreloadScheduler.stop()
         radioAlarmRequests.release()
@@ -1020,7 +1096,7 @@ class RadioWaveAutoService : MediaLibraryService() {
             controllerInfo: MediaSession.ControllerInfo,
             intent: android.content.Intent,
         ): Boolean {
-            if (!isPlayKeyIntent(intent)) return super.onMediaButtonEvent(session, controllerInfo, intent)
+            if (!ForegroundObligation.isPlayKey(intent)) return super.onMediaButtonEvent(session, controllerInfo, intent)
             val keyEvent = androidx.core.content.IntentCompat.getParcelableExtra(
                 intent,
                 android.content.Intent.EXTRA_KEY_EVENT,
@@ -2330,8 +2406,8 @@ class RadioWaveAutoService : MediaLibraryService() {
          *  foreground again (covers RESUMPTION_START_WAIT_MS plus Media3's own handling). */
         const val MEDIA_BUTTON_START_WINDOW_MS = 15_000L
         const val DANGLING_PLAY_CLEAR_DELAY_MS = 500L
-        /** After a failed start or stop, before held back buttons are sent (see MediaButtonsGate). */
-        const val MEDIA_BUTTONS_SETTLE_MS = 1_000L
+        /** Without playback, before changed buttons are sent (see MediaButtonsGate). */
+        const val MEDIA_BUTTONS_SETTLE_MS = 500L
         /** One episode start per media key: both cold-start paths may fire within this time. */
         const val EPISODE_START_GATE_MS = 10_000L
         const val SEARCH_REMOTE_TIMEOUT_MS = 3500L

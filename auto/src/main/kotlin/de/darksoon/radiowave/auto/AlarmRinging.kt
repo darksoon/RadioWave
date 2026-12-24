@@ -38,7 +38,13 @@ object AlarmRinging {
         TONE,
     }
 
-    data class State(val phase: Phase, val stationName: String?, val snoozeMinutes: Int)
+    data class State(
+        val phase: Phase,
+        val stationName: String?,
+        val snoozeMinutes: Int,
+        /** Only for [Phase.TONE]. */
+        val toneCause: AlarmToneCause = AlarmToneCause.UNREACHABLE,
+    )
 
     private val mutableState = MutableStateFlow<State?>(null)
     val state: StateFlow<State?> = mutableState.asStateFlow()

@@ -60,7 +60,7 @@ Die oeffentliche Roadmap liegt in [ROADMAP.de.md](./ROADMAP.de.md).
 - Erinnerungen an Sendungen: Benachrichtigung mit „Jetzt hören“ zur gewählten Zeit, einmalig oder wöchentlich
 - Kostenlose EQ-Presets (Bass-Boost, Höhen-Boost, Stimme) — keine Paywall
 - Backup/Wiederherstellung von Favoriten und gemerkten Titeln (JSON) und Sender-Bulk-Import aus M3U/PLS-Playlists
-- Lokaler Crash-Report mit Export/Share und vorbereiteter GitHub-Issue-Erstellung
+- Freiwillige Absturzberichte: Nachfrage nach einem Absturz, gesendet nur mit deinem Tippen; auch zum Teilen oder fuer ein GitHub-Issue
 
 ## Screenshots
 
@@ -205,7 +205,7 @@ Unter `Actions -> Manual Android Build -> Run workflow`.
 - Signierte Releases entstehen ueber `Actions -> Release Build`
 - Der Workflow:
   - aktualisiert `app.versionName` und `app.versionCode`
-  - baut eine signierte Play-APK plus ein Play-Store-App-Bundle (`.aab`)
+  - baut eine signierte APK der GitHub-Ausgabe plus ein Play-Store-App-Bundle (`.aab`)
   - erstellt Tag und GitHub Release
   - haengt Release-Artefakte inklusive nativer Debug-Symbole fuer die Play Console an
 - Die Workflows sind fuer die GitHub-Actions-Node-24-Umstellung vorbereitet (`actions/checkout@v5`)
@@ -219,7 +219,7 @@ Unter `Actions -> Manual Android Build -> Run workflow`.
 - Zurueckspulen (Opt-in, standardmaessig aus) haelt die letzten 15, 30 oder 60 Minuten des laufenden Senders im Cache-Ordner der App (hoechstens etwa 40, 80 oder 160 MB). Der Puffer wird bei Senderwechsel, Stopp und App-Start geloescht und laesst sich weder speichern noch teilen; es ist keine Aufnahmefunktion
 - Die Hoerstatistik (Opt-in, standardmaessig aus) wird nur auf dem Geraet gezaehlt und gespeichert: Zeit je Sender und Tag, Lieder und Interpreten. Sie ist nicht Teil der Favoriten-Sicherung und verlaesst das Geraet nur als Text, den du selbst teilst. Nach etwa 13 Monaten werden Lieder geloescht und Zeiten je Monat und Wochentag zusammengefasst; „Alles löschen“ auf der Statistikseite entfernt alles
 - Songtitel von Pixel „Now Playing“ (Opt-in, nur Pixel): Mit erteiltem Benachrichtigungszugriff liest RadioWave nur den Titel der „Now Playing“-Benachrichtigung (Titel und Interpret) und verwirft alle anderen Benachrichtigungen ungelesen; Benachrichtigungen werden nie gespeichert, RadioWave nutzt kein Mikrofon. Ein erkannter Song wird danach wie ein Sendertitel behandelt: im Titelverlauf gespeichert, falls der an ist, und fuer das Cover an die iTunes Search API gesendet, falls „Cover online suchen“ an ist
-- Crash-Reports werden nur lokal gespeichert und nur aktiv vom Nutzer geteilt
+- Absturzberichte: Wurde die App unerwartet beendet, fragt sie beim naechsten Start, ob ein Bericht gesendet werden soll. Ohne dein Tippen geht nichts raus, „Bericht ansehen“ zeigt vorher genau den Text, „Nicht senden“ loescht ihn. Ein Bericht enthaelt eine zufaellige ID nur fuer diesen Bericht, App-Version, Android-Version, Handymodell, Art des Fehlers mit technischer Spur, die letzten Schritte als feste Woerter (etwa `PLAY` oder `NETWORK_LOST`), ob gerade etwas lief oder die App offen war, die Stunde und das, was du selbst dazuschreibst. Den Text einer Fehlermeldung enthaelt er nur, wenn es eine bekannte von Android oder den Bibliotheken ist, sonst nur die Art des Fehlers; Adressen, Dateinamen und Texte in Anfuehrungszeichen werden entfernt. Auf dem Geraet bleiben hoechstens drei Berichte, hoechstens 30 Tage. Einstellungen -> Datenschutz & Daten -> „Nach Abstürzen fragen“ schaltet das ab; dann wird keiner gespeichert
 - „Nur auf dem Geraet“ hat eine Ausnahme, die du selbst ausloest: Beim direkten Umzug auf ein neues Handy kann Android die App-Daten mitnehmen (ohne die letzten Suchbegriffe). Das Cloud-Backup ist abgeschaltet
 
 Eine Internetradio-App muss mit dem Internet sprechen. Das sind alle Verbindungen, die RadioWave aufbaut:
@@ -239,6 +239,9 @@ Eine Internetradio-App muss mit dem Internet sprechen. Das sind alle Verbindunge
 | Homepage des Senders (Ersatz fuer fehlende Logos) | Nur wenn ein angezeigter Sender im Verzeichnis kein Logo hat oder es nicht laedt; hoechstens einmal pro Sender in 30 Tagen (3 Tage, wenn nichts gefunden wurde), nicht ueber mobile Daten, wenn die Wiedergabe nur ueber WLAN erlaubt ist | Eine Anfrage an die im Verzeichniseintrag genannte Homepage (bis 512 KB HTML) und danach an das dort gefundene Symbol (IP-Adresse, User-Agent `RadioWave/1.0`); nur oeffentliche Internetadressen werden kontaktiert | Einstellungen -> Datenschutz & Daten -> „Fehlende Senderlogos auf der Sender-Website suchen“ |
 | Google Cast (Google-Play-Dienste, Default Media Receiver) | Das Cast-SDK startet zusammen mit der App; Geraete werden beim Oeffnen des Cast-Dialogs oder beim Casten gesucht | Anonymisierte Nutzungsdaten des SDK an Google (wann genau, bestimmt Google); Geraetesuche im lokalen Netz; beim Casten gehen Stream-URL, Sendername und Logo-URL an das Cast-Geraet, das sich dann selbst mit dem Stream-Server verbindet | Casten: nicht nutzen. Nutzungsdaten: kein Schalter vorhanden |
 | Deine Musik-App (standardmaessig Spotify `open.spotify.com`; oder `music.youtube.com`, `www.deezer.com`, `music.apple.com`, `music.amazon.com`) | Nur beim Antippen der Titelsuche im Player oder neben einem gemerkten oder zuletzt gespielten Titel | Oeffnet einen Suchlink mit Interpret und Titel in der App des Dienstes oder im Browser; vor dem Antippen wird nichts gesendet | Nicht antippen; Dienst in den Einstellungen waehlbar |
+| Absturzbericht (`radiowave.sven-neurath.de`, bei Cloudflare) | Nur wenn du nach einem Absturz auf „Senden“ tippst | Der Bericht, wie ihn „Bericht ansehen“ zeigt (und deine IP-Adresse, die nicht gespeichert wird); dort nach 90 Tagen geloescht | „Nicht senden“ tippen oder Einstellungen -> Datenschutz & Daten -> „Nach Abstürzen fragen“ |
+| Google Play (Hinweis auf neue Versionen, nur die Ausgabe aus Google Play) | Beim Oeffnen der App, ausser der Hinweis ist aus; das Update selbst erst nach Tippen auf „Aktualisieren“ | RadioWave fragt den Play Store auf deinem Geraet. Laut Google erfasst die Play-Bibliothek Geraete-Metadaten, die App-Version und die installierten Module, um festzustellen, ob es ein Update gibt und wie gross es ist | Einstellungen -> Über RadioWave & Support -> „Auf neue Versionen hinweisen“ |
+| GitHub-API (`api.github.com`, Hinweis auf neue Versionen, nur die APK von GitHub) | Beim Oeffnen der App, hoechstens einmal am Tag | Eine normale Anfrage nach dem neuesten Release (IP-Adresse, User-Agent `RadioWave/1.0`); weder deine Version noch eine Kennung | Einstellungen -> Über RadioWave & Support -> „Auf neue Versionen hinweisen“ |
 | GitHub | Nur beim Antippen eines GitHub-Links oder von „GitHub-Issue oeffnen“ | Was du dort selbst absendest | Nicht antippen |
 | dontkillmyapp.com | Nur beim Antippen von „Schritt-für-Schritt-Anleitung“ auf der Seite „Hintergrund & Wecker“ | Oeffnet die Anleitung fuer deinen Handyhersteller im Browser; ausser dem Seitenabruf wird nichts gesendet | Nicht antippen |
 

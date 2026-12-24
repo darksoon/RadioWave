@@ -3,8 +3,10 @@
 package de.darksoon.radiowave.core.player
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Build
 import android.os.Handler
 import android.util.Log
 import androidx.annotation.OptIn
@@ -44,16 +46,44 @@ object AlarmSpeakerRoute {
     @Volatile
     private var appContext: Context? = null
 
-    /** True while the speaker is preferred for the alarm. */
+    /** Which output to ask for; kept for a rebuilt player. */
+    private var pickOutput: (Context) -> AudioDeviceInfo? = ::builtInSpeaker
+
+    /** True while [followMedia] is in effect (not the user's choice of the speaker). */
+    private var followsMedia = false
+
+    /** True while an output is preferred for the alarm. */
     val isActive: Boolean get() = appContext != null
 
     /** Returns true when the speaker preference was set on [player]. Main thread. */
-    @OptIn(UnstableApi::class)
     fun apply(context: Context, player: Player?): Boolean {
+        followsMedia = false
+        pickOutput = ::builtInSpeaker
+        return prefer(context, player)
+    }
+
+    /**
+     * For the station as an alarm sound ([AlarmSound]) without "Wake over the speaker": Android
+     * would play it on the speaker as well as on the headphones. Asks for the headphones or
+     * Bluetooth device alone, like the media sound before. False when none is connected.
+     */
+    fun followMedia(context: Context, player: Player?): Boolean {
+        followsMedia = true
+        pickOutput = ::externalMediaOutput
+        return prefer(context, player)
+    }
+
+    /** The station is a media sound again and follows Android's routing by itself. */
+    fun releaseMediaRoute() {
+        if (followsMedia) release()
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun prefer(context: Context, player: Player?): Boolean {
         val exo = player as? ExoPlayer ?: return false
-        val speaker = builtInSpeaker(context) ?: return false
+        val output = pickOutput(context) ?: return false
         return runCatching {
-            exo.setPreferredAudioDevice(speaker)
+            exo.setPreferredAudioDevice(output)
             appContext = context.applicationContext
             exo.currentMediaItem?.mediaId?.takeIf { it.isNotEmpty() }?.let { mediaId = it }
             if (route?.player !== exo) {
@@ -63,14 +93,14 @@ object AlarmSpeakerRoute {
                 route = Route(exo, listener)
             }
             true
-        }.onFailure { Log.w(LOG_TAG, "Could not route the alarm to the speaker", it) }
+        }.onFailure { Log.w(LOG_TAG, "Could not route the alarm", it) }
             .getOrDefault(false)
     }
 
     /** A new player replaced the old one: keep the speaker preference while it is wanted. */
     fun onPlayerCreated(player: Player) {
         val context = appContext ?: return
-        apply(context, player)
+        prefer(context, player)
     }
 
     /** The alarm's station ended (any way): the player follows Android's routing again. */
@@ -78,6 +108,7 @@ object AlarmSpeakerRoute {
     fun release() {
         appContext = null
         mediaId = null
+        followsMedia = false
         val current = route ?: return
         route = null
         val reset = Runnable {
@@ -112,6 +143,17 @@ object AlarmSpeakerRoute {
             val alarmId = mediaId
             if (alarmId == null) mediaId = id else if (id != alarmId) release()
         }
+    }
+
+    private fun externalMediaOutput(context: Context): AudioDeviceInfo? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        val media = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            .build()
+        return runCatching {
+            context.getSystemService(AudioManager::class.java)?.getAudioDevicesForAttributes(media)
+        }.getOrNull()?.firstOrNull { it.type != AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
     }
 
     private fun builtInSpeaker(context: Context): AudioDeviceInfo? =

@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -79,6 +80,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.res.stringResource
@@ -95,7 +97,10 @@ import androidx.annotation.StringRes
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -106,6 +111,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dagger.hilt.android.AndroidEntryPoint
 import de.darksoon.radiowave.core.cast.CastManager
+import de.darksoon.radiowave.core.data.crash.CrashRecorder
+import de.darksoon.radiowave.core.data.crash.CrashStep
+import de.darksoon.radiowave.core.data.update.AppUpdates
+import de.darksoon.radiowave.core.data.update.WhatsNew
 import de.darksoon.radiowave.core.model.AppSettings
 import de.darksoon.radiowave.core.model.PlayerState
 import de.darksoon.radiowave.core.player.MissedAlarms
@@ -131,6 +140,8 @@ import de.darksoon.radiowave.R
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
@@ -139,6 +150,12 @@ class MainActivity : AppCompatActivity() {
 
     @javax.inject.Inject
     lateinit var voicePlayIntentHandler: VoicePlayIntentHandler
+
+    @javax.inject.Inject
+    lateinit var appUpdates: AppUpdates
+
+    @javax.inject.Inject
+    lateinit var whatsNew: WhatsNew
 
     private var shortcutTarget by mutableStateOf<String?>(null)
     private var shortcutRequestNonce by mutableIntStateOf(0)
@@ -227,6 +244,8 @@ class MainActivity : AppCompatActivity() {
                         shortcutRequestNonce = shortcutRequestNonce,
                         onShortcutConsumed = { shortcutTarget = null },
                         castManager = castManager,
+                        appUpdates = appUpdates,
+                        whatsNew = whatsNew,
                     )
                 }
             }
@@ -604,6 +623,8 @@ fun RadioWaveMainScreen(
     shortcutRequestNonce: Int = 0,
     onShortcutConsumed: () -> Unit = {},
     castManager: CastManager,
+    appUpdates: AppUpdates,
+    whatsNew: WhatsNew,
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
@@ -668,6 +689,24 @@ fun RadioWaveMainScreen(
         }
     }
 
+    // "New version" hint on Home: looks when the app is opened, not before the introduction is done.
+    val updateHint by appUpdates.hint.collectAsStateWithLifecycle(initialValue = null)
+    val updateScope = rememberCoroutineScope()
+    val activity = LocalActivity.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(showOnboarding, lifecycle) {
+        if (showOnboarding) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            try {
+                appUpdates.refresh()
+                awaitCancellation()
+            } finally {
+                // Turning the device is not leaving the app.
+                if (activity?.isChangingConfigurations != true) appUpdates.onAppLeft()
+            }
+        }
+    }
+
     BackHandler(enabled = showFullscreenPlayer) {
         showFullscreenPlayer = false
     }
@@ -691,6 +730,21 @@ fun RadioWaveMainScreen(
     val isPodcastRoute = currentDestination
         ?.hierarchy
         ?.any { destination -> destination.route == PODCASTS_ROUTE } == true
+
+    val screenStep = when {
+        showFullscreenPlayer -> CrashStep.SCREEN_PLAYER
+        isCarRoute -> CrashStep.SCREEN_CAR_MODE
+        isPodcastRoute -> CrashStep.SCREEN_PODCASTS
+        isSettingsRoute -> CrashStep.SCREEN_SETTINGS
+        else -> when (currentDestination?.route?.substringBefore('?')) {
+            BottomNavItem.Home.route -> CrashStep.SCREEN_HOME
+            BottomNavItem.Browse.route -> CrashStep.SCREEN_BROWSE
+            BottomNavItem.Favorites.route -> CrashStep.SCREEN_FAVORITES
+            LISTENING_STATS_ROUTE -> CrashStep.SCREEN_STATISTICS
+            else -> null
+        }
+    }
+    LaunchedEffect(screenStep) { screenStep?.let(CrashRecorder::step) }
 
     val currentStation = playerState.currentStation
     val showPlayerBar = currentStation != null && !isSettingsRoute && !isPodcastRoute
@@ -893,6 +947,9 @@ fun RadioWaveMainScreen(
                             playerState = effectivePlayerState,
                             onTogglePlayPause = handlePlayPause,
                             onOpenListeningStats = openListeningStats,
+                            updateHint = updateHint,
+                            onUpdate = { activity?.let { updateScope.launch { appUpdates.start(it) } } },
+                            onDismissUpdate = { update -> updateScope.launch { appUpdates.dismiss(update) } },
                             viewModel = homeViewModel,
                         )
                     }
@@ -1063,6 +1120,13 @@ fun RadioWaveMainScreen(
             }
         }
     }
+
+    CrashReportPrompt(canShow = !showOnboarding && !isCarRoute)
+    WhatsNewHost(
+        whatsNew = whatsNew,
+        allowed = !showOnboarding && !showFullscreenPlayer && shortcutTarget == null && lastViewRestoreDone &&
+            (restorableTopLevelRoute == BottomNavItem.Home.route || restorableTopLevelRoute == BottomNavItem.Favorites.route),
+    )
 
     // Request notification permission only after onboarding is done — otherwise the
     // system dialog overlaps the welcome flow, which is jarring.

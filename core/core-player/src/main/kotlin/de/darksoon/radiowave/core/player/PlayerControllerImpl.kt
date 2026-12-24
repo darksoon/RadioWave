@@ -42,6 +42,8 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
+import de.darksoon.radiowave.core.data.crash.CrashRecorder
+import de.darksoon.radiowave.core.data.crash.CrashStep
 import de.darksoon.radiowave.core.data.repository.StationRepository
 import de.darksoon.radiowave.core.model.AppSettings
 import de.darksoon.radiowave.core.model.PlayerError
@@ -299,12 +301,22 @@ class PlayerControllerImpl @Inject constructor(
             handleAudioFocusChange(focusChange)
         }
     }
-    private val audioFocusRequest: AudioFocusRequest by lazy {
+    // Radio alarm on Android 17 (see AlarmSound): the alarm's station, while it plays as an
+    // alarm sound; whether the alarm still rings; and whether the service was started by an
+    // alarm, i.e. without the rights a start by the user gives it.
+    private var alarmSoundStationUuid: String? = null
+    private var isAlarmRinging = false
+    private var isServiceStartedByAlarm = false
+
+    // Same listener, so a request with the other usage replaces the one held.
+    private fun audioFocusRequest(alarmSound: Boolean): AudioFocusRequest =
         AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(
                 PlatformAudioAttributes.Builder()
                     .setContentType(PlatformAudioAttributes.CONTENT_TYPE_MUSIC)
-                    .setUsage(PlatformAudioAttributes.USAGE_MEDIA)
+                    .setUsage(
+                        if (alarmSound) PlatformAudioAttributes.USAGE_ALARM else PlatformAudioAttributes.USAGE_MEDIA,
+                    )
                     .build(),
             )
             // Accept delayed focus: when getting into the car the head-unit audio
@@ -316,9 +328,9 @@ class PlayerControllerImpl @Inject constructor(
             .setWillPauseWhenDucked(true)
             .setOnAudioFocusChangeListener(audioFocusChangeListener)
             .build()
-    }
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
+            CrashRecorder.step(CrashStep.NETWORK_AVAILABLE)
             controllerScope.launch {
                 if (blockPlaybackIfMobileDataForbidden()) return@launch
                 handleDefaultNetworkAvailable(network)
@@ -338,6 +350,7 @@ class PlayerControllerImpl @Inject constructor(
         }
 
         override fun onLost(network: Network) {
+            CrashRecorder.step(CrashStep.NETWORK_LOST)
             controllerScope.launch {
                 networkLossObserved = true
                 defaultNetworkValidated = false
@@ -436,6 +449,12 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
+    private fun playerAudioAttributes(alarmSound: Boolean): AudioAttributes =
+        AudioAttributes.Builder()
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .setUsage(if (alarmSound) C.USAGE_ALARM else C.USAGE_MEDIA)
+            .build()
+
     private fun createPlayer(bufferProfile: String): ExoPlayer {
         val bufferDurations = resolveBufferDurations(bufferProfile)
 
@@ -452,13 +471,7 @@ class PlayerControllerImpl @Inject constructor(
         }
 
         return ExoPlayer.Builder(context, renderersFactory)
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                    .setUsage(C.USAGE_MEDIA)
-                    .build(),
-                false,
-            )
+            .setAudioAttributes(playerAudioAttributes(AlarmSound.inUse), false)
             .setLoadControl(
                 DefaultLoadControl.Builder()
                     .setBufferDurationsMs(
@@ -602,6 +615,7 @@ class PlayerControllerImpl @Inject constructor(
         visualizerTap.setPlaybackActive(false)
         exoPlayer?.release()
         exoPlayer = null
+        CrashRecorder.setPlaying(CrashRecorder.RADIO, false)
         // The Equalizer is attached to the OLD player's audio session, which just died
         // with it — release it now rather than waiting for the new player's
         // onAudioSessionIdChanged to implicitly clean it up via attach()'s own
@@ -632,6 +646,8 @@ class PlayerControllerImpl @Inject constructor(
                     // Paused from outside while waiting for the network.
                     cancelNetworkRetry()
                 }
+                // Not for a phone call: the station goes on afterwards, still without the user.
+                if (!playWhenReady && !shouldResumeAfterAudioFocusGain) leaveAlarmSound()
                 // FIX 2026-11-01 (Review P1-2): Play from steering wheel, Android Auto,
                 // notification or a BT button bypasses togglePlayPause(). Treat it like a
                 // manual resume, otherwise isPermanentPlaybackFailure stays set and every
@@ -647,6 +663,7 @@ class PlayerControllerImpl @Inject constructor(
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                CrashRecorder.setPlaying(CrashRecorder.RADIO, isPlaying)
                 // The spectrum only runs while audio actually plays; the EQ follows the
                 // output route, re-checked periodically while playing.
                 visualizerTap.setPlaybackActive(isPlaying)
@@ -790,6 +807,7 @@ class PlayerControllerImpl @Inject constructor(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                CrashRecorder.step(CrashStep.PLAYER_ERROR)
                 // Only about the rewind buffer (format, storage, lost position): handled there.
                 if (!isStopping && rewind.handleError(error) { restartWithoutRewind() }) return
                 // Error handling:
@@ -2091,12 +2109,14 @@ class PlayerControllerImpl @Inject constructor(
     private suspend fun handleAudioFocusChange(focusChange: Int) {
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS -> {
+                CrashRecorder.step(CrashStep.FOCUS_LOST)
                 holdsAudioFocus = false
                 pausePlaybackForAudioFocus(resumeWhenFocusReturns = false)
                 abandonAudioFocus()
             }
 
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                CrashRecorder.step(CrashStep.FOCUS_LOST)
                 holdsAudioFocus = false
                 pausePlaybackForAudioFocus(resumeWhenFocusReturns = true)
             }
@@ -2111,6 +2131,7 @@ class PlayerControllerImpl @Inject constructor(
             }
 
             AudioManager.AUDIOFOCUS_GAIN -> {
+                CrashRecorder.step(CrashStep.FOCUS_GAINED)
                 holdsAudioFocus = true
                 resumePlaybackAfterAudioFocusGainIfNeeded()
             }
@@ -2167,6 +2188,8 @@ class PlayerControllerImpl @Inject constructor(
         bufferingWatchdogJob?.cancel()
         playbackLostRecoveryJob?.cancel()
         player.volume = if (_playerState.value.isMuted) 0f else 1f
+        // Before the pause: its listener has to know whether playback goes on afterwards.
+        shouldResumeAfterAudioFocusGain = shouldResume
         player.pause()
         unregisterNetworkCallbackIfNeeded()
         shouldResumeAfterAudioFocusGain = shouldResume
@@ -2218,7 +2241,7 @@ class PlayerControllerImpl @Inject constructor(
 
     private enum class AudioFocusResult { GRANTED, DELAYED, FAILED }
 
-    private fun requestAudioFocus(): AudioFocusResult {
+    private fun requestAudioFocus(alarmSound: Boolean = AlarmSound.inUse): AudioFocusResult {
         // Every radio start/resume passes here (app, session, recovery): stop a running
         // podcast first so both never play at once.
         playbackCoordinator.onPlaybackStarting(PlaybackSource.RADIO)
@@ -2229,7 +2252,7 @@ class PlayerControllerImpl @Inject constructor(
         // Android 17 refuses focus to background apps without a while-in-use foreground
         // service (AUDIOFOCUS_REQUEST_FAILED, or an exception in hardening test mode).
         val result = try {
-            manager.requestAudioFocus(audioFocusRequest)
+            manager.requestAudioFocus(audioFocusRequest(alarmSound))
         } catch (error: RuntimeException) {
             logWarning("Audio focus request rejected: ${error.message}")
             AudioManager.AUDIOFOCUS_REQUEST_FAILED
@@ -2244,10 +2267,12 @@ class PlayerControllerImpl @Inject constructor(
             }
             AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> {
                 holdsAudioFocus = false
+                CrashRecorder.step(CrashStep.FOCUS_DELAYED)
                 AudioFocusResult.DELAYED
             }
             else -> {
                 holdsAudioFocus = false
+                CrashRecorder.step(CrashStep.FOCUS_REFUSED)
                 AudioFocusResult.FAILED
             }
         }
@@ -2258,7 +2283,75 @@ class PlayerControllerImpl @Inject constructor(
         val manager = audioManager ?: return
         shouldResumeAfterAudioFocusGain = false
         wasDuckedForAudioFocus = false
-        manager.abandonAudioFocusRequest(audioFocusRequest)
+        manager.abandonAudioFocusRequest(audioFocusRequest(AlarmSound.inUse))
+    }
+
+    override fun enterAlarmSound(stationUuid: String) {
+        if (!AlarmSound.isNeeded) return
+        alarmSoundStationUuid = stationUuid
+        isAlarmRinging = true
+        isServiceStartedByAlarm = true
+        if (AlarmSound.inUse) return
+        AlarmSound.inUse = true
+        exoPlayer?.setAudioAttributes(playerAudioAttributes(alarmSound = true), false)
+    }
+
+    override fun onAlarmOver() {
+        isAlarmRinging = false
+        tryLeaveAlarmSound()
+    }
+
+    override fun onAppVisible() {
+        if (!isAlarmRinging) tryLeaveAlarmSound()
+        if (!isServiceStartedByAlarm) return
+        isServiceStartedByAlarm = false
+        // Started again while the app is visible, the service may play media sound from now
+        // on, also after the app is left.
+        if (isForegroundServiceRunning) {
+            CrashRecorder.step(CrashStep.ASK_RADIO_SERVICE)
+            runCatching { context.startService(PlaybackServiceIntents.appStart(context)) }
+                .onFailure { logWarning("Unable to refresh the playback service: ${it.message}") }
+        }
+    }
+
+    /**
+     * Back to a media sound without a gap in what is heard. Android 17 would silence media
+     * sound here if nobody has touched the phone since the alarm; it tells through the audio
+     * focus. Then the station stays an alarm sound until it is paused or the app is opened.
+     */
+    private fun tryLeaveAlarmSound() {
+        if (!AlarmSound.inUse || shouldResumeAfterAudioFocusGain) return
+        if (exoPlayer?.playWhenReady == true && !isMediaSoundAllowed()) return
+        leaveAlarmSound()
+    }
+
+    private fun isMediaSoundAllowed(): Boolean {
+        val manager = audioManager ?: return true
+        val result = runCatching { manager.requestAudioFocus(audioFocusRequest(alarmSound = false)) }
+            .getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) holdsAudioFocus = true
+        return result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+    }
+
+    private fun leaveAlarmSound() {
+        if (!AlarmSound.inUse) return
+        AlarmSound.inUse = false
+        alarmSoundStationUuid = null
+        isAlarmRinging = false
+        val player = exoPlayer
+        player?.setAudioAttributes(playerAudioAttributes(alarmSound = false), false)
+        AlarmSpeakerRoute.releaseMediaRoute()
+        if (!AlarmSound.restoreVolumeAfterwards) return
+        AlarmSound.restoreVolumeAfterwards = false
+        if (player?.isPlaying == true) {
+            // The last moments of the alarm sound must not jump to the phone's alarm volume.
+            controllerScope.launch {
+                delay(ALARM_SOUND_SETTLE_MS)
+                if (!AlarmSound.inUse) AlarmVolumeStore.restore(context)
+            }
+        } else {
+            AlarmVolumeStore.restore(context)
+        }
     }
 
     private suspend fun ensureStationPoolLoaded(): List<Station> {
@@ -2378,6 +2471,7 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     private suspend fun startPlayback(station: Station) {
+        CrashRecorder.step(CrashStep.STATION_CHANGE)
         // Reset the spectrum and start the failover state afresh.
         visualizerTap.reset()
         rewind.end()
@@ -2407,6 +2501,8 @@ class PlayerControllerImpl @Inject constructor(
 
         if (blockPlaybackIfMobileDataForbidden(station)) return
 
+        // Another station than the alarm's: an ordinary start.
+        if (station.uuid != alarmSoundStationUuid) tryLeaveAlarmSound()
         val focus = requestAudioFocus()
         if (focus == AudioFocusResult.FAILED) {
             _playerState.update {
@@ -2484,6 +2580,7 @@ class PlayerControllerImpl @Inject constructor(
             if (isActive) {
                 pauseForExternalPlayback(markAsUserPaused = true)
             } else {
+                CrashRecorder.step(CrashStep.PLAY)
                 if (blockPlaybackIfMobileDataForbidden()) return
                 val focus = requestAudioFocus()
                 if (focus == AudioFocusResult.FAILED) {
@@ -2528,11 +2625,12 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     private fun pauseForExternalPlayback(markAsUserPaused: Boolean) {
+        CrashRecorder.step(CrashStep.PAUSE)
         playbackGeneration++
         streamFailoverJob?.cancel()
-        val player = exoPlayer ?: return
-        userPausedPlayback = markAsUserPaused
         shouldResumeAfterAudioFocusGain = false
+        val player = exoPlayer ?: return leaveAlarmSound()
+        userPausedPlayback = markAsUserPaused
         wasDuckedForAudioFocus = false
         cancelNetworkRetry()
         reconnectJob?.cancel()
@@ -2543,6 +2641,8 @@ class PlayerControllerImpl @Inject constructor(
         player.pause()
         // Cast, a podcast or the alarm tone takes over, or the car is gone: stop buffering.
         if (!markAsUserPaused) rewind.onPaused(mayBuffer = false)
+        // Also when it was not playing yet (then the listener above has nothing to report).
+        leaveAlarmSound()
         unregisterNetworkCallbackIfNeeded()
         abandonAudioFocus()
         _playerState.update {
@@ -2679,6 +2779,7 @@ class PlayerControllerImpl @Inject constructor(
     override fun sessionPlayer(): Player? = exoPlayer
 
     override fun stop() {
+        CrashRecorder.step(CrashStep.STOP)
         playbackGeneration++
         isStopping = true
         streamFailoverJob?.cancel()
@@ -2701,6 +2802,7 @@ class PlayerControllerImpl @Inject constructor(
         lastPlaybackResumedAtElapsedMs = null
         exoPlayer?.stop()
         rewind.end()
+        leaveAlarmSound()
         playbackBackStack.clear()
         playbackForwardStack.clear()
         unregisterNetworkCallbackIfNeeded()
@@ -2757,6 +2859,8 @@ class PlayerControllerImpl @Inject constructor(
         exoPlayer?.release()
         exoPlayer = null
         rewind.end()
+        CrashRecorder.setPlaying(CrashRecorder.RADIO, false)
+        leaveAlarmSound()
         activeBufferProfile = null
         activeBaseBufferProfile = null
         _playerState.update { PlayerState() }
@@ -2766,16 +2870,17 @@ class PlayerControllerImpl @Inject constructor(
     /**
      * Boot the unified Media3 playback service (the same service that serves Android Auto).
      *
-     * Just calling [ContextCompat.startForegroundService] is NOT enough for Media3:
-     * `MediaSessionService` only promotes itself to foreground (and posts the
-     * [DefaultMediaNotificationProvider] notification) once a [MediaController]
-     * actually binds to the session. Without a bound controller the service is
-     * started but stays in the background — no notification — and on Android 12+
-     * we'd hit `ForegroundServiceDidNotStartInTimeException` after ~5s.
+     * `MediaSessionService` only goes to the foreground (with the media notification) while a
+     * [MediaController] is bound and the player buffers or plays. So bind an in-process
+     * controller as soon as playback starts; it is otherwise unused.
      *
-     * Solution: bind an in-process [MediaController] to the service's session as
-     * soon as phone playback starts. The bind triggers Media3's full foreground
-     * lifecycle; the controller itself is otherwise unused.
+     * Deliberately NOT startForegroundService(): that is a promise to Android to call
+     * startForeground() within seconds, and nobody can keep it here. A quick pause, a stop, an
+     * unusable stream address or audio focus delayed by a phone call mean that Media3 never goes
+     * to the foreground, and Android then kills the app ("did not then call
+     * Service.startForeground()", crash reports of 1.0.19/1.0.20). A plain start makes no
+     * promise. Media3 starts the service as a foreground service itself, together with its
+     * startForeground(), once the player really runs.
      */
     private var phoneNotificationController: androidx.media3.session.MediaController? = null
     private var phoneNotificationControllerFuture:
@@ -2789,13 +2894,13 @@ class PlayerControllerImpl @Inject constructor(
                 context.packageName,
                 UNIFIED_PLAYBACK_SERVICE_CLASS,
             )
-            // 1) Promote the service to "started" so it survives the app being
-            //    backgrounded (display off). A bind-only controller would let
-            //    the system reclaim the service after a few seconds idle.
-            //    Media3 has 5s after startForegroundService to call startForeground;
-            //    the controller bind below triggers that flow.
-            val intent = android.content.Intent().setComponent(componentName)
-            androidx.core.content.ContextCompat.startForegroundService(context, intent)
+            // 1) "Started", so the service survives the app being backgrounded (display off).
+            //    A bind-only controller would let the system reclaim it after a few seconds
+            //    idle. Refused when the app is in the background: then the service that
+            //    asked for this start runs already, or Media3 starts it with the playback.
+            CrashRecorder.step(CrashStep.ASK_RADIO_SERVICE)
+            runCatching { context.startService(PlaybackServiceIntents.appStart(context)) }
+                .onFailure { logWarning("Playback service not started from here: ${it.message}") }
 
             // 2) Bind a MediaController so Media3 sees a live controller and
             //    publishes the foreground notification via the
@@ -2838,8 +2943,8 @@ class PlayerControllerImpl @Inject constructor(
         try {
             // Release the controller first — Media3 sees "no controllers remain"
             // and demotes the service out of foreground, tearing the notification
-            // down. Then explicitly stop the service we started via
-            // startForegroundService so the "started" state is also cleared.
+            // down. Then explicitly stop the service so the "started" state is also
+            // cleared.
             phoneNotificationControllerFuture?.let { future ->
                 androidx.media3.session.MediaController.releaseFuture(future)
             }
@@ -3056,6 +3161,9 @@ class PlayerControllerImpl @Inject constructor(
         const val NETWORK_RETRY_GRACE_MS = 5 * 60_000L
 
         const val MAX_STREAM_TITLE_LENGTH = 500
+
+        /** Until the player has switched from the alarm to the media sound. */
+        const val ALARM_SOUND_SETTLE_MS = 500L
 
         /**
          * Output [AudioDeviceInfo] types that represent an *external* audio route the

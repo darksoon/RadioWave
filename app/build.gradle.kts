@@ -127,4 +127,14 @@ dependencies {
     // App itself uses Icons.* directly, so we add it explicitly here.
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.material.icons.extended)
+
+    // "New version" hint, one source per edition (src/play, src/github).
+    "playImplementation"(libs.play.app.update)
+    "githubImplementation"(libs.kotlinx.serialization.json)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    "testGithubImplementation"(libs.okhttp.mockwebserver)
 }

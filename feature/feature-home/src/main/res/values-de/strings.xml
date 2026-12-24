@@ -30,4 +30,11 @@
     <string name="home_search_hint">Sender und Genres suchen</string>
     <string name="home_your_genres">Deine Genres</string>
     <string name="home_error_load">Die Sender konnten nicht geladen werden. Prüfe deine Internetverbindung.</string>
+    <string name="home_update_available">Neue Version verfügbar</string>
+    <string name="home_update_loading">Neue Version wird geladen …</string>
+    <string name="home_update_ready">Neue Version geladen</string>
+    <string name="home_update_ready_hint">Zum Installieren startet RadioWave neu. Das Radio stoppt dabei.</string>
+    <string name="home_update_action">Aktualisieren</string>
+    <string name="home_update_restart">Jetzt neu starten</string>
+    <string name="home_update_dismiss">Für diese Version nicht mehr zeigen</string>
 </resources>

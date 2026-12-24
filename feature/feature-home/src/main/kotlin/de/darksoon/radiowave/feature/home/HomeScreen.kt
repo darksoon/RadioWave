@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.darksoon.radiowave.core.data.repository.AppSettingsState
+import de.darksoon.radiowave.core.data.update.AvailableUpdate
 import de.darksoon.radiowave.core.model.PlayerState
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.model.duplicateKeyOrUuid
@@ -87,6 +88,8 @@ import de.darksoon.radiowave.core.ui.R as CoreUiR
 import de.darksoon.radiowave.core.ui.components.HomeSkeletonLoader
 import de.darksoon.radiowave.core.ui.components.StationLogoImage
 import de.darksoon.radiowave.core.ui.components.StationNameText
+import de.darksoon.radiowave.core.ui.components.codecLabel
+import de.darksoon.radiowave.core.ui.components.rememberCountryName
 import de.darksoon.radiowave.core.ui.theme.CardBodyStyle
 import de.darksoon.radiowave.core.ui.theme.CardCaptionStyle
 import de.darksoon.radiowave.core.ui.theme.RadioAccent
@@ -110,6 +113,10 @@ fun HomeScreen(
     playerState: PlayerState? = null,
     onTogglePlayPause: (() -> Unit)? = null,
     onOpenListeningStats: () -> Unit = {},
+    // Newer version of the app, or null.
+    updateHint: AvailableUpdate? = null,
+    onUpdate: () -> Unit = {},
+    onDismissUpdate: (AvailableUpdate) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
@@ -154,6 +161,9 @@ fun HomeScreen(
                 onTogglePlayPause = onTogglePlayPause ?: viewModel::togglePlayPause,
                 onRetry = { viewModel.refresh() },
                 onOpenListeningStats = onOpenListeningStats,
+                updateHint = updateHint,
+                onUpdate = onUpdate,
+                onDismissUpdate = onDismissUpdate,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -180,6 +190,9 @@ private fun HomeContent(
     onTogglePlayPause: () -> Unit,
     onRetry: () -> Unit,
     onOpenListeningStats: () -> Unit,
+    updateHint: AvailableUpdate?,
+    onUpdate: () -> Unit,
+    onDismissUpdate: (AvailableUpdate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showCustomize by rememberSaveable { mutableStateOf(false) }
@@ -204,6 +217,16 @@ private fun HomeContent(
         contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp),
     ) {
         item(key = "brand") { HomeHeader() }
+
+        if (updateHint != null) {
+            item(key = "update") {
+                UpdateHint(
+                    update = updateHint,
+                    onUpdate = onUpdate,
+                    onDismiss = { onDismissUpdate(updateHint) },
+                )
+            }
+        }
 
         if (continueStation != null) {
             item(key = "continue") {
@@ -482,8 +505,8 @@ private fun ContinueListeningCard(
                     maxLines = 1,
                 )
                 val details = listOfNotNull(
-                    station.country?.takeUnless { it.isBlank() },
-                    station.codec?.takeUnless { it.isBlank() }?.uppercase(),
+                    rememberCountryName(station.countryCode, station.country),
+                    codecLabel(station.codec),
                     station.bitrate?.takeIf { it > 0 }?.let { "$it kbps" },
                 ).joinToString(" · ")
                 if (details.isNotBlank()) {
@@ -1014,7 +1037,7 @@ private fun RecentStationCard(
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                station.country?.let { country ->
+                rememberCountryName(station.countryCode, station.country)?.let { country ->
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
                         text = country,

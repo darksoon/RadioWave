@@ -2,10 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [1.1.0] – planned
 
 ### Added
 - Rewind (Settings → Playback, off by default): go back up to 15, 30 or 60 minutes in the running station. The player gets a timeline with song marks, 10 seconds back and forward and “Back to LIVE”; “Recently played” starts a song that is still in the window. Title, cover and the bookmark belong to the moment you hear. The last minutes are kept only in the app's cache (at most about 40, 80 or 160 MB, always leaving 300 MB free) and are deleted when you switch or stop the station and at every app start; they cannot be saved or shared. Nothing is downloaded twice. Pausing disconnects as before unless you allow buffering during a pause, which never uses mobile data. Works with MP3 and AAC stations; for others (HLS, Ogg) the player says so. The radio alarm and casting are not included.
+
+## [Unreleased]
+
+### Added
 - Search: recent searches (up to 8, never sent anywhere as a list and left out of cloud backups, removable one by one or all at once), genre tiles and country chips before you type.
 - Search: country, genre and sort order are chips below the search field; they combine freely with the search text and can be removed one by one.
 - Search: a station listed in several qualities is one line; the arrow (or a long press) lets you choose the quality. The chosen stream plays exactly as picked, whatever the quality setting, and stays the choice for that station until the app is closed; another stream is only used if it fails. A choice made on Wi-Fi does not raise your mobile data use later.
@@ -16,12 +20,17 @@ All notable changes to this project will be documented in this file.
 - Choose your music app for the song search (Settings → Appearance & controls): Spotify (default, as before), YouTube Music, Deezer, Apple Music or Amazon Music. The button in the player and next to saved and recently played songs opens the search there; nothing is sent before you tap.
 - Saved songs: save the list as a CSV file for transfer services like TuneMyMusic or Soundiiz, or share it as text. The file is written on the device to the place you pick.
 - The favorites backup now includes your saved songs. Importing adds them to the ones you have; older backups and older app versions keep working with each other's files.
+- Voluntary crash reports: if RadioWave closed unexpectedly, it asks at the next start whether you want to send a report (at most once a day, never in Android Auto or during an alarm). “View report” shows exactly what would be sent: phone model, versions, technical trace and the last steps as fixed words, but no stations, searches or addresses. Nothing is sent without your tap, “Don’t send” deletes it. Settings → Privacy & data → “Ask after a crash” turns it off, and then nothing is stored.
 - Privacy policy: linked in the settings under “Privacy & data” and “About”.
 - Favorites: after removing one, “Undo” brings it back to its place and folder.
+- New versions: a bar on Home tells you when there is one, with “Update” and ✕ (not shown again for that version). Installed from Google Play, the update downloads in the background while the radio keeps playing and is installed when you tap “Restart now”; the APK from GitHub opens the release page in your browser and looks for a new release at most once a day. No notification, no pop-up. Turn it off under Settings → About & support, “Tell me about new versions”.
+- “New in this version”: a short overview once after an update, and anytime under Settings → About & support, “What's new?”.
 
 ### Changed
+- The APK on GitHub is the GitHub edition of the app again (since 1.0.2 it was the Play edition). It has the same signature and installs over the existing one.
 - Search with the locally stored directory: genre and country now cover the whole directory instead of a random part of it, popular stations and those of your country come first, and a cut off list says so (“Over 200 stations”).
 - Search: sorting by country uses the country names in the app language.
+- Home, favourites and car mode show country names in the app language as well, and no “UNKNOWN” where the directory does not know the format.
 - Search: rebuilt so that nothing jumps while you type. The search field stays at the top with the keyboard open, the previous results stay until new ones arrive, and compact lines show more stations above the keyboard with the matching part of the name marked.
 - Search: better order and more hits. The name decides first (same name, beginning of the name, beginning of a word, part of it, similar spelling), popularity and country only after that. “hard base”, “hardbase fm”, the typo “harbase” and “eins live” find their stations, and a genre or country (“Hardstyle”, “Austria”) also finds stations that don't have it in their name.
 - Search: stations hidden because they have no secure connection are now mentioned with their number, and the number of results matches the list.
@@ -34,10 +43,15 @@ All notable changes to this project will be documented in this file.
 - Clearer messages instead of technical ones when a station or the home screen can't be loaded, and consistent words throughout the app.
 
 ### Fixed
+- App closed by Android (“did not then call Service.startForeground()”): starting a station and pausing, stopping or switching right away, an unusable stream address or a phone call at that moment could make Android close the app seconds later. The same applied to “Play” in the notification up to Android 12 when playback was refused.
 - Dead zones: after a longer one the radio now really goes on by itself. It stopped for good after about two minutes when every connection attempt failed at once (tunnel, router restart, airplane mode); now it keeps trying every 15 seconds for about 10 minutes and at once when the network is back, and the player says so. Not if you paused or stopped it, another app plays, or “Wi-Fi only” forbids it; after that time only you start it again.
 - Dead zones: the network was no longer watched after a pause or stop followed by another station, so reconnecting was slower and “Wi-Fi only” could react late.
 - Android Auto, steering wheel and headset keys: “next”, “previous” or a station ending its stream could play one station under the name of another. What you hear and what is shown now always match.
 - Radio alarm: it now also rings when the radio is on but silent (muted, volume at zero) or just reconnecting, and on the phone instead of a television or speaker still connected by Cast (that Cast session is ended).
+- Radio alarm on Android 17: with the app closed and the screen locked, Android refused the station and only the alarm tone rang. The station now plays as an alarm sound there, at the phone's alarm volume instead of the media volume, until you pause it or open the app. Older Android versions work as before.
+- Radio alarm: the message above the alarm tone gives the real reason; “could not be reached” only appears when that is true. A volume the alarm had set comes back even if Android ended the app during the alarm.
+- Widget, tile, shortcuts and “Listen now” of a reminder say so when a station can't be started, instead of doing nothing.
+- Player: the Cast button was black on the dark player when the phone uses light mode.
 - Station logos and podcast covers are loaded at the size they are shown, which saves a lot of memory in lists.
 - A damaged settings file no longer keeps the app from starting: settings start over with their defaults. Damaged saved songs or reminders are reported in the app instead of vanishing silently.
 - Quality setting and fallback streams: of two different stations with the same name in one country (“KISS FM”), the app could play the other one. It now only switches between streams that provably belong to the same station, and otherwise keeps the stored one.

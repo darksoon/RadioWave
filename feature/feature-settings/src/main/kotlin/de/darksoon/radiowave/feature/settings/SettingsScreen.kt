@@ -213,6 +213,7 @@ fun SettingsScreen(
     // der Toast „Verlauf gelöscht“ ist entfallen (String im Build entfernt).
     var showClearHistoryDialog by rememberSaveable { mutableStateOf(false) }
     var showClearSongHistoryDialog by rememberSaveable { mutableStateOf(false) }
+    var showWhatsNew by rememberSaveable { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
 
     // SAF pickers for favorites export/import. Declared unconditionally so the launcher's
@@ -972,6 +973,18 @@ fun SettingsScreen(
             )
         },
         SettingsEntry(
+            key = "ask_after_crash",
+            category = SettingsCategory.PRIVACY,
+            searchTerms = listOf(R.string.settings_ask_after_crash_title, R.string.settings_ask_after_crash_subtitle),
+        ) {
+            SettingToggleRow(
+                title = stringResource(R.string.settings_ask_after_crash_title),
+                subtitle = stringResource(R.string.settings_ask_after_crash_subtitle),
+                checked = settingsFlow.value.askAfterCrash,
+                onCheckedChange = { checked -> viewModel.setAskAfterCrash(checked) },
+            )
+        },
+        SettingsEntry(
             key = "DATA_4",
             category = SettingsCategory.PRIVACY,
             searchTerms = listOf(R.string.settings_insecure_streams_title, R.string.settings_insecure_streams_subtitle),
@@ -1245,6 +1258,29 @@ fun SettingsScreen(
             searchTerms = listOf(R.string.settings_version_label),
         ) {
             InfoTextRow(label = stringResource(R.string.settings_version_label), value = appVersion)
+        },
+        SettingsEntry(
+            key = "whats_new",
+            category = SettingsCategory.INFO,
+            searchTerms = listOf(R.string.settings_whats_new_action, R.string.settings_whats_new_subtitle),
+        ) {
+            LinkRow(
+                title = stringResource(R.string.settings_whats_new_action),
+                subtitle = stringResource(R.string.settings_whats_new_subtitle),
+                onClick = { showWhatsNew = true },
+            )
+        },
+        SettingsEntry(
+            key = "update_hints",
+            category = SettingsCategory.INFO,
+            searchTerms = listOf(R.string.settings_update_hints_title, R.string.settings_update_hints_subtitle),
+        ) {
+            SettingToggleRow(
+                title = stringResource(R.string.settings_update_hints_title),
+                subtitle = stringResource(R.string.settings_update_hints_subtitle),
+                checked = settingsFlow.value.updateHints,
+                onCheckedChange = { checked -> viewModel.setUpdateHints(checked) },
+            )
         },
         SettingsEntry(
             key = "privacy_policy_info",
@@ -1533,6 +1569,11 @@ fun SettingsScreen(
         query = ""
     }
 
+    if (showWhatsNew) {
+        val updatedFrom by viewModel.updatedFrom.collectAsStateWithLifecycle()
+        WhatsNewDialog(updatedFrom = updatedFrom, onDismiss = { showWhatsNew = false })
+    }
+
     if (showClearHistoryDialog) {
         AlertDialog(
             onDismissRequest = { showClearHistoryDialog = false },
@@ -1677,7 +1718,7 @@ private fun categorySummary(
         SettingsCategory.ALARM -> if (settings.alarmEnabled) {
             stringResource(
                 R.string.settings_alarm_summary_on,
-                "%02d:%02d".format(settings.alarmHour, settings.alarmMinute),
+                formatTime(LocalContext.current, settings.alarmHour, settings.alarmMinute),
             )
         } else {
             stringResource(R.string.settings_alarm_summary_off)

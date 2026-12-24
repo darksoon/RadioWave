@@ -25,10 +25,13 @@
     <!-- Home-screen widget start requests (WidgetPlaybackRequests) -->
     <string name="auto_widget_starting">Starting station…</string>
     <string name="auto_widget_wifi_only">Wi-Fi only – mobile data is off. Connect to Wi-Fi or allow mobile data in Settings.</string>
+    <string name="auto_widget_failed">RadioWave could not start the station. Open the app to listen.</string>
     <string name="auto_widget_no_station">Station not found. Open RadioWave and pick a favorite.</string>
     <string name="alarm_channel_name">Alarm</string>
     <string name="alarm_notification_title">RadioWave alarm</string>
     <string name="alarm_notification_fallback">The station could not be reached, playing the alarm tone instead.</string>
+    <string name="alarm_notification_fallback_wifi">Your station only plays on Wi-Fi, playing the alarm tone instead.</string>
+    <string name="alarm_notification_fallback_other">The station could not be started, playing the alarm tone instead.</string>
     <string name="alarm_notification_off">Off</string>
     <string name="alarm_notification_snooze">Snooze (%1$d min)</string>
     <string name="alarm_notification_playing">%1$s is playing.</string>

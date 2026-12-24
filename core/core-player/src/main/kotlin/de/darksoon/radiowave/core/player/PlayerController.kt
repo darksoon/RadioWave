@@ -62,6 +62,18 @@ interface PlayerController {
      */
     fun setOnQueueItemSelectedListener(listener: ((mediaId: String) -> Boolean)?) = Unit
 
+    /**
+     * The radio alarm wakes with [stationUuid]: until [onAlarmOver] that station plays as an
+     * alarm sound, see [AlarmSound]. Call before its start.
+     */
+    fun enterAlarmSound(stationUuid: String) = Unit
+
+    /** The alarm is over. A station still playing becomes a media sound as soon as Android allows it. */
+    fun onAlarmOver() = Unit
+
+    /** The app itself (not the alarm screen) is in front: media sound is allowed now. */
+    fun onAppVisible() = Unit
+
     fun sessionPlayer(): Player?
     fun stop()
     fun release()

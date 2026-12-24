@@ -5,7 +5,9 @@ package de.darksoon.radiowave.feature.player
 import android.content.Intent
 import android.graphics.drawable.Drawable
 import android.os.SystemClock
+import android.view.ContextThemeWrapper
 import androidx.annotation.StringRes
+import androidx.appcompat.R as AppCompatR
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -383,7 +385,10 @@ fun PlayerScreen(
                         AndroidView(
                             modifier = Modifier.fillMaxSize(),
                             factory = { castContext ->
-                                MediaRouteButton(castContext).apply {
+                                // The player is always dark: without a dark theme the button
+                                // picks its black icon while the phone is in light mode.
+                                val darkContext = ContextThemeWrapper(castContext, AppCompatR.style.Theme_AppCompat_NoActionBar)
+                                MediaRouteButton(darkContext).apply {
                                     background = null
                                     CastButtonFactory.setUpMediaRouteButton(castContext, this)
                                 }

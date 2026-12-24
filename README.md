@@ -60,7 +60,7 @@ The public roadmap is available in [ROADMAP.md](./ROADMAP.md).
 - Program reminders: a notification with "Listen now" at the time you choose, once or weekly
 - Free EQ presets (Bass Boost, Treble Boost, Vocal) — no paywall
 - Backup/restore of favorites and saved songs (JSON) and bulk station import from M3U/PLS playlists
-- Local crash-report export with share action and prefilled GitHub issue handoff
+- Voluntary crash reports: asked after a crash, sent only with your tap; also shareable or usable for a GitHub issue
 
 ## Screenshots
 
@@ -205,7 +205,7 @@ Available under `Actions -> Manual Android Build -> Run workflow`.
 - Signed releases are created through `Actions -> Release Build`
 - The workflow:
   - updates `app.versionName` and `app.versionCode`
-  - builds a signed Play APK plus a Play Store App Bundle (`.aab`)
+  - builds a signed APK of the GitHub edition plus a Play Store App Bundle (`.aab`)
   - creates a tag and GitHub release
   - uploads release assets, including native debug-symbol artifacts for Play Console troubleshooting
 - Workflows are prepared for the GitHub Actions Node 24 migration (`actions/checkout@v5`)
@@ -219,7 +219,7 @@ Available under `Actions -> Manual Android Build -> Run workflow`.
 - Listening statistics (opt-in, off by default) are counted and stored only on the device: time per station and day, songs and artists. They are not part of the favorites backup and leave the device only as the text you share yourself. After about 13 months songs are deleted and times are merged per month and weekday; "Delete all" on the statistics page removes everything
 - Rewind (opt-in, off by default) keeps the last 15, 30 or 60 minutes of the running station in the app's cache folder (at most about 40, 80 or 160 MB). The buffer is deleted when you switch or stop the station and at every app start, and it cannot be saved or shared; it is not a recording feature
 - Song titles from Pixel "Now Playing" (opt-in, Pixel only): with notification access granted, RadioWave reads only the title of the "Now Playing" notification (song and artist) and ignores all other notifications unread; notifications are never stored, RadioWave uses no microphone. A recognized song is treated like a station title afterwards: saved in the song history if that is on, and sent to the iTunes Search API for the cover if "Look up song covers online" is on
-- Crash reports are stored locally only and shared explicitly by the user
+- Crash reports: after an unexpected end the app asks at its next start whether to send one. Nothing is sent without your tap, "View report" shows the exact text beforehand, and "Don't send" deletes it. A report contains a random ID made for this one report, app version, Android version, phone model, kind of error with its technical trace, the last steps as fixed words (such as `PLAY` or `NETWORK_LOST`), whether something played or the app was open, the hour, and whatever you add yourself. The text of an error message is only included if it is one of the known ones of Android and the libraries, otherwise just the kind of error; addresses, file names and quoted texts are removed. At most three reports are kept on the device, for at most 30 days. Settings -> Privacy & data -> "Ask after a crash" turns it off; then none are stored
 - "Only on the device" includes one exception you start yourself: when you move directly to a new phone, Android can take the app data along (not the recent searches). Cloud backup is switched off
 
 An internet radio app has to talk to the internet. These are all connections RadioWave makes:
@@ -239,6 +239,9 @@ An internet radio app has to talk to the internet. These are all connections Rad
 | Station homepage (logo fallback) | Only when a shown station has no logo in the directory or it does not load; at most once per station every 30 days (3 days if nothing was found), not on mobile data when playback is Wi-Fi only | A request for the homepage named in the directory entry (up to 512 KB of HTML) and then for the icon found there (IP address, `RadioWave/1.0` user agent); only public internet addresses are contacted | Settings -> Privacy & data -> "Find missing station logos on the station website" |
 | Google Cast (Google Play services, Default Media Receiver) | The Cast SDK starts together with the app; devices are searched for when you open the Cast dialog or cast | Anonymised usage data of the SDK to Google (when exactly is up to Google); device discovery on the local network; while casting, the stream URL, station name and logo URL go to the Cast device, which then connects to the stream host itself | Casting: don't use it. The usage data: no switch available |
 | Your music app (Spotify `open.spotify.com` by default; or `music.youtube.com`, `www.deezer.com`, `music.apple.com`, `music.amazon.com`) | Only when you tap the song search in the player or next to a saved or recently played song | Opens a search link with artist and title in the service's app or your browser; nothing is sent before the tap | Don't tap it; choose the service in Settings |
+| Crash report (`radiowave.sven-neurath.de`, hosted by Cloudflare) | Only when you tap "Send" after a crash | The report as shown under "View report" (and your IP address, which is not stored); deleted there after 90 days | Tap "Don't send", or Settings -> Privacy & data -> "Ask after a crash" |
+| Google Play (new-version hint, only the edition from Google Play) | When you open the app, unless the hint is off; the update itself only after you tap "Update" | RadioWave asks the Play Store app on your device. According to Google, the Play library collects device metadata, the app version and the installed modules, to determine whether there is an update and how large it is | Settings -> About & support -> "Tell me about new versions" |
+| GitHub API (`api.github.com`, new-version hint, only the APK from GitHub) | When you open the app, at most once a day | A normal request for the latest release (IP address, `RadioWave/1.0` user agent); neither your version nor an identifier | Settings -> About & support -> "Tell me about new versions" |
 | GitHub | Only when you tap a GitHub link or "Open GitHub issue" | Whatever you choose to submit there | Don't tap it |
 | dontkillmyapp.com | Only when you tap "Step-by-step guide" on the "Background & alarm" page | Opens the guide for your phone maker in your browser; nothing is sent beyond the page request | Don't tap it |
 

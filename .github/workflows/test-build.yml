@@ -72,13 +72,13 @@ jobs:
           case "$VERSION_CODE" in *[!0-9]*) echo "invalid version_code" >&2; exit 1;; esac
           ARGS="-Papp.versionName=$VERSION_NAME"
           [ -n "$VERSION_CODE" ] && ARGS="$ARGS -Papp.versionCode=$VERSION_CODE"
-          ./gradlew $ARGS :app:assembleGithubRelease :app:bundlePlayRelease --stacktrace
+          ./gradlew $ARGS :app:assembleGithubRelease :app:assemblePlayRelease :app:bundlePlayRelease --stacktrace
 
       - name: Signatur anzeigen
         shell: bash
         run: |
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          for f in app/build/outputs/apk/github/release/*.apk; do
+          for f in app/build/outputs/apk/{github,play}/release/*.apk; do
             echo "== $f"; "$APKSIGNER" verify --print-certs "$f" | grep -E "SHA-256|DN"
           done
           keytool -printcert -jarfile app/build/outputs/bundle/playRelease/*.aab | grep -E "SHA256|Owner"
@@ -93,5 +93,6 @@ jobs:
           name: radiowave-${{ github.event.inputs.version_name }}
           path: |
             app/build/outputs/apk/github/release/*.apk
+            app/build/outputs/apk/play/release/*.apk
             app/build/outputs/bundle/playRelease/*.aab
           retention-days: 14

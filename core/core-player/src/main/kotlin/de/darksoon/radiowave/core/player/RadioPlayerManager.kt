@@ -311,6 +311,12 @@ class RadioPlayerManager @Inject constructor(
 
     fun endAlarm() {
         isAlarmActive = false
+        playerController.onAlarmOver()
+    }
+
+    /** The app is in front (called on every return to it). */
+    fun onAppVisible() {
+        playerController.onAppVisible()
     }
 
     fun togglePlayPause() {

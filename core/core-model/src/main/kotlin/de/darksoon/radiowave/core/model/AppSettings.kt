@@ -75,6 +75,10 @@ object AppSettings {
     const val KEY_SONG_HISTORY_ENABLED = "song_history_enabled"
     // Local listening statistics; off until the user turns them on, never leave the device.
     const val KEY_LISTENING_STATS_ENABLED = "listening_stats_enabled"
+    // Offer to send a report after a crash; off also means that nothing is recorded.
+    const val KEY_ASK_AFTER_CRASH = "ask_after_crash"
+    // Hint on Home when there is a newer version.
+    const val KEY_UPDATE_HINTS = "update_hints"
     const val KEY_FIRST_RUN_ONBOARDING_DONE = "first_run_onboarding_done"
     const val KEY_STATION_MIRROR_ENABLED = "station_mirror_enabled"
     const val KEY_STATION_MIRROR_INTERVAL_HOURS = "station_mirror_interval_hours"
