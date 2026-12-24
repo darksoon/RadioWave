@@ -205,7 +205,7 @@ Unter `Actions -> Manual Android Build -> Run workflow`.
 - Signierte Releases entstehen ueber `Actions -> Release Build`
 - Der Workflow:
   - aktualisiert `app.versionName` und `app.versionCode`
-  - baut eine signierte Play-APK plus ein Play-Store-App-Bundle (`.aab`)
+  - baut eine signierte APK der GitHub-Ausgabe plus ein Play-Store-App-Bundle (`.aab`)
   - erstellt Tag und GitHub Release
   - haengt Release-Artefakte inklusive nativer Debug-Symbole fuer die Play Console an
 - Die Workflows sind fuer die GitHub-Actions-Node-24-Umstellung vorbereitet (`actions/checkout@v5`)
@@ -238,6 +238,8 @@ Eine Internetradio-App muss mit dem Internet sprechen. Das sind alle Verbindunge
 | Homepage des Senders (Ersatz fuer fehlende Logos) | Nur wenn ein angezeigter Sender im Verzeichnis kein Logo hat oder es nicht laedt; hoechstens einmal pro Sender in 30 Tagen (3 Tage, wenn nichts gefunden wurde), nicht ueber mobile Daten, wenn die Wiedergabe nur ueber WLAN erlaubt ist | Eine Anfrage an die im Verzeichniseintrag genannte Homepage (bis 512 KB HTML) und danach an das dort gefundene Symbol (IP-Adresse, User-Agent `RadioWave/1.0`); nur oeffentliche Internetadressen werden kontaktiert | Einstellungen -> Datenschutz & Daten -> „Fehlende Senderlogos auf der Sender-Website suchen“ |
 | Google Cast (Google-Play-Dienste, Default Media Receiver) | Das Cast-SDK startet zusammen mit der App; Geraete werden beim Oeffnen des Cast-Dialogs oder beim Casten gesucht | Anonymisierte Nutzungsdaten des SDK an Google (wann genau, bestimmt Google); Geraetesuche im lokalen Netz; beim Casten gehen Stream-URL, Sendername und Logo-URL an das Cast-Geraet, das sich dann selbst mit dem Stream-Server verbindet | Casten: nicht nutzen. Nutzungsdaten: kein Schalter vorhanden |
 | Deine Musik-App (standardmaessig Spotify `open.spotify.com`; oder `music.youtube.com`, `www.deezer.com`, `music.apple.com`, `music.amazon.com`) | Nur beim Antippen der Titelsuche im Player oder neben einem gemerkten oder zuletzt gespielten Titel | Oeffnet einen Suchlink mit Interpret und Titel in der App des Dienstes oder im Browser; vor dem Antippen wird nichts gesendet | Nicht antippen; Dienst in den Einstellungen waehlbar |
+| Google Play (Hinweis auf neue Versionen, nur die Ausgabe aus Google Play) | Beim Oeffnen der App, ausser der Hinweis ist aus; das Update selbst erst nach Tippen auf „Aktualisieren“ | RadioWave fragt den Play Store auf deinem Geraet. Laut Google erfasst die Play-Bibliothek Geraete-Metadaten, die App-Version und die installierten Module, um festzustellen, ob es ein Update gibt und wie gross es ist | Einstellungen -> Über RadioWave & Support -> „Auf neue Versionen hinweisen“ |
+| GitHub-API (`api.github.com`, Hinweis auf neue Versionen, nur die APK von GitHub) | Beim Oeffnen der App, hoechstens einmal am Tag | Eine normale Anfrage nach dem neuesten Release (IP-Adresse, User-Agent `RadioWave/1.0`); weder deine Version noch eine Kennung | Einstellungen -> Über RadioWave & Support -> „Auf neue Versionen hinweisen“ |
 | GitHub | Nur beim Antippen eines GitHub-Links oder von „GitHub-Issue oeffnen“ | Was du dort selbst absendest | Nicht antippen |
 | dontkillmyapp.com | Nur beim Antippen von „Schritt-für-Schritt-Anleitung“ auf der Seite „Hintergrund & Wecker“ | Oeffnet die Anleitung fuer deinen Handyhersteller im Browser; ausser dem Seitenabruf wird nichts gesendet | Nicht antippen |
 

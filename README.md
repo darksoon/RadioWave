@@ -205,7 +205,7 @@ Available under `Actions -> Manual Android Build -> Run workflow`.
 - Signed releases are created through `Actions -> Release Build`
 - The workflow:
   - updates `app.versionName` and `app.versionCode`
-  - builds a signed Play APK plus a Play Store App Bundle (`.aab`)
+  - builds a signed APK of the GitHub edition plus a Play Store App Bundle (`.aab`)
   - creates a tag and GitHub release
   - uploads release assets, including native debug-symbol artifacts for Play Console troubleshooting
 - Workflows are prepared for the GitHub Actions Node 24 migration (`actions/checkout@v5`)
@@ -238,6 +238,8 @@ An internet radio app has to talk to the internet. These are all connections Rad
 | Station homepage (logo fallback) | Only when a shown station has no logo in the directory or it does not load; at most once per station every 30 days (3 days if nothing was found), not on mobile data when playback is Wi-Fi only | A request for the homepage named in the directory entry (up to 512 KB of HTML) and then for the icon found there (IP address, `RadioWave/1.0` user agent); only public internet addresses are contacted | Settings -> Privacy & data -> "Find missing station logos on the station website" |
 | Google Cast (Google Play services, Default Media Receiver) | The Cast SDK starts together with the app; devices are searched for when you open the Cast dialog or cast | Anonymised usage data of the SDK to Google (when exactly is up to Google); device discovery on the local network; while casting, the stream URL, station name and logo URL go to the Cast device, which then connects to the stream host itself | Casting: don't use it. The usage data: no switch available |
 | Your music app (Spotify `open.spotify.com` by default; or `music.youtube.com`, `www.deezer.com`, `music.apple.com`, `music.amazon.com`) | Only when you tap the song search in the player or next to a saved or recently played song | Opens a search link with artist and title in the service's app or your browser; nothing is sent before the tap | Don't tap it; choose the service in Settings |
+| Google Play (new-version hint, only the edition from Google Play) | When you open the app, unless the hint is off; the update itself only after you tap "Update" | RadioWave asks the Play Store app on your device. According to Google, the Play library collects device metadata, the app version and the installed modules, to determine whether there is an update and how large it is | Settings -> About & support -> "Tell me about new versions" |
+| GitHub API (`api.github.com`, new-version hint, only the APK from GitHub) | When you open the app, at most once a day | A normal request for the latest release (IP address, `RadioWave/1.0` user agent); neither your version nor an identifier | Settings -> About & support -> "Tell me about new versions" |
 | GitHub | Only when you tap a GitHub link or "Open GitHub issue" | Whatever you choose to submit there | Don't tap it |
 | dontkillmyapp.com | Only when you tap "Step-by-step guide" on the "Background & alarm" page | Opens the guide for your phone maker in your browser; nothing is sent beyond the page request | Don't tap it |
 

@@ -213,6 +213,7 @@ fun SettingsScreen(
     // der Toast „Verlauf gelöscht“ ist entfallen (String im Build entfernt).
     var showClearHistoryDialog by rememberSaveable { mutableStateOf(false) }
     var showClearSongHistoryDialog by rememberSaveable { mutableStateOf(false) }
+    var showWhatsNew by rememberSaveable { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
 
     // SAF pickers for favorites export/import. Declared unconditionally so the launcher's
@@ -1198,6 +1199,29 @@ fun SettingsScreen(
             InfoTextRow(label = stringResource(R.string.settings_version_label), value = appVersion)
         },
         SettingsEntry(
+            key = "whats_new",
+            category = SettingsCategory.INFO,
+            searchTerms = listOf(R.string.settings_whats_new_action, R.string.settings_whats_new_subtitle),
+        ) {
+            LinkRow(
+                title = stringResource(R.string.settings_whats_new_action),
+                subtitle = stringResource(R.string.settings_whats_new_subtitle),
+                onClick = { showWhatsNew = true },
+            )
+        },
+        SettingsEntry(
+            key = "update_hints",
+            category = SettingsCategory.INFO,
+            searchTerms = listOf(R.string.settings_update_hints_title, R.string.settings_update_hints_subtitle),
+        ) {
+            SettingToggleRow(
+                title = stringResource(R.string.settings_update_hints_title),
+                subtitle = stringResource(R.string.settings_update_hints_subtitle),
+                checked = settingsFlow.value.updateHints,
+                onCheckedChange = { checked -> viewModel.setUpdateHints(checked) },
+            )
+        },
+        SettingsEntry(
             key = "privacy_policy_info",
             category = SettingsCategory.INFO,
             searchTerms = listOf(R.string.settings_privacy_policy_title, R.string.settings_privacy_policy_subtitle),
@@ -1482,6 +1506,11 @@ fun SettingsScreen(
 
     BackHandler(enabled = query.isNotBlank()) {
         query = ""
+    }
+
+    if (showWhatsNew) {
+        val updatedFrom by viewModel.updatedFrom.collectAsStateWithLifecycle()
+        WhatsNewDialog(updatedFrom = updatedFrom, onDismiss = { showWhatsNew = false })
     }
 
     if (showClearHistoryDialog) {

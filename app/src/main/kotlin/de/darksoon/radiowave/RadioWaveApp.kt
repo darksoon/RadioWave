@@ -18,7 +18,9 @@ import de.darksoon.radiowave.core.data.repository.RecentRepository
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
 import de.darksoon.radiowave.core.data.repository.SongHistoryRepository
 import de.darksoon.radiowave.core.data.repository.StationMirrorRepository
+import de.darksoon.radiowave.core.data.update.InstalledApp
 import de.darksoon.radiowave.core.data.update.LocalIssueReporter
+import de.darksoon.radiowave.core.data.update.WhatsNew
 import de.darksoon.radiowave.core.player.AlarmScheduler
 import de.darksoon.radiowave.core.player.AlarmVolumeStore
 import de.darksoon.radiowave.core.player.ListeningStatsRecorder
@@ -87,6 +89,9 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
     @Inject
     lateinit var programReminders: ProgramReminders
 
+    @Inject
+    lateinit var whatsNew: WhatsNew
+
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Inject
@@ -145,6 +150,8 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         LocalIssueReporter.install(this)
+        // Read before anything below leaves its own traces on the device.
+        InstalledApp.read(this)?.let { app -> applicationScope.launch { whatsNew.onAppStart(app) } }
         // Here and not later in the background: must be done before an alarm that started
         // this process sets its own volume.
         AlarmVolumeStore.restoreLeftover(this)

@@ -30,4 +30,11 @@
     <string name="home_search_hint">Search stations and genres</string>
     <string name="home_your_genres">Your genres</string>
     <string name="home_error_load">The stations could not be loaded. Check your internet connection.</string>
+    <string name="home_update_available">New version available</string>
+    <string name="home_update_loading">Downloading the new version…</string>
+    <string name="home_update_ready">New version downloaded</string>
+    <string name="home_update_ready_hint">To install it, RadioWave restarts. The radio stops while it does.</string>
+    <string name="home_update_action">Update</string>
+    <string name="home_update_restart">Restart now</string>
+    <string name="home_update_dismiss">Don\'t show again for this version</string>
 </resources>
