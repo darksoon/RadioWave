@@ -37,6 +37,9 @@ All notable changes to this project will be documented in this file.
 - Dead zones: the network was no longer watched after a pause or stop followed by another station, so reconnecting was slower and “Wi-Fi only” could react late.
 - Android Auto, steering wheel and headset keys: “next”, “previous” or a station ending its stream could play one station under the name of another. What you hear and what is shown now always match.
 - Radio alarm: it now also rings when the radio is on but silent (muted, volume at zero) or just reconnecting, and on the phone instead of a television or speaker still connected by Cast (that Cast session is ended).
+- Radio alarm on Android 17: with the app closed and the screen locked, Android refused the station and only the alarm tone rang. The station now plays as an alarm sound there, at the phone's alarm volume instead of the media volume, until you pause it or open the app. Older Android versions work as before.
+- Radio alarm: the message above the alarm tone gives the real reason; “could not be reached” only appears when that is true. A volume the alarm had set comes back even if Android ended the app during the alarm.
+- Widget, tile, shortcuts and “Listen now” of a reminder say so when a station can't be started, instead of doing nothing.
 - Player: the Cast button was black on the dark player when the phone uses light mode.
 - Station logos and podcast covers are loaded at the size they are shown, which saves a lot of memory in lists.
 - A damaged settings file no longer keeps the app from starting: settings start over with their defaults. Damaged saved songs or reminders are reported in the app instead of vanishing silently.

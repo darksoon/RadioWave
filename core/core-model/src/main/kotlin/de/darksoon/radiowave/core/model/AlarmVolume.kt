@@ -5,10 +5,10 @@ package de.darksoon.radiowave.core.model
 import kotlin.math.roundToInt
 
 /**
- * Media volume of the radio alarm, as pure rules (the Android side only reads and writes
- * STREAM_MUSIC and stores [Saved]).
+ * Volume of the radio alarm, as pure rules (the Android side only reads and writes the stream
+ * volume and stores [Saved]).
  *
- * The alarm sets the media volume to its own level and remembers what it replaced. "Off"
+ * The alarm sets the volume to its own level and remembers what it replaced. "Off"
  * puts the old volume back, but only while the volume is still the one the alarm set: a
  * volume the user changed in the meantime is theirs and stays.
  */
@@ -24,7 +24,7 @@ object AlarmVolume {
     }
 
     /**
-     * The alarm fires with the media volume at [current]. Returns what to set (its [Saved.applied])
+     * The alarm fires with the volume at [current]. Returns what to set (its [Saved.applied])
      * and to remember. [pending] is the record of an earlier alarm that wasn't switched off
      * (snooze): while its volume is untouched, the user's volume from before stays the one to
      * restore, not the alarm's own.

@@ -189,6 +189,8 @@ internal class WidgetPlaybackRequests(
         val message = when {
             outcome == Outcome.NO_STATION -> R.string.auto_widget_no_station
             blockedByDataPolicy -> R.string.auto_widget_wifi_only
+            // E.g. Android refused the sound: say so instead of doing nothing.
+            outcome == Outcome.FAILED || state.error != null -> R.string.auto_widget_failed
             else -> null
         }
         if (bluetoothIntent != null) {

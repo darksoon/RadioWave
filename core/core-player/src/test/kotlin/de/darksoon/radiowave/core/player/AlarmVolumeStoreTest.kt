@@ -6,10 +6,12 @@ import android.content.Context
 import android.media.AudioManager
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlarmManager
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -66,5 +68,77 @@ class AlarmVolumeStoreTest {
         setVolume(3)
         AlarmVolumeStore.restore(context)
         assertEquals(3, volume())
+    }
+
+    // ---- alarm volume (station as an alarm sound, Android 17) ----
+
+    private val alarm = AudioManager.STREAM_ALARM
+    private fun alarmVolume() = audio.getStreamVolume(alarm)
+
+    @Test fun `alarm sound - only the alarm volume changes and comes back`() {
+        setVolume(3)
+        audio.setStreamVolume(alarm, 1, 0)
+        AlarmVolumeStore.apply(context, 100, alarm)
+        assertEquals(audio.getStreamMaxVolume(alarm), alarmVolume())
+        assertEquals(3, volume())
+
+        AlarmVolumeStore.restore(context)
+        assertEquals(1, alarmVolume())
+        assertEquals(3, volume())
+    }
+
+    @Test fun `alarm sound - a volume the user changed is kept`() {
+        audio.setStreamVolume(alarm, 1, 0)
+        AlarmVolumeStore.apply(context, 100, alarm)
+        audio.setStreamVolume(alarm, 3, 0)
+        AlarmVolumeStore.restore(context)
+        assertEquals(3, alarmVolume())
+    }
+
+    @Test fun `a record about the media volume is settled before the alarm volume is used`() {
+        setVolume(2)
+        audio.setStreamVolume(alarm, 1, 0)
+        AlarmVolumeStore.apply(context, 100)
+        AlarmVolumeStore.apply(context, 100, alarm)
+        assertEquals(2, volume())
+        AlarmVolumeStore.restore(context)
+        assertEquals(1, alarmVolume())
+    }
+
+    @Test fun `process ended during the alarm - the next start gives the volume back`() {
+        audio.setStreamVolume(alarm, 1, 0)
+        AlarmVolumeStore.apply(context, 100, alarm)
+        AlarmVolumeStore.restoreLeftover(context)
+        assertEquals(1, alarmVolume())
+    }
+
+    @Test fun `process ended while snoozing - the record stays for the snoozed alarm`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        audio.setStreamVolume(alarm, 1, 0)
+        AlarmVolumeStore.apply(context, 100, alarm)
+        assertNotNull(AlarmScheduler.snooze(context, 9))
+        AlarmVolumeStore.restoreLeftover(context)
+        assertEquals(audio.getStreamMaxVolume(alarm), alarmVolume())
+
+        AlarmScheduler.cancelSnooze(context)
+        assertEquals(1, alarmVolume())
+    }
+
+    @Test fun `the fallback tone is raised to a minimum and still given back`() {
+        val max = audio.getStreamMaxVolume(alarm)
+        audio.setStreamVolume(alarm, max, 0)
+        AlarmVolumeStore.apply(context, 10, alarm)
+        AlarmVolumeStore.raiseForTone(context, 0.5f)
+        assertEquals((max * 0.5f).toInt(), alarmVolume())
+        AlarmVolumeStore.restore(context)
+        assertEquals(max, alarmVolume())
+    }
+
+    @Test fun `the fallback tone respects a volume the user changed`() {
+        audio.setStreamVolume(alarm, 2, 0)
+        AlarmVolumeStore.apply(context, 100, alarm)
+        audio.setStreamVolume(alarm, 1, 0)
+        AlarmVolumeStore.raiseForTone(context, 0.9f)
+        assertEquals(1, alarmVolume())
     }
 }

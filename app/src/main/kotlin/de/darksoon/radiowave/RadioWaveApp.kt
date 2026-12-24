@@ -2,9 +2,11 @@
 
 package de.darksoon.radiowave
 
+import android.app.Activity
 import android.app.Application
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Bundle
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -18,6 +20,7 @@ import de.darksoon.radiowave.core.data.repository.SongHistoryRepository
 import de.darksoon.radiowave.core.data.repository.StationMirrorRepository
 import de.darksoon.radiowave.core.data.update.LocalIssueReporter
 import de.darksoon.radiowave.core.player.AlarmScheduler
+import de.darksoon.radiowave.core.player.AlarmVolumeStore
 import de.darksoon.radiowave.core.player.ListeningStatsRecorder
 import de.darksoon.radiowave.core.player.RadioPlayerManager
 import de.darksoon.radiowave.core.player.SongHistoryRecorder
@@ -125,9 +128,27 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
             capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
     }
 
+    /** Tells the player that the app is open; the alarm screen appears without the user. */
+    private val appVisibleCallback = object : ActivityLifecycleCallbacks {
+        override fun onActivityResumed(activity: Activity) {
+            if (activity !is AlarmRingingActivity) radioPlayerManager.onAppVisible()
+        }
+
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+        override fun onActivityStarted(activity: Activity) = Unit
+        override fun onActivityPaused(activity: Activity) = Unit
+        override fun onActivityStopped(activity: Activity) = Unit
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+        override fun onActivityDestroyed(activity: Activity) = Unit
+    }
+
     override fun onCreate() {
         super.onCreate()
         LocalIssueReporter.install(this)
+        // Here and not later in the background: must be done before an alarm that started
+        // this process sets its own volume.
+        AlarmVolumeStore.restoreLeftover(this)
+        registerActivityLifecycleCallbacks(appVisibleCallback)
         appLanguageManager.applyPersistedLanguage()
         castManager.initialize()
         // Start the first DataStore read now, off the main thread, so the first
