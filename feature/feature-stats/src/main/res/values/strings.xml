@@ -3,7 +3,7 @@
     <string name="stats_title">Listening statistics</string>
     <string name="stats_back">Back</string>
     <string name="stats_intro">See how long you listen to the radio, which stations you like most and which songs you hear often.</string>
-    <string name="stats_local_only">Everything stays on this device; nothing is sent anywhere.</string>
+    <string name="stats_local_only">RadioWave sends none of this over the internet.</string>
     <string name="stats_enable">Turn on</string>
     <string name="stats_switch">Count listening time</string>
     <string name="stats_period_week">This week</string>

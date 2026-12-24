@@ -23,6 +23,7 @@ sealed interface SimilarStationsResult {
         val items: List<SimilarStation>,
         val matchedTags: List<String> = emptyList(),
         val matchedCountry: String? = null,
+        val matchedCountryCode: String? = null,
     ) : SimilarStationsResult
 
     /** The directory answered, but nothing fits. */
