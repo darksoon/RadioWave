@@ -221,22 +221,26 @@ fun SettingsScreen(
         contract = ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        viewModel.exportFavorites { favoritesJson ->
+        viewModel.exportFavorites { backup ->
             coroutineScope.launch {
                 val success = withContext(Dispatchers.IO) {
                     runCatching {
-                        context.contentResolver.openOutputStream(uri)?.use { stream ->
-                            stream.write(favoritesJson.toByteArray(Charsets.UTF_8))
+                        // "wt": a longer file that is overwritten must not keep its old end.
+                        context.contentResolver.openOutputStream(uri, "wt")?.use { stream ->
+                            stream.write(backup.json.toByteArray(Charsets.UTF_8))
                         } ?: error("openOutputStream returned null")
                     }.isSuccess
                 }
                 Toast.makeText(
                     context,
                     resources.getString(
-                        if (success) R.string.settings_export_favorites_success
-                        else R.string.settings_export_favorites_failed,
+                        when {
+                            !success -> R.string.settings_export_favorites_failed
+                            backup.savedTracksMissing -> R.string.settings_export_favorites_without_songs
+                            else -> R.string.settings_export_favorites_success
+                        },
                     ),
-                    Toast.LENGTH_SHORT,
+                    if (success && backup.savedTracksMissing) Toast.LENGTH_LONG else Toast.LENGTH_SHORT,
                 ).show()
             }
         }

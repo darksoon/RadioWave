@@ -54,7 +54,7 @@ import java.time.LocalDate
 
 /*
  * SavedTracksButton (list dialog with copy/remove per row, export, share and "delete all" only for a non-empty
- * list, with confirmation) and SaveTrackButton (toggles save/remove).
+ * or unreadable list, with confirmation) and SaveTrackButton (toggles save/remove).
  * Used in the Home header (iconOnly = true, colour primary) and the player.
  */
 
@@ -108,7 +108,8 @@ fun SavedTracksButton(
                 }
             },
             dismissButton = {
-                if (tracks.isNotEmpty()) {
+                // Also for a list that can't be read: deleting it is the only way out.
+                if (tracks.isNotEmpty() || hasError) {
                     TextButton(onClick = { confirmClear = true }) {
                         Text(stringResource(R.string.saved_tracks_clear))
                     }

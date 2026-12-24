@@ -7,6 +7,7 @@ import android.os.Bundle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CommandButton
 import androidx.media3.session.SessionCommand
+import de.darksoon.radiowave.core.data.repository.AppSettingsState
 
 /** Buttons next to play/pause while the radio is shown (notification, lock screen, car). */
 @UnstableApi
@@ -16,6 +17,22 @@ internal object MediaButtons {
 
     val COMMAND_PREVIOUS = SessionCommand(ACTION_PREVIOUS, Bundle.EMPTY)
     val COMMAND_NEXT = SessionCommand(ACTION_NEXT, Bundle.EMPTY)
+
+    /**
+     * The notification's switches count on the phone only. [inCar] shows everything: without
+     * "next" Android Auto would put the heart in its place.
+     */
+    fun radio(
+        context: Context,
+        settings: AppSettingsState,
+        inCar: Boolean,
+        heart: SongHeart?,
+    ): List<CommandButton> = radio(
+        context = context,
+        showPrevious = inCar || settings.notificationShowPrevious,
+        showNext = inCar || settings.notificationShowNext,
+        heart = heart?.takeIf { inCar || settings.notificationShowSaveSong },
+    )
 
     /**
      * [heart] always comes last and only in the overflow slot: it never takes the place of

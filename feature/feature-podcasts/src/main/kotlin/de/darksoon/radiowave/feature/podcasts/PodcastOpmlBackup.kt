@@ -58,7 +58,8 @@ class PodcastOpmlViewModel @Inject constructor(
             val ok = try {
                 val opml = repository.exportOpml()
                 withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)?.use { it.write(opml.toByteArray(Charsets.UTF_8)) }
+                    // "wt": a longer file that is overwritten must not keep its old end.
+                    context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(opml.toByteArray(Charsets.UTF_8)) }
                         ?: throw IOException("openOutputStream returned null")
                 }
                 true

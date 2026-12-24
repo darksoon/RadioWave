@@ -133,7 +133,7 @@ class FavoriteRepositoryImplTest {
     }
 
     @Test
-    fun `exportFavoritesJson serializes current favorites in display order`() = runBlocking {
+    fun `exportFavorites serializes current favorites in display order`() = runBlocking {
         val favoriteDao = FakeFavoriteDao(
             initialFavorites = listOf(
                 FavoriteEntity(stationUuid = "a", stationName = "A", streamUrl = "https://a", sortOrder = 0),
@@ -142,7 +142,7 @@ class FavoriteRepositoryImplTest {
         )
         val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson, FakeSavedTracks())
 
-        val exportedJson = repository.exportFavoritesJson()
+        val exportedJson = repository.exportFavorites().json
         val export = testJson.decodeFromString(FavoritesExport.serializer(), exportedJson)
 
         assertEquals(FavoritesExport.CURRENT_VERSION, export.version)
@@ -410,13 +410,13 @@ class FavoriteRepositoryImplTest {
     }
 
     @Test
-    fun `exportFavoritesJson includes folders and station assignments`() = runBlocking {
+    fun `exportFavorites includes folders and station assignments`() = runBlocking {
         val (_, _, repository) = folderFixture()
         val car = repository.createFolder("Auto")!!
         repository.createFolder("Arbeit")
         repository.setFavoriteFolder("b", car)
 
-        val export = testJson.decodeFromString(FavoritesExport.serializer(), repository.exportFavoritesJson())
+        val export = testJson.decodeFromString(FavoritesExport.serializer(), repository.exportFavorites().json)
 
         assertEquals(FavoritesExport.CURRENT_VERSION, export.version)
         assertEquals(listOf("Auto", "Arbeit"), export.folders.map { it.name })
@@ -478,7 +478,7 @@ class FavoriteRepositoryImplTest {
 
     @Test
     fun `backup carries the saved songs and import hands them to the merge`() = runBlocking {
-        val exported = repositoryWith(FakeSavedTracks(listOf(song("Waterloo"), song("SOS")))).exportFavoritesJson()
+        val exported = repositoryWith(FakeSavedTracks(listOf(song("Waterloo"), song("SOS")))).exportFavorites().json
         val target = FakeSavedTracks(result = SavedTracksBackup.MergeResult(added = 1, notAdded = 1))
 
         val outcome = repositoryWith(target).importFavoritesJson(exported)
@@ -505,7 +505,7 @@ class FavoriteRepositoryImplTest {
 
     @Test
     fun `older app versions still read a backup with saved songs`() = runBlocking {
-        val exported = repositoryWith(FakeSavedTracks(listOf(song("Waterloo")))).exportFavoritesJson()
+        val exported = repositoryWith(FakeSavedTracks(listOf(song("Waterloo")))).exportFavorites().json
         assertTrue(exported.contains("\"savedTracks\""))
         // To a version without saved songs the key is unknown; the format version must not rise.
         val seenByOldVersion = exported.replace("\"savedTracks\"", "\"unknownKey\"")
@@ -515,14 +515,42 @@ class FavoriteRepositoryImplTest {
     }
 
     @Test
+    fun `broken songs in a backup are counted, everything else is imported`() = runBlocking {
+        fun backup(songs: String) =
+            """{"version":1,"exportedAt":0,"stations":[{"uuid":"x","name":"X","streamUrl":"https://x"}],"savedTracks":$songs}"""
+        val good = """{"id":"1","title":"SOS","artist":null,"stationName":"Bob","savedAt":1}"""
+        val target = FakeSavedTracks(result = SavedTracksBackup.MergeResult(added = 1, notAdded = 0))
+
+        val outcome = repositoryWith(target)
+            .importFavoritesJson(backup("""[{"id":"2","artist":"ABBA"},$good,"text",null,{"id":"3","title":"A","stationName":"B","savedAt":"soon"}]"""))
+        assertEquals(listOf("SOS"), target.merged?.map { it.title })
+        assertEquals(
+            FavoritesImportOutcome.Success(
+                imported = 1,
+                skippedExisting = 0,
+                skippedInvalid = 0,
+                savedTracksAdded = 1,
+                savedTracksNotAdded = 4,
+            ),
+            outcome,
+        )
+
+        val noList = repositoryWith(FakeSavedTracks()).importFavoritesJson(backup("""{"a":1}"""))
+        assertEquals(1, (noList as FavoritesImportOutcome.Success).imported)
+        assertEquals(1, noList.savedTracksNotAdded)
+    }
+
+    @Test
     fun `unreadable saved songs do not break export or import of the favorites`() = runBlocking {
         val broken = object : SavedTracksBackup {
             override suspend fun allTracks(): List<SavedTrack> = throw IllegalArgumentException("broken")
             override suspend fun merge(tracks: List<SavedTrack>): SavedTracksBackup.MergeResult =
                 throw IllegalArgumentException("broken")
         }
-        val export = testJson.decodeFromString(FavoritesExport.serializer(), repositoryWith(broken).exportFavoritesJson())
-        assertTrue(export.savedTracks.isEmpty())
+        val exported = repositoryWith(broken).exportFavorites()
+        assertTrue("the user is told", exported.savedTracksMissing)
+        assertTrue(testJson.decodeFromString(FavoritesExport.serializer(), exported.json).savedTracks.isEmpty())
+        assertFalse(repositoryWith(FakeSavedTracks()).exportFavorites().savedTracksMissing)
 
         val backup = FavoritesExport(exportedAt = 0, stations = emptyList(), savedTracks = listOf(song("SOS")))
         val outcome = repositoryWith(broken).importFavoritesJson(testJson.encodeToString(FavoritesExport.serializer(), backup))

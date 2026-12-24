@@ -123,6 +123,7 @@
     <string name="settings_export_favorites">Backup exportieren</string>
     <string name="settings_import_favorites">Backup importieren</string>
     <string name="settings_export_favorites_success">Backup exportiert</string>
+    <string name="settings_export_favorites_without_songs">Backup ohne deine gemerkten Titel exportiert: Die Liste ist nicht lesbar.</string>
     <string name="settings_export_favorites_failed">Backup konnte nicht exportiert werden</string>
     <string name="settings_import_favorites_read_failed">Die ausgewählte Datei konnte nicht gelesen werden (max. 4 MB)</string>
     <string name="settings_import_favorites_parse_error">Diese Datei ist kein gültiges RadioWave-Backup</string>
