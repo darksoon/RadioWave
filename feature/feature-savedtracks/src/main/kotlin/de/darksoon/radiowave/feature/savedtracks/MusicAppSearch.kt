@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -30,17 +29,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.darksoon.radiowave.core.model.MusicApp
 import de.darksoon.radiowave.core.model.TrackInfo
 
-/** Name of the service. Plain text only, no logos. */
-val MusicApp.labelRes: Int
-    @StringRes get() = when (this) {
-        MusicApp.SPOTIFY -> R.string.music_app_spotify
-        MusicApp.YOUTUBE_MUSIC -> R.string.music_app_youtube_music
-        MusicApp.DEEZER -> R.string.music_app_deezer
-        MusicApp.APPLE_MUSIC -> R.string.music_app_apple_music
-        MusicApp.AMAZON_MUSIC -> R.string.music_app_amazon_music
-        MusicApp.TIDAL -> R.string.music_app_tidal
-    }
-
 /**
  * Searches the song the station broadcast in the music app chosen in the settings. Shown only
  * for a real song ([TrackInfo.fromMetadata] drops bare station names). Nothing is contacted
@@ -59,15 +47,14 @@ fun MusicSearchButton(
     val track = TrackInfo.fromMetadata(artist, title, stationName) ?: return
     val context = LocalContext.current
     val app by viewModel.musicApp.collectAsStateWithLifecycle()
-    val appName = stringResource(app.labelRes)
-    val description = stringResource(R.string.music_search_cd, track.displayLine, appName)
+    val description = stringResource(R.string.music_search_cd, track.displayLine, app.label)
     TextButton(
         onClick = { openMusicSearch(context, app, track) },
         modifier = modifier.semantics { contentDescription = description },
     ) {
         Icon(imageVector = Icons.Filled.Search, contentDescription = null, tint = tint)
         Spacer(modifier = Modifier.width(6.dp))
-        Text(text = appName, color = tint)
+        Text(text = app.label, color = tint)
     }
 }
 
@@ -79,7 +66,7 @@ fun MusicSearchIconButton(track: TrackInfo, viewModel: SavedTracksViewModel = hi
     IconButton(onClick = { openMusicSearch(context, app, track) }) {
         Icon(
             imageVector = Icons.Filled.Search,
-            contentDescription = stringResource(R.string.music_search_cd, track.displayLine, stringResource(app.labelRes)),
+            contentDescription = stringResource(R.string.music_search_cd, track.displayLine, app.label),
         )
     }
 }

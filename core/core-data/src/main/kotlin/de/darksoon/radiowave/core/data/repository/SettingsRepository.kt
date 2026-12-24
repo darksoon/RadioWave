@@ -54,8 +54,8 @@ data class AppSettingsState(
     val notificationShowStop: Boolean = true,
     val notificationShowPrevious: Boolean = true,
     val notificationShowNext: Boolean = true,
-    // Heart ("save song") in the media notification. Off by default: a new button nobody asked for.
-    val notificationShowSaveSong: Boolean = false,
+    // Heart ("save song") in the media notification.
+    val notificationShowSaveSong: Boolean = true,
     /** Service that opens the song search. */
     val musicApp: MusicApp = MusicApp.DEFAULT,
     val defaultAudioQuality: String = AppSettings.QUALITY_AUTO,
@@ -393,7 +393,7 @@ open class SettingsRepository @Inject constructor(
             notificationShowStop = this[Keys.NOTIFICATION_SHOW_STOP] ?: true,
             notificationShowPrevious = this[Keys.NOTIFICATION_SHOW_PREVIOUS] ?: true,
             notificationShowNext = this[Keys.NOTIFICATION_SHOW_NEXT] ?: true,
-            notificationShowSaveSong = this[Keys.NOTIFICATION_SHOW_SAVE_SONG] ?: false,
+            notificationShowSaveSong = this[Keys.NOTIFICATION_SHOW_SAVE_SONG] ?: true,
             musicApp = MusicApp.fromId(this[Keys.MUSIC_APP]),
             defaultAudioQuality = this[Keys.DEFAULT_AUDIO_QUALITY] ?: AppSettings.QUALITY_AUTO,
             wifiAudioQuality = this[Keys.WIFI_AUDIO_QUALITY] ?: AppSettings.QUALITY_HIGH,

@@ -5,9 +5,13 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
-- Heart button to save the current song without opening the app: in Android Auto, and in the media notification and on the lock screen if you turn it on (Settings → Appearance & controls, “Heart button for songs”, off by default). Filled when the song is already saved; another tap removes it. Only shown for a real song, not for podcasts or a bare station name. While Android Auto is connected, the notification shows it too.
-- Choose your music app for the song search (Settings → Appearance & controls): Spotify (default, as before), YouTube Music, Deezer, Apple Music, Amazon Music or TIDAL. The button in the player and next to saved and recently played songs opens the search there; nothing is sent before you tap.
+- Heart button to save the current song without opening the app: in the media notification, on the lock screen and in Android Auto. Filled when the song is already saved; another tap removes it. Only shown for a real song, not for podcasts or a bare station name; previous, play and next keep their places. You can turn it off for the notification (Settings → Appearance & controls, “Heart button for songs”); Android Auto always shows it, and while a car is connected so does the notification.
+- Choose your music app for the song search (Settings → Appearance & controls): Spotify (default, as before), YouTube Music, Deezer, Apple Music or Amazon Music. The button in the player and next to saved and recently played songs opens the search there; nothing is sent before you tap.
 - Saved songs: save the list as a CSV file for transfer services like TuneMyMusic or Soundiiz, or share it as text. The file is written on the device to the place you pick.
+- The favorites backup now includes your saved songs. Importing adds them to the ones you have; older backups and older app versions keep working with each other's files.
+
+### Changed
+- Saved songs: up to 2,000 instead of 100. When the list is full, RadioWave tells you and does not save the new song; before, the oldest one was dropped silently.
 
 ### Fixed
 - Podcast downloads: a download queued right after the app started could lose its partial file to the cleanup of the download folder that runs at start.

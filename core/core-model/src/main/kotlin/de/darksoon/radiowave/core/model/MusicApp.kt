@@ -9,20 +9,24 @@ import java.net.URLEncoder
  * links: the service's app handles them when installed, otherwise the browser. Nothing is
  * contacted before the user taps.
  *
+ * A new service is one more line here; check its search link first (also with "AC/DC").
+ * TIDAL is missing because its address could not be confirmed.
+ *
  * [id] is stored in the settings, never rename it.
  */
 enum class MusicApp(
     val id: String,
+    /** Brand name, the same in every language. Plain text only, no logos. */
+    val label: String,
     private val searchBase: String,
     /** The search text is a path segment; Amazon Music and Deezer answer "%2F" there with an error page. */
     private val slashBreaksLink: Boolean = false,
 ) {
-    SPOTIFY("spotify", "https://open.spotify.com/search/"),
-    YOUTUBE_MUSIC("youtube_music", "https://music.youtube.com/search?q="),
-    DEEZER("deezer", "https://www.deezer.com/search/", slashBreaksLink = true),
-    APPLE_MUSIC("apple_music", "https://music.apple.com/search?term="),
-    AMAZON_MUSIC("amazon_music", "https://music.amazon.com/search/", slashBreaksLink = true),
-    TIDAL("tidal", "https://tidal.com/search?q="),
+    SPOTIFY("spotify", "Spotify", "https://open.spotify.com/search/"),
+    YOUTUBE_MUSIC("youtube_music", "YouTube Music", "https://music.youtube.com/search?q="),
+    DEEZER("deezer", "Deezer", "https://www.deezer.com/search/", slashBreaksLink = true),
+    APPLE_MUSIC("apple_music", "Apple Music", "https://music.apple.com/search?term="),
+    AMAZON_MUSIC("amazon_music", "Amazon Music", "https://music.amazon.com/search/", slashBreaksLink = true),
     ;
 
     /** Search page of this service for [track]. */

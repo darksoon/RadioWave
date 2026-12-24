@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import de.darksoon.radiowave.core.data.repository.SaveSongResult
 import de.darksoon.radiowave.core.data.repository.SavedTracksRepository
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
 import de.darksoon.radiowave.core.model.MusicApp
@@ -56,6 +57,11 @@ class SavedTracksViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** Ids of all saved songs, for the save buttons (cheap with a long list and many rows). */
+    val savedIds: StateFlow<Set<String>> = tracks
+        .map<List<SavedTrack>, Set<String>> { list -> list.mapTo(HashSet()) { it.id } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
     /** Service for the song search (Settings). */
     val musicApp: StateFlow<MusicApp> = settingsRepository.data
         .map { it.musicApp }
@@ -75,8 +81,9 @@ class SavedTracksViewModel @Inject constructor(
     fun exportTo(uri: Uri) {
         viewModelScope.launch {
             val written = try {
-                val csv = SavedTracksExport.toCsv(repository.tracks.first())
+                val tracks = repository.tracks.first()
                 withContext(Dispatchers.IO) {
+                    val csv = SavedTracksExport.toCsv(tracks)
                     // "wt": an existing, longer file must not keep its old end.
                     context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(csv.toByteArray(Charsets.UTF_8)) }
                         ?: throw IOException("openOutputStream returned null")
@@ -92,8 +99,11 @@ class SavedTracksViewModel @Inject constructor(
         }
     }
 
-    fun save(title: String, artist: String?, stationName: String) {
-        launchSafely { repository.save(title, artist, stationName) }
+    /** [onListFull] runs if the song was not saved because the list holds the maximum. */
+    fun save(title: String, artist: String?, stationName: String, onListFull: () -> Unit) {
+        launchSafely {
+            if (repository.save(title, artist, stationName) == SaveSongResult.LIST_FULL) onListFull()
+        }
     }
 
     fun remove(id: String) {

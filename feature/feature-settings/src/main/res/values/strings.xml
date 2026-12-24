@@ -116,16 +116,24 @@
     <string name="settings_clear_cache">Clear cache</string>
     <string name="settings_history_cleared">History cleared</string>
     <string name="settings_clear_history">Clear history</string>
-    <string name="settings_favorites_backup_title">Favorites backup</string>
-    <string name="settings_favorites_backup_subtitle">Save your favorites to a file, or restore them from a previous backup.</string>
-    <string name="settings_export_favorites">Export favorites</string>
-    <string name="settings_import_favorites">Import favorites</string>
-    <string name="settings_export_favorites_success">Favorites exported</string>
-    <string name="settings_export_favorites_failed">Could not export favorites</string>
-    <string name="settings_import_favorites_read_failed">Could not read the selected file (max. 2 MB)</string>
-    <string name="settings_import_favorites_parse_error">This file isn\'t a valid RadioWave favorites backup</string>
+    <string name="settings_favorites_backup_title">Backup of favorites and saved songs</string>
+    <string name="settings_favorites_backup_subtitle">Save your favorites and saved songs to a file, or restore them from a previous backup. Restoring only adds, nothing is deleted.</string>
+    <string name="settings_export_favorites">Export backup</string>
+    <string name="settings_import_favorites">Import backup</string>
+    <string name="settings_export_favorites_success">Backup exported</string>
+    <string name="settings_export_favorites_failed">Could not export the backup</string>
+    <string name="settings_import_favorites_read_failed">Could not read the selected file (max. 4 MB)</string>
+    <string name="settings_import_favorites_parse_error">This file isn\'t a valid RadioWave backup</string>
     <string name="settings_import_favorites_unsupported_version">This backup was created with a newer version of RadioWave and can\'t be imported yet</string>
     <string name="settings_import_favorites_result">Imported %1$d favorites (%2$d already existed, %3$d invalid or not allowed)</string>
+    <plurals name="settings_import_saved_songs_added">
+        <item quantity="one">%1$d saved song added</item>
+        <item quantity="other">%1$d saved songs added</item>
+    </plurals>
+    <plurals name="settings_import_saved_songs_not_added">
+        <item quantity="one">%1$d saved song not added (list full or unreadable)</item>
+        <item quantity="other">%1$d saved songs not added (list full or unreadable)</item>
+    </plurals>
     <plurals name="settings_import_favorites_folders_created">
         <item quantity="one">%1$d new folder created</item>
         <item quantity="other">%1$d new folders created</item>
@@ -133,7 +141,7 @@
     <string name="settings_import_playlist_title">Import stations from playlist</string>
     <string name="settings_import_playlist_subtitle">Bulk-add custom stations from an M3U/M3U8 or PLS playlist file.</string>
     <string name="settings_import_playlist_action">Import playlist</string>
-    <string name="settings_import_playlist_empty">No importable stations found in this file (max. 2 MB)</string>
+    <string name="settings_import_playlist_empty">No importable stations found in this file (max. 4 MB)</string>
     <string name="settings_import_playlist_result">Imported %1$d station(s), skipped %2$d</string>
     <string name="settings_podcast_opml_title">Podcast list (OPML)</string>
     <string name="settings_podcast_opml_subtitle">Move your podcasts between apps: export the list you follow as an OPML file, or import one from another podcast app. Importing loads each feed from its host.</string>

@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,6 +46,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import de.darksoon.radiowave.core.data.repository.SavedTracksRepository
 import de.darksoon.radiowave.core.model.SavedTrack
 import de.darksoon.radiowave.core.model.SavedTracksExport
 import de.darksoon.radiowave.core.model.TrackInfo
@@ -168,7 +170,7 @@ private fun SavedTracksList(
     LazyColumn {
         item {
             Text(
-                text = stringResource(R.string.saved_tracks_explanation),
+                text = stringResource(R.string.saved_tracks_explanation, SavedTracksRepository.MAX_TRACKS),
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -184,6 +186,14 @@ private fun SavedTracksList(
                 Text(
                     text = stringResource(R.string.saved_tracks_empty),
                     modifier = Modifier.padding(top = 16.dp),
+                )
+            }
+        }
+        if (tracks.size >= SavedTracksRepository.MAX_TRACKS) {
+            item {
+                Text(
+                    text = stringResource(R.string.saved_tracks_full, SavedTracksRepository.MAX_TRACKS),
+                    color = MaterialTheme.colorScheme.error,
                 )
             }
         }
@@ -247,11 +257,27 @@ private fun SavedTrackRow(
     }
 }
 
+/**
+ * Android passes shared text between apps in a small buffer (1 MB for everything, two bytes per
+ * character, several copies) and crashes the sender beyond it. About 2,000 average songs fit.
+ */
+private const val MAX_SHARED_TEXT_LENGTH = 70_000
+
+private fun showListFull(context: Context) {
+    val message = context.resources.getString(R.string.saved_tracks_full, SavedTracksRepository.MAX_TRACKS)
+    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+}
+
 /** The list as plain text through the system share sheet. */
 private fun shareTracks(context: Context, tracks: List<SavedTrack>) {
+    val text = SavedTracksExport.toText(tracks)
+    if (text.length > MAX_SHARED_TEXT_LENGTH) {
+        Toast.makeText(context, R.string.saved_tracks_share_too_long, Toast.LENGTH_LONG).show()
+        return
+    }
     val send = Intent(Intent.ACTION_SEND)
         .setType("text/plain")
-        .putExtra(Intent.EXTRA_TEXT, SavedTracksExport.toText(tracks))
+        .putExtra(Intent.EXTRA_TEXT, text)
     context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
@@ -267,7 +293,8 @@ private fun copyToClipboard(context: Context, track: SavedTrack) {
  * song is already saved. Disabled (38 % alpha) while the station sends no title.
  *
  * [title]/[artist] are the parsed stream metadata the player shows (PlayerState.metadata);
- * matching against existing bookmarks ignores case and surrounding whitespace.
+ * matching against existing bookmarks ignores case and surrounding whitespace
+ * ([SavedTracksRepository.idOf]).
  */
 @Composable
 fun SaveTrackButton(
@@ -277,29 +304,26 @@ fun SaveTrackButton(
     tint: Color,
     viewModel: SavedTracksViewModel = hiltViewModel(),
 ) {
-    val tracks by viewModel.tracks.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val savedIds by viewModel.savedIds.collectAsStateWithLifecycle()
     val hasError by viewModel.hasError.collectAsStateWithLifecycle()
-    val trimmedTitle = title?.trim()
-    val normalizedArtist = artist?.trim().orEmpty()
-    val savedTrack = tracks.firstOrNull { track ->
-        track.title.equals(trimmedTitle, ignoreCase = true) &&
-            (track.artist ?: "").equals(normalizedArtist, ignoreCase = true)
-    }
+    val songId = remember(title, artist) { title?.let { SavedTracksRepository.idOf(it, artist) } }
+    val savedId = songId?.takeIf { it in savedIds }
     val enabled = !title.isNullOrBlank()
     val color = if (enabled) tint else tint.copy(alpha = 0.38f)
 
     TextButton(
         onClick = {
-            if (savedTrack == null) {
-                if (title != null) viewModel.save(title, artist, stationName)
-            } else {
-                viewModel.remove(savedTrack.id)
+            if (savedId != null) {
+                viewModel.remove(savedId)
+            } else if (title != null) {
+                viewModel.save(title, artist, stationName, onListFull = { showListFull(context) })
             }
         },
         enabled = enabled,
     ) {
         Icon(
-            imageVector = if (savedTrack == null) Icons.Outlined.BookmarkBorder else Icons.Filled.Bookmark,
+            imageVector = if (savedId == null) Icons.Outlined.BookmarkBorder else Icons.Filled.Bookmark,
             contentDescription = null,
             tint = color,
         )
@@ -308,7 +332,7 @@ fun SaveTrackButton(
             text = stringResource(
                 when {
                     hasError -> R.string.saved_tracks_error
-                    savedTrack == null -> R.string.saved_tracks_save
+                    savedId == null -> R.string.saved_tracks_save
                     else -> R.string.saved_tracks_saved
                 },
             ),
@@ -328,23 +352,24 @@ fun SaveTrackIconButton(
     stationName: String,
     viewModel: SavedTracksViewModel = hiltViewModel(),
 ) {
-    val tracks by viewModel.tracks.collectAsStateWithLifecycle()
-    val trimmedTitle = title.trim()
-    val normalizedArtist = artist?.trim().orEmpty()
-    val savedTrack = tracks.firstOrNull { track ->
-        track.title.equals(trimmedTitle, ignoreCase = true) &&
-            (track.artist ?: "").equals(normalizedArtist, ignoreCase = true)
-    }
-    val line = listOfNotNull(artist?.trim()?.takeIf { it.isNotEmpty() }, trimmedTitle).joinToString(" – ")
+    val context = LocalContext.current
+    val savedIds by viewModel.savedIds.collectAsStateWithLifecycle()
+    val songId = remember(title, artist) { SavedTracksRepository.idOf(title, artist) }
+    val savedId = songId?.takeIf { it in savedIds }
+    val line = listOfNotNull(artist?.trim()?.takeIf { it.isNotEmpty() }, title.trim()).joinToString(" – ")
     IconButton(
         onClick = {
-            if (savedTrack == null) viewModel.save(title, artist, stationName) else viewModel.remove(savedTrack.id)
+            if (savedId != null) {
+                viewModel.remove(savedId)
+            } else {
+                viewModel.save(title, artist, stationName, onListFull = { showListFull(context) })
+            }
         },
     ) {
         Icon(
-            imageVector = if (savedTrack == null) Icons.Outlined.BookmarkBorder else Icons.Filled.Bookmark,
+            imageVector = if (savedId == null) Icons.Outlined.BookmarkBorder else Icons.Filled.Bookmark,
             contentDescription = stringResource(
-                if (savedTrack == null) R.string.saved_tracks_save_cd else R.string.saved_tracks_remove,
+                if (savedId == null) R.string.saved_tracks_save_cd else R.string.saved_tracks_remove,
                 line,
             ),
         )

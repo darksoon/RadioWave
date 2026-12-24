@@ -58,7 +58,7 @@ Die oeffentliche Roadmap liegt in [ROADMAP.de.md](./ROADMAP.de.md).
 - Chromecast / Google Cast mit direkter Geräteauswahl aus dem Player
 - Sleep Timer und direkte Teilen-Aktion im Fullscreen-Player
 - Kostenlose EQ-Presets (Bass-Boost, Höhen-Boost, Stimme) — keine Paywall
-- Favoriten-Backup/-Wiederherstellung (JSON) und Sender-Bulk-Import aus M3U/PLS-Playlists
+- Backup/Wiederherstellung von Favoriten und gemerkten Titeln (JSON) und Sender-Bulk-Import aus M3U/PLS-Playlists
 - Lokaler Crash-Report mit Export/Share und vorbereiteter GitHub-Issue-Erstellung
 
 ## Screenshots
@@ -233,7 +233,7 @@ Eine Internetradio-App muss mit dem Internet sprechen. Das sind alle Verbindunge
 | Server fuer Senderlogos/Cover und Podcast-Cover | Wenn eine Liste, der Player, die Benachrichtigung oder Android Auto ein Logo oder Cover zeigt – auch Podcast-Cover in Charts, Vorschlaegen und Vorschauen | Eine Bildanfrage an den im Verzeichniseintrag, in den Charts oder im Feed genannten Server (IP-Adresse) | Nicht einstellbar |
 | Homepage des Senders (Ersatz fuer fehlende Logos) | Nur wenn ein angezeigter Sender im Verzeichnis kein Logo hat oder es nicht laedt; hoechstens einmal pro Sender in 30 Tagen (3 Tage, wenn nichts gefunden wurde), nicht ueber mobile Daten, wenn die Wiedergabe nur ueber WLAN erlaubt ist | Eine Anfrage an die im Verzeichniseintrag genannte Homepage (bis 512 KB HTML) und danach an das dort gefundene Symbol (IP-Adresse, User-Agent `RadioWave/1.0`); nur oeffentliche Internetadressen werden kontaktiert | Einstellungen -> Datenschutz & Daten -> „Fehlende Senderlogos auf der Sender-Website suchen“ |
 | Google Cast (Google-Play-Dienste, Default Media Receiver) | Nur beim Oeffnen des Cast-Dialogs oder beim Casten | Geraetesuche im lokalen Netz; beim Casten gehen Stream-URL, Sendername und Logo-URL an das Cast-Geraet, das sich dann selbst mit dem Stream-Server verbindet | Cast nicht nutzen |
-| Deine Musik-App (standardmaessig Spotify `open.spotify.com`; oder `music.youtube.com`, `www.deezer.com`, `music.apple.com`, `music.amazon.com`, `tidal.com`) | Nur beim Antippen der Titelsuche im Player oder neben einem gemerkten oder zuletzt gespielten Titel | Oeffnet einen Suchlink mit Interpret und Titel in der App des Dienstes oder im Browser; vor dem Antippen wird nichts gesendet | Nicht antippen; Dienst in den Einstellungen waehlbar |
+| Deine Musik-App (standardmaessig Spotify `open.spotify.com`; oder `music.youtube.com`, `www.deezer.com`, `music.apple.com`, `music.amazon.com`) | Nur beim Antippen der Titelsuche im Player oder neben einem gemerkten oder zuletzt gespielten Titel | Oeffnet einen Suchlink mit Interpret und Titel in der App des Dienstes oder im Browser; vor dem Antippen wird nichts gesendet | Nicht antippen; Dienst in den Einstellungen waehlbar |
 | GitHub | Nur beim Antippen eines GitHub-Links oder von „GitHub-Issue oeffnen“ | Was du dort selbst absendest | Nicht antippen |
 | dontkillmyapp.com | Nur beim Antippen von „Schritt-für-Schritt-Anleitung“ auf der Seite „Hintergrund & Wecker“ | Oeffnet die Anleitung fuer deinen Handyhersteller im Browser; ausser dem Seitenabruf wird nichts gesendet | Nicht antippen |
 

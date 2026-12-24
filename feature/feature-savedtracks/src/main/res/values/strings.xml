@@ -4,7 +4,8 @@
     <string name="saved_tracks_save">Save song</string>
     <string name="saved_tracks_saved">Song saved</string>
     <string name="saved_tracks_error">Could not read or save bookmarks. Please try again.</string>
-    <string name="saved_tracks_explanation">Up to 100 song bookmarks stored only on this device. No audio is recorded.</string>
+    <string name="saved_tracks_explanation">Up to %1$d song bookmarks, stored only on this device. No audio is recorded.</string>
+    <string name="saved_tracks_full">The list is full (%1$d songs). Delete some songs to save new ones.</string>
     <string name="saved_tracks_empty">Save a song from the player when its title is available.</string>
     <string name="saved_tracks_copy">Copy artist and title</string>
     <string name="saved_tracks_save_cd">Save %1$s</string>
@@ -15,16 +16,11 @@
     <!-- Export (CSV file for playlist transfer services) and share as text -->
     <string name="saved_tracks_export">Save as file</string>
     <string name="saved_tracks_share">Share</string>
+    <string name="saved_tracks_share_too_long">The list is too long to share as text. Save it as a file instead.</string>
     <string name="saved_tracks_export_hint">Upload the file (CSV) to services like TuneMyMusic or Soundiiz to move the songs to your music app.</string>
     <string name="saved_tracks_export_success">Songs saved to the file.</string>
     <string name="saved_tracks_export_failed">Could not save the file.</string>
     <!-- Song search in the chosen music app: opens a link only when tapped -->
-    <string name="music_app_spotify" translatable="false">Spotify</string>
-    <string name="music_app_youtube_music" translatable="false">YouTube Music</string>
-    <string name="music_app_deezer" translatable="false">Deezer</string>
-    <string name="music_app_apple_music" translatable="false">Apple Music</string>
-    <string name="music_app_amazon_music" translatable="false">Amazon Music</string>
-    <string name="music_app_tidal" translatable="false">TIDAL</string>
     <string name="music_search_cd">Search “%1$s” on %2$s</string>
     <string name="music_search_no_app">No app or browser can open the link.</string>
 </resources>

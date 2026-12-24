@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
+import android.widget.Toast
 import androidx.car.app.connection.CarConnection
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -32,6 +33,7 @@ import com.google.common.util.concurrent.SettableFuture
 import dagger.hilt.android.AndroidEntryPoint
 import de.darksoon.radiowave.core.data.repository.FavoriteRepository
 import de.darksoon.radiowave.core.data.repository.RecentRepository
+import de.darksoon.radiowave.core.data.repository.SaveSongResult
 import de.darksoon.radiowave.core.data.repository.SavedTracksRepository
 import de.darksoon.radiowave.core.data.repository.StationRepository
 import de.darksoon.radiowave.core.data.voice.VoiceSearchResolver
@@ -335,7 +337,7 @@ class RadioWaveAutoService : MediaLibraryService() {
     }
 
     /**
-     * Android Auto always offers the heart, the notification only if switched on. While a car is
+     * Android Auto always offers the heart, the notification unless switched off. While a car is
      * connected both show it: Android Auto reads the buttons of the system media session, and
      * those are the notification's.
      */
@@ -357,6 +359,15 @@ class RadioWaveAutoService : MediaLibraryService() {
         }
     }
 
+    /** The heart stays empty; say why: on the phone as a toast, in the car as a session message. */
+    private fun showSavedSongsFull() {
+        val message = getString(R.string.auto_saved_songs_full, SavedTracksRepository.MAX_TRACKS)
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        if (!automotiveSessionActive) return
+        runCatching { mediaLibrarySession?.sendError(SessionError(SessionError.ERROR_INVALID_STATE, message)) }
+            .onFailure { Log.w(LOG_TAG, "Could not send the saved songs message", it) }
+    }
+
     /** Heart tapped: saves the button's song or removes it again, see [SongHeartTap]. */
     private suspend fun onSongHeartTapped(args: Bundle, commandExtras: Bundle): Int {
         val tap = SongHeartTap.from(args)
@@ -366,10 +377,11 @@ class RadioWaveAutoService : MediaLibraryService() {
             ?: return SessionResult.RESULT_ERROR_NOT_SUPPORTED
         if (!songHeartGuard.accept(tap)) return SessionResult.RESULT_SUCCESS
         return try {
-            if (tap.save) {
-                savedTracksRepository.save(tap.song.title, tap.song.artist, tap.song.stationName)
-            } else {
+            if (!tap.save) {
                 savedTracksRepository.remove(tap.song.id)
+            } else if (savedTracksRepository.save(tap.song.title, tap.song.artist, tap.song.stationName) == SaveSongResult.LIST_FULL) {
+                showSavedSongsFull()
+                return SessionError.ERROR_INVALID_STATE
             }
             SessionResult.RESULT_SUCCESS
         } catch (e: CancellationException) {
@@ -712,8 +724,8 @@ class RadioWaveAutoService : MediaLibraryService() {
             return Futures.immediateFuture(
                 AutoConnection.accepted(
                     listOf(
-                        CUSTOM_COMMAND_PREVIOUS,
-                        CUSTOM_COMMAND_NEXT,
+                        MediaButtons.COMMAND_PREVIOUS,
+                        MediaButtons.COMMAND_NEXT,
                         CUSTOM_COMMAND_SKIP_BACK,
                         CUSTOM_COMMAND_SKIP_FORWARD,
                         SongHeartButton.COMMAND,
@@ -2278,14 +2290,12 @@ class RadioWaveAutoService : MediaLibraryService() {
         const val STATION_PREFIX = "station:"
         const val MAX_CHILDREN = 50
         const val MAX_GENRES = 40
-        const val CUSTOM_ACTION_PREVIOUS = "de.darksoon.radiowave.auto.action.PREVIOUS"
-        const val CUSTOM_ACTION_NEXT = "de.darksoon.radiowave.auto.action.NEXT"
+        const val CUSTOM_ACTION_PREVIOUS = MediaButtons.ACTION_PREVIOUS
+        const val CUSTOM_ACTION_NEXT = MediaButtons.ACTION_NEXT
 
         const val CUSTOM_ACTION_SKIP_BACK = "de.darksoon.radiowave.auto.action.SKIP_BACK"
         const val CUSTOM_ACTION_SKIP_FORWARD = "de.darksoon.radiowave.auto.action.SKIP_FORWARD"
 
-        val CUSTOM_COMMAND_PREVIOUS = SessionCommand(CUSTOM_ACTION_PREVIOUS, Bundle.EMPTY)
-        val CUSTOM_COMMAND_NEXT = SessionCommand(CUSTOM_ACTION_NEXT, Bundle.EMPTY)
         val CUSTOM_COMMAND_SKIP_BACK = SessionCommand(CUSTOM_ACTION_SKIP_BACK, Bundle.EMPTY)
         val CUSTOM_COMMAND_SKIP_FORWARD = SessionCommand(CUSTOM_ACTION_SKIP_FORWARD, Bundle.EMPTY)
     }
@@ -2326,48 +2336,24 @@ class RadioWaveAutoService : MediaLibraryService() {
     ): List<CommandButton> {
         // An episode gets back 15 s / forward 30 s everywhere (car, notification, lock screen).
         if (podcastPresented) return buildPodcastMediaButtons()
-        val buttons = if (isAutomotiveController(controller)) {
-            buildAutoMediaButtons()
+        val heart = songHeart?.takeIf { showsSongHeart(settings) }
+        return if (isAutomotiveController(controller)) {
+            MediaButtons.radio(this, showPrevious = true, showNext = true, heart = heart)
         } else {
-            buildPhoneMediaButtons(settings)
-        }
-        // Last, so previous and next stay where they are.
-        val heart = songHeart?.takeIf { showsSongHeart(settings) } ?: return buttons
-        return buttons + SongHeartButton.build(this, heart)
-    }
-
-    /** Phone notification buttons — honours the four `notificationShow*` settings. */
-    private fun buildPhoneMediaButtons(
-        settings: de.darksoon.radiowave.core.data.repository.AppSettingsState,
-    ): List<CommandButton> = buildList {
-        if (settings.notificationShowPrevious) {
-            add(
-                CommandButton.Builder(CommandButton.ICON_PREVIOUS)
-                    .setSessionCommand(CUSTOM_COMMAND_PREVIOUS)
-                    .setDisplayName(getString(R.string.auto_previous))
-                    .setEnabled(true)
-                    .setSlots(CommandButton.SLOT_BACK)
-                    .build(),
+            // Note: Play/Pause and Stop are rendered automatically by the Media3
+            // notification provider based on the player's available commands; toggling
+            // visibility for them maps to enabling/disabling those commands at the
+            // notification layer. We currently keep them always enabled — exposing them
+            // through Media3 requires custom commands which would change behaviour for
+            // Android Auto. (Full per-button toggle for play/pause + stop is tracked as a
+            // follow-up.)
+            MediaButtons.radio(
+                this,
+                showPrevious = settings.notificationShowPrevious,
+                showNext = settings.notificationShowNext,
+                heart = heart,
             )
         }
-        if (settings.notificationShowNext) {
-            add(
-                CommandButton.Builder(CommandButton.ICON_NEXT)
-                    .setSessionCommand(CUSTOM_COMMAND_NEXT)
-                    .setDisplayName(getString(R.string.auto_next))
-                    .setEnabled(true)
-                    .setSlots(CommandButton.SLOT_FORWARD)
-                    .build(),
-            )
-        }
-        // Note: Play/Pause and Stop are rendered automatically by the Media3
-        // notification provider based on the player's available commands; toggling
-        // visibility for them maps to enabling/disabling those commands at the
-        // notification layer. We currently keep them always enabled — exposing them
-        // through Media3 requires custom commands which would change behaviour for
-        // Android Auto. The notificationShowPlayPause/Stop flags therefore only
-        // affect the Previous/Next pair today, plus the play/pause swap below.
-        // (Full per-button toggle for play/pause + stop is tracked as a follow-up.)
     }
 
     private fun buildPodcastMediaButtons(): List<CommandButton> = listOf(
@@ -2384,23 +2370,6 @@ class RadioWaveAutoService : MediaLibraryService() {
             .setSlots(CommandButton.SLOT_FORWARD)
             .build(),
     )
-
-    private fun buildAutoMediaButtons(): List<CommandButton> {
-        return listOf(
-            CommandButton.Builder(CommandButton.ICON_PREVIOUS)
-                .setSessionCommand(CUSTOM_COMMAND_PREVIOUS)
-                .setDisplayName(getString(R.string.auto_previous))
-                .setEnabled(true)
-                .setSlots(CommandButton.SLOT_BACK)
-                .build(),
-            CommandButton.Builder(CommandButton.ICON_NEXT)
-                .setSessionCommand(CUSTOM_COMMAND_NEXT)
-                .setDisplayName(getString(R.string.auto_next))
-                .setEnabled(true)
-                .setSlots(CommandButton.SLOT_FORWARD)
-                .build(),
-        )
-    }
 
     private fun <K, V> boundedCache(maxSize: Int): MutableMap<K, V> =
         java.util.Collections.synchronizedMap(

@@ -30,7 +30,6 @@ class MusicAppTest {
         assertEquals("https://www.deezer.com/search/ABBA%20Waterloo", MusicApp.DEEZER.searchUrl(track))
         assertEquals("https://music.apple.com/search?term=ABBA%20Waterloo", MusicApp.APPLE_MUSIC.searchUrl(track))
         assertEquals("https://music.amazon.com/search/ABBA%20Waterloo", MusicApp.AMAZON_MUSIC.searchUrl(track))
-        assertEquals("https://tidal.com/search?q=ABBA%20Waterloo", MusicApp.TIDAL.searchUrl(track))
     }
 
     @Test
@@ -58,5 +57,6 @@ class MusicAppTest {
         MusicApp.entries.forEach { assertEquals(it, MusicApp.fromId(it.id)) }
         assertEquals(MusicApp.SPOTIFY, MusicApp.fromId(null))
         assertEquals(MusicApp.SPOTIFY, MusicApp.fromId("napster"))
+        assertEquals(MusicApp.entries.size, MusicApp.entries.distinctBy { it.id }.size)
     }
 }
