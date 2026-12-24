@@ -27,7 +27,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
-import java.io.IOException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -49,6 +48,9 @@ enum class CrashSendResult {
 
     /** The server takes no more reports today; the reports are kept. */
     FULL,
+
+    /** The server cannot use the report and never will; it is deleted. */
+    REJECTED,
 }
 
 /**
@@ -83,6 +85,7 @@ class CrashReports internal constructor(
     private val store by lazy { CrashReportStore(dir) }
     private val lock = Mutex()
     private var enabled = false
+    private var edition = ""
 
     private val mutablePrompt = MutableStateFlow<CrashPrompt?>(null)
 
@@ -97,8 +100,9 @@ class CrashReports internal constructor(
      */
     val pending: StateFlow<Boolean> = mutablePending.asStateFlow()
 
-    /** Once per process. */
-    fun start(scope: CoroutineScope) {
+    /** Once per process. [edition]: `play` or `github`, the build this is. */
+    fun start(scope: CoroutineScope, edition: String) {
+        this.edition = edition
         scope.launch(Dispatchers.IO) {
             try {
                 settingsRepository.data.map { it.askAfterCrash }.distinctUntilChanged().collect { onSetting(it) }
@@ -115,12 +119,13 @@ class CrashReports internal constructor(
         enabled = isEnabled
         CrashRecorder.setEnabled(isEnabled)
         try {
+            LocalIssueReporter.deleteOldReport(context)
             if (isEnabled) {
                 collect()
                 updatePrompt()
             } else {
                 store.clear()
-                LocalIssueReporter.deleteOldReport(context)
+                LocalIssueReporter.deleteSharedCopy(context)
                 // What ends the app while this is off stays unreported when it is on again.
                 store.writeState(store.readState().copy(exitsSeenUpTo = nowMs()))
                 show(emptyList())
@@ -152,7 +157,12 @@ class CrashReports internal constructor(
         val reports = mutablePrompt.value?.reports.orEmpty()
         show(emptyList())
         // Also if the screen closes meanwhile: "Don't send" deletes.
-        withContext(Dispatchers.IO + NonCancellable) { lock.withLock { store.delete(reports.map { it.id }) } }
+        withContext(Dispatchers.IO + NonCancellable) {
+            lock.withLock {
+                store.delete(reports.map { it.id })
+                LocalIssueReporter.deleteSharedCopy(context)
+            }
+        }
     }
 
     /** Sends the reports of [prompt]. Only after a tap; no retry by itself. */
@@ -160,17 +170,21 @@ class CrashReports internal constructor(
         lock.withLock {
             val current = mutablePrompt.value ?: return@withLock CrashSendResult.SENT
             val texts = current.texts(comment)
+            var outcome = CrashSendResult.SENT
             current.reports.forEachIndexed { index, report ->
                 val result = post(texts[index])
-                if (result != CrashSendResult.SENT) {
+                if (result == CrashSendResult.REJECTED) {
+                    outcome = result
+                } else if (result != CrashSendResult.SENT) {
                     // Some may have arrived: another tap is only about the rest.
                     if (index > 0) show(current.reports.drop(index))
                     return@withLock result
                 }
                 store.delete(listOf(report.id))
+                LocalIssueReporter.deleteSharedCopy(context)
             }
             show(emptyList())
-            CrashSendResult.SENT
+            outcome
         }
     }
 
@@ -186,10 +200,13 @@ class CrashReports internal constructor(
                 when (response.code) {
                     in 200..299 -> CrashSendResult.SENT
                     HTTP_TOO_MANY -> CrashSendResult.FULL
+                    HTTP_BAD_REQUEST, HTTP_TOO_LARGE -> CrashSendResult.REJECTED
                     else -> CrashSendResult.FAILED
                 }
             }
-        } catch (error: IOException) {
+        } catch (error: Exception) {
+            // Not only IOException: without the network permission (some Android variants let the
+            // user take it away) there is a SecurityException.
             Log.i(LOG_TAG, "Crash report not sent", error)
             CrashSendResult.FAILED
         }
@@ -199,6 +216,7 @@ class CrashReports internal constructor(
         val now = nowMs()
         store.prune(now)
         val reports = store.reports().map { it.report }
+        LocalIssueReporter.deleteSharedCopy(context, olderThanMs = if (reports.isEmpty()) 0 else SHARED_COPY_MS)
         show(if (CrashReportStore.mayAsk(store.readState().askedAt, now)) reports else emptyList())
     }
 
@@ -239,7 +257,7 @@ class CrashReports internal constructor(
             val endElapsedMs = steps?.let { it.elapsedMs + (exit.wallMs - it.wallMs) } ?: 0L
             add(kind, exit.wallMs, steps, endElapsedMs, listOfNotNull(reason) + exit.trace(), exit)
         }
-        CrashRecorder.pruneSteps(dir)
+        CrashRecorder.pruneSteps(dir, now)
     }
 
     private fun add(
@@ -275,22 +293,8 @@ class CrashReports internal constructor(
         return info.versionName.orEmpty() to PackageInfoCompat.getLongVersionCode(info)
     }
 
-    /**
-     * The release on GitHub is the same build as the one in the Play Store, so the build cannot
-     * tell where it came from; Android can.
-     */
-    private fun isFromPlayStore(): Boolean = runCatching {
-        val installer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName
-        } else {
-            @Suppress("DEPRECATION")
-            context.packageManager.getInstallerPackageName(context.packageName)
-        }
-        installer == PLAY_STORE
-    }.getOrDefault(false)
-
     private fun environment() = CrashEnvironment(
-        edition = if (isFromPlayStore()) "play" else "github",
+        edition = edition,
         androidVersion = Build.VERSION.RELEASE.orEmpty(),
         androidApi = Build.VERSION.SDK_INT,
         manufacturer = Build.MANUFACTURER.orEmpty(),
@@ -300,9 +304,11 @@ class CrashReports internal constructor(
     private companion object {
         const val LOG_TAG = "CrashReports"
         const val URL = "https://radiowave.sven-neurath.de/crash"
-        const val PLAY_STORE = "com.android.vending"
         const val USER_AGENT = "RadioWave/1.0"
         const val SEND_TIMEOUT_S = 20L
+        const val SHARED_COPY_MS = 24L * 60 * 60_000
+        const val HTTP_BAD_REQUEST = 400
+        const val HTTP_TOO_LARGE = 413
         const val HTTP_TOO_MANY = 429
         const val CLOCK_TOLERANCE_MS = 10_000L
         val JSON = "application/json; charset=utf-8".toMediaType()

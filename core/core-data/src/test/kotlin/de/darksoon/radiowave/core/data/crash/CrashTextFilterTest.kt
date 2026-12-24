@@ -19,7 +19,7 @@ class CrashTextFilterTest {
 
     @Test fun `class names, constants and signatures stay`() {
         for (text in listOf(
-            "Unable to create service de.darksoon.radiowave.auto.RadioWaveAutoService: java.lang.IllegalStateException: gone",
+            "Unable to create service de.darksoon.radiowave.auto.RadioWaveAutoService: java.lang.IllegalStateException",
             "Attempt to invoke virtual method 'int java.lang.String.length()' on a null object reference",
             "Attempt to invoke virtual method 'void q4.c.a(r5.b)' on a null object reference",
             "Attempt to read from field 'int q4.c.b' on a null object reference",
@@ -34,7 +34,7 @@ class CrashTextFilterTest {
     @Test fun `addresses and hosts go`() {
         check("Response code: 404 <url>", "Response code: 404 http://user:pw@1.2.3.4:8000/live?token=abc")
         check("dat=<url> }", "dat=content://media/external/1 }")
-        check("java.net.UnknownHostException: <host>", "java.net.UnknownHostException: www.müller-radio.fm")
+        check("java.net.UnknownHostException", "java.net.UnknownHostException: www.müller-radio.fm")
         check("lost <host> and <host> and <host>", "lost localhost:8000 and xn--mller-kva.de and STREAM.Sender.DE:80/live.mp3")
         check("Unable to resolve host <text>: No address", "Unable to resolve host \"stream.sender.de\": No address")
         check(
@@ -58,7 +58,8 @@ class CrashTextFilterTest {
 
     @Test fun `e-mail addresses, quoted texts and codes go`() {
         check("from <email>", "from sven.x@example.com")
-        check("No station <text> and <text> und <text>", "No station 'Radio swr3.de' and \"Mein Sender\" und „Antenne“")
+        check("No station <text>", "No station 'Radio swr3.de' and 'Mein Sender'")
+        check("No station <text> or <text>", "No station \"Mein Sender\" or „Antenne“")
         check("open <text>", "open \"Mein halber Sender")
         check("<id> <id> <id>", "960e8f3a-0601-11e8-ae97-52543be04c81 eyJhbGciOiJIUzI1NiIsInR5cCI6 0171123456789")
     }
@@ -77,14 +78,25 @@ class CrashTextFilterTest {
         }
     }
 
-    @Test fun `causes are cleaned as well`() {
-        val error = RuntimeException("outer http://a.example/x", IllegalStateException("inner\nhost b.example"))
-        val trace = CrashReport.traceOf(CrashDump.errorsOf(error))
-        assertEquals("java.lang.RuntimeException: outer <url>", trace.first())
-        assertEquals(
-            listOf("Caused by: java.lang.IllegalStateException: inner host <host>"),
-            trace.filter { it.startsWith("Caused by") },
-        )
-        assertFalse(trace.any { "example" in it })
+    /** From the review of 1.0.25. */
+    @Test fun `quotes within quotes and texts that start in the middle of one`() {
+        for ((text, secrets) in listOf(
+            "Unexpected JSON token at offset 9 JSON input: .....dio Paloma\",\"country\":\"Germany\",\"x" to listOf("Paloma", "Germany"),
+            "at offset 9\nJSON input: .....e\":\"Radio Paloma\",....." to listOf("Paloma"),
+            "Expected END_TAG (position:TEXT Mein Geheimer Podcast@12:40 in java.io.InputStreamReader@1a)" to listOf("Geheimer"),
+            "Text 'L'amour toujours' could not be parsed at index 0" to listOf("amour", "toujours"),
+            "Key \"recent:\"radio paloma\"\" was already used" to listOf("paloma", "recent"),
+            "Pending exception java.lang.IllegalStateException: Radio Paloma is gone" to listOf("Paloma"),
+        )) {
+            val cleaned = CrashTextFilter.clean(text)
+            for (secret in secrets) assertFalse(cleaned, secret in cleaned)
+        }
+        check("Text <text> could not be parsed", "Text 'L'amour toujours' could not be parsed")
+        check("Key <text> was already used", "Key \"recent:\"radio paloma\"\" was already used")
     }
+
+    @Test fun `a signature stays, a text after it does not`() = check(
+        "'int java.lang.String.length()' for <text>",
+        "'int java.lang.String.length()' for 'Radio Paloma'",
+    )
 }

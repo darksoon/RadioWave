@@ -75,6 +75,7 @@
     <string name="crash_report_send">Senden</string>
     <string name="crash_report_discard">Nicht senden</string>
     <string name="crash_report_sent">Danke! Der Bericht ist gesendet.</string>
+    <string name="crash_report_rejected">Dieser Bericht ist nicht auswertbar und wurde gelöscht. Trotzdem danke!</string>
     <string name="crash_report_failed">Das hat nicht geklappt. Der Bericht bleibt gespeichert, bitte versuche es später noch einmal.</string>
     <string name="crash_report_full">Heute können keine Berichte mehr angenommen werden. Der Bericht bleibt gespeichert, bitte versuche es morgen noch einmal.</string>
 </resources>

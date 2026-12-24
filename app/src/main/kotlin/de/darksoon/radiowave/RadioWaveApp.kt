@@ -190,7 +190,7 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
         // runs the SharedPreferences migration, which deletes the legacy file it reads.
         applicationScope.launch { settingsRepository.warmUpInitialSnapshot() }
         // What an earlier process left behind after a crash; the app asks before sending it.
-        crashReports.start(applicationScope)
+        crashReports.start(applicationScope, edition = getString(R.string.edition))
         // Homepage logos switched off: forget the results and drop the cached logos.
         applicationScope.launch {
             settingsRepository.data.map { it.homepageLogoLookup }.distinctUntilChanged().collect { enabled ->

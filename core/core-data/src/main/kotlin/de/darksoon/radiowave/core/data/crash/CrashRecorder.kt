@@ -170,14 +170,20 @@ object CrashRecorder {
 
     /**
      * Keeps the step files of the last few processes: Android may report the end of one only
-     * after the next has already started.
+     * after the next has already started. None is kept longer than a report.
      */
-    internal fun pruneSteps(dir: File) {
-        files(dir).filter { it.name.startsWith(STEPS_PREFIX) }
-            .sortedByDescending { it.name }
-            .drop(MAX_STEP_FILES)
-            .forEach(File::delete)
+    internal fun pruneSteps(dir: File, nowMs: Long) {
+        val own = stepsFile?.name
+        val old = files(dir).filter { it.name.startsWith(STEPS_PREFIX) && it.name != own }
+            .sortedByDescending(::startedMsOf)
+        old.filterIndexed { index, file ->
+            index >= MAX_STEP_FILES || nowMs - startedMsOf(file) >= CrashReportStore.MAX_AGE_MS
+        }.forEach(File::delete)
     }
+
+    /** When its process started, from the name. */
+    private fun startedMsOf(file: File): Long =
+        file.name.removePrefix(STEPS_PREFIX).substringBefore('-').toLongOrNull() ?: 0L
 
     private fun files(dir: File): List<File> =
         dir.listFiles { file -> file.name.startsWith(STEPS_PREFIX) || file.name.startsWith(CRASH_PREFIX) }

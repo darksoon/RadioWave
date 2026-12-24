@@ -77,6 +77,7 @@
     <string name="crash_report_send">Send</string>
     <string name="crash_report_discard">Don’t send</string>
     <string name="crash_report_sent">Thank you! Report sent.</string>
+    <string name="crash_report_rejected">This report can’t be used and has been deleted. Thank you anyway!</string>
     <string name="crash_report_failed">That didn’t work. The report is kept, please try again later.</string>
     <string name="crash_report_full">No more reports can be accepted today. The report is kept, please try again tomorrow.</string>
 </resources>

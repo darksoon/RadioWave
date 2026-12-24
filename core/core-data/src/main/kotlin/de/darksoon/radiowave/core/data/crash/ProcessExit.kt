@@ -52,9 +52,17 @@ internal class ProcessExit(
             Reason.NOT_RESPONDING -> CrashKind.NOT_RESPONDING
             Reason.NATIVE -> CrashKind.NATIVE
             Reason.LOW_MEMORY -> CrashKind.LOW_MEMORY.takeIf { playing || visible }
-            Reason.KILLED_MAYBE_LOW_MEMORY -> CrashKind.LOW_MEMORY.takeIf { playing }
+            Reason.KILLED_MAYBE_LOW_MEMORY -> CrashKind.LOW_MEMORY.takeIf { playing && !swipedAway(steps) }
             Reason.OTHER -> null
         }
+    }
+
+    /** Closed by the user since the app was last visible: some phones then kill it without a reason. */
+    private fun swipedAway(steps: CrashDump?): Boolean {
+        val last = steps?.steps?.lastOrNull {
+            it.id == CrashStep.APP_SWIPED_AWAY.id || it.id == CrashStep.APP_VISIBLE.id
+        }
+        return last?.id == CrashStep.APP_SWIPED_AWAY.id
     }
 
     /** This very process already wrote down its own crash. */
