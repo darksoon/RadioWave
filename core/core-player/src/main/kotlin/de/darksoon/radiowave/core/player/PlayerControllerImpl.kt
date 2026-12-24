@@ -54,7 +54,7 @@ import de.darksoon.radiowave.core.model.TitleStabilizer
 import de.darksoon.radiowave.core.model.RecognizedTitlePolicy
 import de.darksoon.radiowave.core.player.nowplaying.ExternalTrackSource
 import de.darksoon.radiowave.core.player.nowplaying.RecognizedTitleMerger
-import de.darksoon.radiowave.core.model.duplicateKey
+import de.darksoon.radiowave.core.model.search.streamsOfSameStation
 import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
 import de.darksoon.radiowave.core.player.coordination.PlaybackSource
 import de.darksoon.radiowave.core.player.visualizer.AudioVisualizerTap
@@ -2920,7 +2920,7 @@ private val PERMANENT_ERROR_CODES = setOf(
 )
 
 /**
- * Candidate choice: same station identity ([duplicateKey]), not custom, not yet failed, never a
+ * Candidate choice: a stream of the same station ([streamsOfSameStation]), not custom, not yet failed, never a
  * scheme downgrade, at most the original bitrate; https first, then highest bitrate.
  */
 internal fun selectFailoverStream(
@@ -2931,11 +2931,11 @@ internal fun selectFailoverStream(
     reliabilityScore: (String) -> Double = { 0.5 },
 ): Station? {
     if (station.isCustom || station.uuid.startsWith("custom-")) return null
-    val identity = station.duplicateKey() ?: return null
+    if (station.name.isBlank()) return null
     val originalIsHttps = station.streamUrl.startsWith("https://", ignoreCase = true)
     val originalBitrate = station.bitrate ?: 0
-    return variants.asSequence()
-        .filter { !it.isCustom && it.duplicateKey() == identity }
+    return streamsOfSameStation(station, variants).asSequence()
+        .filter { !it.isCustom }
         .filter { it.streamUrl != station.streamUrl && it.streamUrl !in failedStreamUrls }
         .filter { candidate ->
             val uri = runCatching { java.net.URI(candidate.streamUrl) }.getOrNull()
