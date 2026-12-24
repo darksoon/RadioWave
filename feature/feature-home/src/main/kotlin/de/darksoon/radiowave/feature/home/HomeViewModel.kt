@@ -11,6 +11,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import de.darksoon.radiowave.core.data.repository.AppSettingsState
 import de.darksoon.radiowave.core.data.repository.FavoriteRepository
+import de.darksoon.radiowave.core.data.repository.HomeLayout
 import de.darksoon.radiowave.core.data.repository.RecentRepository
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
 import de.darksoon.radiowave.core.data.repository.StationMirrorRepository
@@ -54,7 +55,7 @@ class HomeViewModel @Inject constructor(
 ) : ViewModel() {
     private val playbackHistory = ArrayDeque<Station>()
     private val maxPlaybackHistorySize = 40
-    private var dataLoadJob: Job? = null
+    private var topLoadJob: Job? = null
     private var lastRefreshAtElapsedMs = 0L
     private val minRefreshIntervalMs = 5_000L
     private val isDebuggable: Boolean by lazy {
@@ -132,44 +133,41 @@ class HomeViewModel @Inject constructor(
 
     init {
         if (isDebuggable) Log.d("RadioWave", "HomeViewModel initialized - starting to load stations...")
-        loadData()
+        loadLocal()
+        loadTopStations()
     }
 
-
-    /** [forceRefresh]: explicit user refresh — bypass the repository's TTL cache once. */
-    private fun loadData(forceRefresh: Boolean = false) {
-        dataLoadJob?.cancel()
-        dataLoadJob = combine(
+    /** History and favorites: on the device, so they show at once, also offline. */
+    private fun loadLocal() {
+        combine(
             recentRepository.getRecentStations(limit = 10),
             favoriteRepository.getFavorites(),
-            stationRepository.getTopStations(forceRefresh = forceRefresh),
-        ) { recent, favorites, top ->
-            Triple(recent, favorites.take(6), top.take(30))
-        }
-            .onStart {
-                if (isDebuggable) Log.d("RadioWave", "Starting to load data...")
-                _uiState.update { it.copy(isLoading = true) }
-            }
-            .onEach { (recent, favorites, top) ->
-                if (isDebuggable) Log.d("RadioWave", "Data loaded: ${recent.size} recent, ${favorites.size} fav, ${top.size} top")
+        ) { recent, favorites -> recent to favorites.take(MAX_FAVORITES) }
+            .onEach { (recent, favorites) ->
                 _uiState.update {
-                    it.copy(
-                        recentStations = recent,
-                        favoriteStations = favorites,
-                        topStations = top,
-                        isLoading = false,
-                        hasError = false,
-                    )
+                    it.copy(recentStations = recent, favoriteStations = favorites, isLocalReady = true)
+                }
+            }
+            .catch { error ->
+                Log.w("RadioWave", "Home could not read history and favorites", error)
+                _uiState.update { it.copy(isLocalReady = true, hasError = true) }
+            }
+            .launchIn(viewModelScope)
+    }
+
+    /** [forceRefresh]: explicit user refresh — bypass the repository's TTL cache once. */
+    private fun loadTopStations(forceRefresh: Boolean = false) {
+        topLoadJob?.cancel()
+        topLoadJob = stationRepository.getTopStations(forceRefresh = forceRefresh)
+            .onStart { _uiState.update { it.copy(isLoading = true, isRefreshing = forceRefresh) } }
+            .onEach { top ->
+                _uiState.update {
+                    it.copy(topStations = top.take(30), isLoading = false, isRefreshing = false, hasError = false)
                 }
             }
             .catch { error ->
                 Log.w("RadioWave", "Home could not load its stations", error)
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        hasError = true,
-                    )
-                }
+                _uiState.update { it.copy(isLoading = false, isRefreshing = false, hasError = true) }
             }
             .launchIn(viewModelScope)
     }
@@ -178,7 +176,7 @@ class HomeViewModel @Inject constructor(
         val now = SystemClock.elapsedRealtime()
         if (now - lastRefreshAtElapsedMs < minRefreshIntervalMs) return
         lastRefreshAtElapsedMs = now
-        loadData(forceRefresh = true)
+        loadTopStations(forceRefresh = true)
         // pull-to-refresh also reloads the genre strip.
         genreController.select(genreState.value.selectedGenre, forceRefresh = true)
     }
@@ -202,9 +200,9 @@ class HomeViewModel @Inject constructor(
      * Saves the "Customize Home" dialog. Removing the selected genre makes the repository fall
      * back to the first remaining one, which is then loaded.
      */
-    fun updateHome(genres: List<String>, showRecent: Boolean, showDiscover: Boolean) {
+    fun updateHome(layout: HomeLayout) {
         viewModelScope.launch {
-            settingsRepository.setHomeLayout(genres, showRecent, showDiscover)
+            settingsRepository.setHomeLayout(layout)
             val startGenre = settingsRepository.data.first().homeStartGenre
             genreController.select(startGenre, forceRefresh = false)
         }
@@ -245,7 +243,7 @@ class HomeViewModel @Inject constructor(
     /** Player skip buttons: step through the favorites list (see [adjacentFavorite]). */
     fun playAdjacentFavorite(step: Int) {
         viewModelScope.launch {
-            // The full list — uiState.favoriteStations only holds Home's first six.
+            // The full list — uiState.favoriteStations only holds the first ones.
             val station = adjacentFavorite(
                 favorites = favoriteRepository.getFavorites().first(),
                 currentUuid = playerState.value.currentStation?.uuid,
@@ -321,6 +319,11 @@ class HomeViewModel @Inject constructor(
     }
 
     fun loadSimilarStationsFor(station: Station) = similarController.onStation(station)
+
+    private companion object {
+        /** Home's favorites row; car mode shows the first six of them. */
+        const val MAX_FAVORITES = 12
+    }
 }
 
 data class LastView(val route: String, val playerOpen: Boolean)

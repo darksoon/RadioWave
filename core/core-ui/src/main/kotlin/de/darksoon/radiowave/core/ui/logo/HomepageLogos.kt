@@ -60,19 +60,29 @@ class HomepageLogoLoader(
     private val networkSlots = Semaphore(MAX_PARALLEL)
     private val flushPending = AtomicBoolean(false)
 
-    suspend fun load(homepageUrl: String, diskCache: DiskCache?): HomepageLogoResolver.Logo? {
+    /** Without [allowNetwork] only a logo already stored is returned. */
+    suspend fun load(
+        homepageUrl: String,
+        diskCache: DiskCache?,
+        allowNetwork: Boolean = true,
+    ): HomepageLogoResolver.Logo? {
         if (!isEnabled()) return null
         val key = cacheKey(homepageUrl) ?: return null
         val mutex = locks.getOrPut(key) { Mutex() }
-        return mutex.withLock { loadLocked(key, homepageUrl, diskCache) }
+        return mutex.withLock { loadLocked(key, homepageUrl, diskCache, allowNetwork) }
     }
 
-    private suspend fun loadLocked(key: String, homepageUrl: String, diskCache: DiskCache?): HomepageLogoResolver.Logo? {
+    private suspend fun loadLocked(
+        key: String,
+        homepageUrl: String,
+        diskCache: DiskCache?,
+        allowNetwork: Boolean,
+    ): HomepageLogoResolver.Logo? {
         when (val hit = cache.lookup(key)) {
             HomepageLogoCache.Lookup.NothingUsable -> return null
             is HomepageLogoCache.Lookup.Found -> {
                 readDisk(diskCache, hit.imageUrl)?.let { return HomepageLogoResolver.Logo(hit.imageUrl, it, null) }
-                if (!isNetworkAllowed()) return null
+                if (!allowNetwork || !isNetworkAllowed()) return null
                 val logo = networkSlots.withPermit { source.downloadImage(hit.imageUrl) }
                 if (logo != null) {
                     writeDisk(diskCache, logo)
@@ -89,7 +99,7 @@ class HomepageLogoLoader(
             if (age in 0 until UNREACHABLE_RETRY_MS) return null
             unreachableSince.remove(key)
         }
-        if (!isNetworkAllowed()) return null
+        if (!allowNetwork || !isNetworkAllowed()) return null
         return when (val outcome = networkSlots.withPermit { source.resolve(homepageUrl) }) {
             is HomepageLogoResolver.Outcome.Found -> {
                 cache.putFound(key, outcome.logo.imageUrl)
@@ -191,7 +201,7 @@ class HomepageLogoFetcher(
     private val loader: HomepageLogoLoader,
 ) : Fetcher {
     override suspend fun fetch(): FetchResult {
-        val logo = loader.load(data.homepageUrl, imageLoader.diskCache)
+        val logo = loader.load(data.homepageUrl, imageLoader.diskCache, options.networkCachePolicy.readEnabled)
             ?: throw IOException("No logo found on the station homepage")
         return SourceFetchResult(
             source = ImageSource(Buffer().write(logo.bytes), options.fileSystem),

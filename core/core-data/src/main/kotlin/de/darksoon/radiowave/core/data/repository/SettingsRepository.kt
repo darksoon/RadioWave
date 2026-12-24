@@ -41,6 +41,8 @@ data class AppSettingsState(
     // Customizable home screen. Stored as comma-separated string, see [HomeGenres.sanitize].
     val homeGenres: List<String> = HomeGenres.ALL,
     val homeStartGenre: String = HomeGenres.DEFAULT_START_GENRE,
+    val homeShowFrequent: Boolean = true,
+    val homeShowPodcasts: Boolean = true,
     val homeShowRecent: Boolean = true,
     val homeShowDiscover: Boolean = true,
     val themeMode: String = AppSettings.THEME_SYSTEM,
@@ -125,6 +127,18 @@ data class AppSettingsState(
     }
 }
 
+/** What the user picks in "Customize Home". */
+data class HomeLayout(
+    val genres: List<String>,
+    val showFrequent: Boolean,
+    val showPodcasts: Boolean,
+    val showRecent: Boolean,
+    val showDiscover: Boolean,
+)
+
+val AppSettingsState.homeLayout: HomeLayout
+    get() = HomeLayout(homeGenres, homeShowFrequent, homeShowPodcasts, homeShowRecent, homeShowDiscover)
+
 // Top-level DataStore property — automatically migrates from the legacy
 // SharedPreferences file on first access. After migration the original
 // .xml is deleted; data is preserved.
@@ -145,6 +159,8 @@ open class SettingsRepository @Inject constructor(
         // Comma-separated (no stringSet: order matters), read with split(",").
         val HOME_GENRES = stringPreferencesKey(AppSettings.KEY_HOME_GENRES)
         val HOME_START_GENRE = stringPreferencesKey(AppSettings.KEY_HOME_START_GENRE)
+        val HOME_SHOW_FREQUENT = booleanPreferencesKey(AppSettings.KEY_HOME_SHOW_FREQUENT)
+        val HOME_SHOW_PODCASTS = booleanPreferencesKey(AppSettings.KEY_HOME_SHOW_PODCASTS)
         val HOME_SHOW_RECENT = booleanPreferencesKey(AppSettings.KEY_HOME_SHOW_RECENT)
         val HOME_SHOW_DISCOVER = booleanPreferencesKey(AppSettings.KEY_HOME_SHOW_DISCOVER)
         val THEME_MODE = stringPreferencesKey(AppSettings.KEY_THEME_MODE)
@@ -273,13 +289,15 @@ open class SettingsRepository @Inject constructor(
      * Saves the home-screen layout in one transaction ("Startseite anpassen" → Speichern).
      * If the remembered start genre is no longer selected it falls back to the first one.
      */
-    suspend fun setHomeLayout(genres: List<String>, showRecent: Boolean, showDiscover: Boolean) = edit { p ->
-        val sanitized = HomeGenres.sanitize(genres)
+    suspend fun setHomeLayout(layout: HomeLayout) = edit { p ->
+        val sanitized = HomeGenres.sanitize(layout.genres)
         p[Keys.HOME_GENRES] = sanitized.joinToString(",")
         val startGenre = p[Keys.HOME_START_GENRE] ?: HomeGenres.DEFAULT_START_GENRE
         if (startGenre !in sanitized) p[Keys.HOME_START_GENRE] = sanitized.first()
-        p[Keys.HOME_SHOW_RECENT] = showRecent
-        p[Keys.HOME_SHOW_DISCOVER] = showDiscover
+        p[Keys.HOME_SHOW_FREQUENT] = layout.showFrequent
+        p[Keys.HOME_SHOW_PODCASTS] = layout.showPodcasts
+        p[Keys.HOME_SHOW_RECENT] = layout.showRecent
+        p[Keys.HOME_SHOW_DISCOVER] = layout.showDiscover
     }
 
     /**
@@ -393,6 +411,8 @@ open class SettingsRepository @Inject constructor(
             pauseForNavigation = this[Keys.PAUSE_FOR_NAVIGATION] ?: false,
             homeGenres = homeGenres,
             homeStartGenre = storedStartGenre.takeIf { it in homeGenres } ?: homeGenres.first(),
+            homeShowFrequent = this[Keys.HOME_SHOW_FREQUENT] ?: true,
+            homeShowPodcasts = this[Keys.HOME_SHOW_PODCASTS] ?: true,
             homeShowRecent = this[Keys.HOME_SHOW_RECENT] ?: true,
             homeShowDiscover = this[Keys.HOME_SHOW_DISCOVER] ?: true,
             themeMode = this[Keys.THEME_MODE] ?: AppSettings.THEME_SYSTEM,

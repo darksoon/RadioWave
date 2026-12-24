@@ -49,19 +49,29 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Requests from outside the settings screen to open one of its pages (the missed-alarm
- * notification opens "Background & alarm").
+ * Requests from outside the settings screen to open one of its pages: the missed-alarm
+ * notification opens "Background & alarm", the card on Home the alarm or the reminders.
  */
 object SettingsPageRequests {
-    private val reliability = MutableStateFlow(false)
-    internal val reliabilityRequested: StateFlow<Boolean> = reliability.asStateFlow()
+    internal enum class Page { RELIABILITY, ALARM, REMINDERS }
+
+    private val _requested = MutableStateFlow<Page?>(null)
+    internal val requested: StateFlow<Page?> = _requested.asStateFlow()
 
     fun openReliability() {
-        reliability.value = true
+        _requested.value = Page.RELIABILITY
     }
 
-    internal fun consumeReliability() {
-        reliability.value = false
+    fun openAlarm() {
+        _requested.value = Page.ALARM
+    }
+
+    fun openReminders() {
+        _requested.value = Page.REMINDERS
+    }
+
+    internal fun consume() {
+        _requested.value = null
     }
 }
 
