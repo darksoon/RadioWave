@@ -103,8 +103,8 @@ class HomeViewModel @Inject constructor(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
-    private val _similarStations = MutableStateFlow<List<Station>>(emptyList())
-    val similarStations: StateFlow<List<Station>> = _similarStations.asStateFlow()
+    private val similarController = HomeSimilarController(stationRepository, viewModelScope)
+    val similarStations: StateFlow<HomeSimilar> = similarController.state
 
     /**
      * Live snapshot of all app settings. Consumed by the shell composable in MainActivity
@@ -329,15 +329,7 @@ class HomeViewModel @Inject constructor(
         playerManager.stop(pauseOtherPlayers = false)
     }
 
-    fun loadSimilarStationsFor(station: Station) {
-        viewModelScope.launch {
-            _similarStations.value = stationRepository.getSimilarStations(station)
-        }
-    }
-
-    fun clearSimilarStations() {
-        _similarStations.value = emptyList()
-    }
+    fun loadSimilarStationsFor(station: Station) = similarController.onStation(station)
 }
 
 data class LastView(val route: String, val playerOpen: Boolean)

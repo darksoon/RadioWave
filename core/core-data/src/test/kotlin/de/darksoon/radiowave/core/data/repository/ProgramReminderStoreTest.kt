@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -44,7 +45,7 @@ class ProgramReminderStoreTest {
         val store = DataStoreProgramReminderStore(dataStore())
         assertTrue(store.reminders.first().isEmpty())
 
-        store.update { it + reminder + reminder.copy(id = "b", days = 0, onceDate = "2026-12-25") }
+        store.update { it + reminder + reminder.copy(id = "b", days = 0, plannedDate = "2026-12-25") }
         assertEquals(listOf("a", "b"), store.reminders.first().map { it.id })
         assertEquals(reminder, store.reminders.first().first())
 
@@ -55,12 +56,47 @@ class ProgramReminderStoreTest {
         assertTrue(store.reminders.first().isEmpty())
     }
 
-    @Test fun `unreadable data does not crash`() = runTest {
+    private val key = stringPreferencesKey("reminders_v1")
+    private val raw = """{"id":"future","hour":"noon"}"""
+
+    @Test fun `a broken list is kept until the user discards it`() = runTest {
         val dataStore = dataStore()
-        dataStore.edit { it[stringPreferencesKey("reminders_v1")] = "{broken" }
+        dataStore.edit { it[key] = "{broken" }
         val store = DataStoreProgramReminderStore(dataStore)
         assertTrue(store.reminders.first().isEmpty())
+        assertTrue(store.hasUnreadable.first())
+
+        // What every app start does.
+        store.update { it }
+        store.update { emptyList() }
+        assertEquals("{broken", dataStore.data.first()[key])
+
+        // New reminders work; the old text moves aside.
         store.update { it + reminder }
         assertEquals(listOf(reminder), store.reminders.first())
+        assertTrue(store.hasUnreadable.first())
+        assertTrue(dataStore.data.first().asMap().values.contains("{broken"))
+
+        store.discardUnreadable()
+        assertFalse(store.hasUnreadable.first())
+        assertEquals(listOf(reminder), store.reminders.first())
+        assertFalse(dataStore.data.first().asMap().values.contains("{broken"))
+    }
+
+    @Test fun `one unreadable entry neither hides nor loses the others`() = runTest {
+        val dataStore = dataStore()
+        val store = DataStoreProgramReminderStore(dataStore)
+        store.update { it + reminder }
+        assertFalse(store.hasUnreadable.first())
+        dataStore.edit { it[key] = it[key]!!.dropLast(1) + "," + raw + "]" }
+
+        assertEquals(listOf(reminder), store.reminders.first())
+        assertTrue(store.hasUnreadable.first())
+        store.update { emptyList() }
+        assertEquals("[$raw]", dataStore.data.first()[key])
+
+        store.discardUnreadable()
+        assertFalse(store.hasUnreadable.first())
+        assertTrue(dataStore.data.first().asMap().isEmpty())
     }
 }

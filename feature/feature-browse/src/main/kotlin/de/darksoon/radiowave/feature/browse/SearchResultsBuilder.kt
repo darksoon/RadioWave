@@ -4,8 +4,8 @@ package de.darksoon.radiowave.feature.browse
 
 import de.darksoon.radiowave.core.data.search.SearchCandidates
 import de.darksoon.radiowave.core.data.search.SearchRequest
+import de.darksoon.radiowave.core.model.CountryNames
 import de.darksoon.radiowave.core.model.Station
-import de.darksoon.radiowave.core.model.localizedCountryName
 import de.darksoon.radiowave.core.model.search.SearchCategory
 import de.darksoon.radiowave.core.model.search.StationGroup
 import de.darksoon.radiowave.core.model.search.StationSearchRanker
@@ -58,7 +58,7 @@ internal fun buildSearchResults(
         SortOption.COUNTRY -> {
             // As shown: "Deutschland" under D, "Österreich" next to O.
             val collator = Collator.getInstance(context.locale)
-            ranked.map { it to localizedCountryName(it.countryCode, it.country, context.locale) }
+            ranked.map { it to CountryNames.display(it.countryCode, it.country, context.locale) }
                 .sortedWith(compareBy<Pair<Station, String?>, String?>(nullsLast(Comparator<String> { a, b -> collator.compare(a, b) })) { it.second })
                 .map { it.first }
         }

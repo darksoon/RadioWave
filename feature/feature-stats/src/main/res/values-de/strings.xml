@@ -3,7 +3,7 @@
     <string name="stats_title">Hörstatistik</string>
     <string name="stats_back">Zurück</string>
     <string name="stats_intro">Sieh, wie lange du Radio hörst, welche Sender du am liebsten magst und welche Lieder du oft hörst.</string>
-    <string name="stats_local_only">Alles bleibt auf diesem Gerät, nichts wird irgendwohin gesendet.</string>
+    <string name="stats_local_only">RadioWave schickt nichts davon ins Internet.</string>
     <string name="stats_enable">Einschalten</string>
     <string name="stats_switch">Hörzeit zählen</string>
     <string name="stats_period_week">Diese Woche</string>

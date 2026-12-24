@@ -4,7 +4,7 @@
     <string name="saved_tracks_save">Save song</string>
     <string name="saved_tracks_saved">Song saved</string>
     <string name="saved_tracks_error">Could not read or save bookmarks. Please try again.</string>
-    <string name="saved_tracks_explanation">Up to %1$d song bookmarks, stored only on this device. No audio is recorded.</string>
+    <string name="saved_tracks_explanation">Up to %1$d saved songs. RadioWave does not send this list over the internet. No audio is recorded.</string>
     <string name="saved_tracks_full">The list is full (%1$d songs). Delete some songs to save new ones.</string>
     <string name="saved_tracks_empty">Save a song from the player when its title is available.</string>
     <string name="saved_tracks_copy">Copy artist and title</string>

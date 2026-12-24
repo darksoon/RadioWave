@@ -4,15 +4,16 @@ package de.darksoon.radiowave.core.model
 
 import java.util.Locale
 
-/**
- * Name of the country [code] (ISO 3166) in the language of [locale]. The directory only has
- * English names; that [fallback] is used when the code is missing or unknown.
- */
-fun localizedCountryName(code: String?, fallback: String?, locale: Locale): String? {
-    val region = code?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.length == 2 && it.all { char -> char in 'A'..'Z' } }
-    val name = region?.let { Locale.Builder().setRegion(it).build().getDisplayCountry(locale) }
-    // Unknown codes come back as the code itself.
-    return name?.takeIf { it.isNotBlank() && it != region }
-        ?: fallback?.trim()?.takeIf { it.isNotEmpty() }
-        ?: region
+/** Radio Browser names countries in English only; the code gives the name in the app language. */
+object CountryNames {
+    private val REGION = Regex("[A-Za-z]{2}")
+
+    /** Name of [code] in [locale]; [fallback] (the directory's name) for a missing or unknown code. */
+    fun display(code: String?, fallback: String?, locale: Locale): String? {
+        val region = code?.trim()?.takeIf { REGION.matches(it) }
+        val name = region?.let { Locale.Builder().setRegion(it).build().getDisplayCountry(locale) }
+        return name?.takeIf { it.isNotBlank() && !it.equals(region, ignoreCase = true) }
+            ?: fallback?.trim()?.takeIf { it.isNotEmpty() }
+            ?: region
+    }
 }

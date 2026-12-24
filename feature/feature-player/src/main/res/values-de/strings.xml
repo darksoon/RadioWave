@@ -73,7 +73,7 @@
     <string name="player_recent_songs">Zuletzt gespielt</string>
     <string name="player_recent_songs_empty">Noch keine Songs. Hier erscheinen die Songs, die dieser Sender spielt, während du zuhörst.</string>
     <string name="player_recent_songs_disabled">Der Songverlauf ist ausgeschaltet (Einstellungen → Datenschutz &amp; Daten).</string>
-    <string name="player_recent_songs_local_hint">Nur auf diesem Gerät gespeichert: bis zu 200 Songs je Sender für 30 Tage.</string>
+    <string name="player_recent_songs_local_hint">Auf deinem Gerät gespeichert, wird nirgendwohin geschickt: bis zu 200 Songs je Sender für 30 Tage.</string>
     <!-- Under the song line when the title comes from Pixel "Now Playing", not the station. -->
     <string name="player_title_recognized">Erkannt über Pixel „Now Playing“</string>
     <!-- Share text when the song was recognized by the phone (Pixel "Now Playing"), not sent by the station. -->
