@@ -7,15 +7,16 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
@@ -62,24 +64,27 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.darksoon.radiowave.core.data.repository.AppSettingsState
+import de.darksoon.radiowave.core.data.repository.HomeLayout
+import de.darksoon.radiowave.core.data.repository.homeLayout
 import de.darksoon.radiowave.core.data.update.AvailableUpdate
 import de.darksoon.radiowave.core.model.PlayerState
 import de.darksoon.radiowave.core.model.Station
@@ -92,15 +97,49 @@ import de.darksoon.radiowave.core.ui.components.codecLabel
 import de.darksoon.radiowave.core.ui.components.rememberCountryName
 import de.darksoon.radiowave.core.ui.theme.CardBodyStyle
 import de.darksoon.radiowave.core.ui.theme.CardCaptionStyle
-import de.darksoon.radiowave.core.ui.theme.RadioAccent
+import de.darksoon.radiowave.core.ui.theme.GenreGradient
 import de.darksoon.radiowave.core.ui.theme.SectionTitleStyle
 import de.darksoon.radiowave.feature.home.R
 import de.darksoon.radiowave.feature.savedtracks.SavedTracksButton
 
-/*
- * Startseite als LazyColumn mit festen Item-Keys (brand, search, Genre-Reihe, Weiterhören,
- * Favoriten, Zuletzt gehört, Entdecken, Lade-/Fehler-Items).
- */
+/** Everything [HomeContent] shows. */
+internal data class HomeContentState(
+    val ui: HomeUiState = HomeUiState(),
+    val overview: HomeOverview = HomeOverview(),
+    val genre: HomeGenreState = HomeGenreState(),
+    val settings: AppSettingsState = AppSettingsState(),
+    val similar: HomeSimilar = HomeSimilar(),
+    val currentStation: Station? = null,
+    val isPlaying: Boolean = false,
+    val isConnecting: Boolean = false,
+    /** Newer version of the app, or null. */
+    val updateHint: AvailableUpdate? = null,
+) {
+    /** Playing or loaded now, else the last one heard. */
+    val continueStation: Station? get() = currentStation ?: ui.recentStations.firstOrNull()
+
+    /** Nothing heard, saved or followed yet. */
+    val isFirstUse: Boolean
+        get() = continueStation == null && ui.favoriteStations.isEmpty() && overview.episodes.isEmpty()
+}
+
+internal class HomeActions(
+    val onStationClick: (Station) -> Unit = {},
+    val onTogglePlayPause: () -> Unit = {},
+    val onSearch: () -> Unit = {},
+    val onViewAllFavorites: () -> Unit = {},
+    val onOpenPodcasts: () -> Unit = {},
+    val onOpenPodcast: (Long) -> Unit = {},
+    val onToggleEpisode: (Long) -> Unit = {},
+    val onOpenUpcoming: (HomeUpcoming.Kind) -> Unit = {},
+    val onOpenListeningStats: () -> Unit = {},
+    val onSelectGenre: (String) -> Unit = {},
+    val onRetryGenre: () -> Unit = {},
+    val onRetry: () -> Unit = {},
+    val onSaveLayout: (HomeLayout) -> Unit = {},
+    val onUpdate: () -> Unit = {},
+    val onDismissUpdate: (AvailableUpdate) -> Unit = {},
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -108,6 +147,10 @@ fun HomeScreen(
     onStationClick: (Station) -> Unit,
     onViewAllFavorites: () -> Unit,
     onNavigateToBrowse: (String) -> Unit = {},
+    onOpenPodcasts: () -> Unit = {},
+    onOpenPodcast: (Long) -> Unit = {},
+    // Settings page of the alarm or of the reminders.
+    onOpenUpcoming: (HomeUpcoming.Kind) -> Unit = {},
     // Shell reicht den (ggf. Cast-) Player-Zustand und dessen Play/Pause durch;
     // null = eigener Zustand aus dem ViewModel.
     playerState: PlayerState? = null,
@@ -119,8 +162,10 @@ fun HomeScreen(
     onDismissUpdate: (AvailableUpdate) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel(),
+    overviewViewModel: HomeOverviewViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val overview by overviewViewModel.overview.collectAsStateWithLifecycle()
     val genreState by viewModel.genreState.collectAsStateWithLifecycle()
     val appSettings by viewModel.appSettings.collectAsStateWithLifecycle()
     val ownPlayerState by viewModel.playerState.collectAsStateWithLifecycle()
@@ -133,246 +178,273 @@ fun HomeScreen(
         if (currentStation != null && appSettings.homeShowDiscover) viewModel.loadSimilarStationsFor(currentStation)
     }
 
-    val hasData = uiState.recentStations.isNotEmpty() ||
-        uiState.favoriteStations.isNotEmpty() ||
-        uiState.topStations.isNotEmpty() ||
-        genreState.stations.isNotEmpty()
-
-    if (!uiState.isLoading || hasData) {
-        PullToRefreshBox(
-            isRefreshing = uiState.isLoading,
-            onRefresh = { viewModel.refresh() },
-            modifier = modifier,
-        ) {
-            HomeContent(
-                uiState = uiState,
-                genreState = genreState,
+    // Only what is stored on the device is waited for, never the internet.
+    if (!uiState.isLocalReady || !overview.isReady) {
+        HomeSkeletonLoader(modifier = modifier)
+        return
+    }
+    PullToRefreshBox(
+        isRefreshing = uiState.isRefreshing,
+        onRefresh = { viewModel.refresh() },
+        modifier = modifier,
+    ) {
+        HomeContent(
+            state = HomeContentState(
+                ui = uiState,
+                overview = overview,
+                genre = genreState,
                 settings = appSettings,
-                onSaveHome = viewModel::updateHome,
-                onSelectGenre = viewModel::selectGenre,
-                onRetryGenre = viewModel::retryGenre,
+                similar = similarStations,
                 currentStation = currentStation,
                 isPlaying = effectivePlayerState.isPlaying,
                 isConnecting = effectivePlayerState.isLoading || effectivePlayerState.isBuffering,
-                similarStations = similarStations,
-                onStationClick = onStationClick,
-                onViewAllFavorites = onViewAllFavorites,
-                onNavigateToBrowse = onNavigateToBrowse,
-                onTogglePlayPause = onTogglePlayPause ?: viewModel::togglePlayPause,
-                onRetry = { viewModel.refresh() },
-                onOpenListeningStats = onOpenListeningStats,
                 updateHint = updateHint,
+            ),
+            actions = HomeActions(
+                onStationClick = onStationClick,
+                onTogglePlayPause = onTogglePlayPause ?: viewModel::togglePlayPause,
+                onSearch = { onNavigateToBrowse("") },
+                onViewAllFavorites = onViewAllFavorites,
+                onOpenPodcasts = onOpenPodcasts,
+                onOpenPodcast = onOpenPodcast,
+                onToggleEpisode = overviewViewModel::toggleEpisode,
+                onOpenUpcoming = onOpenUpcoming,
+                onOpenListeningStats = onOpenListeningStats,
+                onSelectGenre = viewModel::selectGenre,
+                onRetryGenre = viewModel::retryGenre,
+                onRetry = viewModel::refresh,
+                onSaveLayout = viewModel::updateHome,
                 onUpdate = onUpdate,
                 onDismissUpdate = onDismissUpdate,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-    } else {
-        HomeSkeletonLoader(modifier = modifier)
+            ),
+            savedTracksButton = { SavedTracksButton(iconOnly = true) },
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }
 
+internal const val HOME_LIST_TAG = "home_list"
+
+/** Two cards side by side and more columns from here on. */
+private val WideFrom = 600.dp
+private val MaxContentWidth = 1080.dp
+
+/**
+ * The own things first (continue, often played, favorites, what comes next, podcasts), then
+ * what there is to discover. A section without content is left out.
+ */
 @Composable
-private fun HomeContent(
-    uiState: HomeUiState,
-    genreState: HomeGenreState,
-    settings: AppSettingsState,
-    onSaveHome: (genres: List<String>, showRecent: Boolean, showDiscover: Boolean) -> Unit,
-    onSelectGenre: (String) -> Unit,
-    onRetryGenre: () -> Unit,
-    currentStation: Station?,
-    isPlaying: Boolean,
-    isConnecting: Boolean,
-    similarStations: HomeSimilar,
-    onStationClick: (Station) -> Unit,
-    onViewAllFavorites: () -> Unit,
-    onNavigateToBrowse: (String) -> Unit,
-    onTogglePlayPause: () -> Unit,
-    onRetry: () -> Unit,
-    onOpenListeningStats: () -> Unit,
-    updateHint: AvailableUpdate?,
-    onUpdate: () -> Unit,
-    onDismissUpdate: (AvailableUpdate) -> Unit,
+internal fun HomeContent(
+    state: HomeContentState,
+    actions: HomeActions,
     modifier: Modifier = Modifier,
+    savedTracksButton: @Composable () -> Unit = {},
 ) {
     var showCustomize by rememberSaveable { mutableStateOf(false) }
+    val settings = state.settings
 
     // Variants of the same station (different stream URLs) collapse to one card.
-    val recentStations = remember(uiState.recentStations) {
-        uiState.recentStations.distinctBy { it.duplicateKeyOrUuid() }.take(12)
-    }
-    val continueStation = currentStation ?: recentStations.firstOrNull()
+    val recentStations = remember(state.ui.recentStations) { state.ui.recentStations.withoutVariants(12) }
     // Discover = top stations minus favourites (recent ones may appear again — v1.0.19
     // excluded recent too, the handy build only excludes favourites).
-    val discoverStations = remember(uiState.topStations, uiState.favoriteStations) {
-        val favoriteKeys = uiState.favoriteStations.map { it.duplicateKeyOrUuid() }.toSet()
-        uiState.topStations
-            .distinctBy { it.duplicateKeyOrUuid() }
-            .filterNot { it.duplicateKeyOrUuid() in favoriteKeys }
-            .take(12)
+    val discoverStations = remember(state.ui.topStations, state.ui.favoriteStations) {
+        val favoriteKeys = state.ui.favoriteStations.map { it.duplicateKeyOrUuid() }.toSet()
+        state.ui.topStations.filterNot { it.duplicateKeyOrUuid() in favoriteKeys }.withoutVariants(12)
     }
+    val currentUuid = state.currentStation?.uuid
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp),
-    ) {
-        item(key = "brand") { HomeHeader() }
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val contentWidth = minOf(maxWidth, MaxContentWidth)
+        val isWide = maxWidth >= WideFrom
+        val largeText = textScale() >= LARGE_TEXT
 
-        if (updateHint != null) {
-            item(key = "update") {
-                UpdateHint(
-                    update = updateHint,
-                    onUpdate = onUpdate,
-                    onDismiss = { onDismissUpdate(updateHint) },
-                )
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag(HOME_LIST_TAG),
+            // Bottom: room for the mini player, which is taller in landscape.
+            contentPadding = PaddingValues(
+                start = (maxWidth - contentWidth) / 2,
+                end = (maxWidth - contentWidth) / 2,
+                top = 8.dp,
+                bottom = 120.dp,
+            ),
+        ) {
+            item(key = "brand") { HomeHeader(onSearch = actions.onSearch, savedTracksButton = savedTracksButton) }
+
+            val updateHint = state.updateHint
+            if (updateHint != null) {
+                item(key = "update") {
+                    UpdateHint(
+                        update = updateHint,
+                        onUpdate = actions.onUpdate,
+                        onDismiss = { actions.onDismissUpdate(updateHint) },
+                    )
+                }
             }
-        }
 
-        if (continueStation != null) {
-            item(key = "continue") {
-                val isActive = currentStation?.uuid == continueStation.uuid
-                ContinueListeningCard(
-                    station = continueStation,
-                    isPlaying = isPlaying && isActive,
-                    isConnecting = isConnecting && isActive,
-                    onClick = {
-                        if (currentStation?.uuid != continueStation.uuid) {
-                            onStationClick(continueStation)
-                        } else {
-                            onTogglePlayPause()
+            if (state.isFirstUse) {
+                item(key = "welcome") {
+                    WelcomeCard(onSearch = actions.onSearch, onOpenPodcasts = actions.onOpenPodcasts)
+                }
+            }
+
+            val upcoming = state.overview.upcoming
+            val continueStation = state.continueStation
+            val upcomingBesideContinue = isWide && !largeText && upcoming != null && continueStation != null
+            if (continueStation != null) {
+                item(key = "continue") {
+                    val isActive = currentUuid == continueStation.uuid
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min)
+                            .padding(horizontal = HomeSidePadding, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        ContinueListeningCard(
+                            station = continueStation,
+                            isPlaying = state.isPlaying && isActive,
+                            isConnecting = state.isConnecting && isActive,
+                            onClick = {
+                                if (isActive) actions.onTogglePlayPause() else actions.onStationClick(continueStation)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                        )
+                        if (upcomingBesideContinue && upcoming != null) {
+                            UpcomingCard(
+                                upcoming = upcoming,
+                                onClick = { actions.onOpenUpcoming(upcoming.kind) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                            )
                         }
-                    },
-                )
-            }
-        }
-
-        item(key = "search") {
-            HomeSearchCard(onClick = { onNavigateToBrowse("") })
-        }
-
-        item(key = "personalize") {
-            SectionTitle(
-                title = stringResource(R.string.home_your_genres),
-                actionLabel = stringResource(R.string.home_customize),
-                onActionClick = { showCustomize = true },
-            )
-        }
-
-        item(key = "genres") {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(settings.homeGenres, key = { genre -> genre }) { genre ->
-                    GenreTile(
-                        genre = genre,
-                        isSelected = genreState.selectedGenre == genre,
-                        onClick = { onSelectGenre(genre) },
-                    )
-                }
-            }
-        }
-
-        item(key = "genre_title") {
-            SectionTitle(
-                title = stringResource(R.string.home_genre_stations, genreState.selectedGenre.capitalizeGenre()),
-            )
-        }
-
-        if (genreState.stations.isNotEmpty()) {
-            item(key = "genre_stations") {
-                StationRow(stations = genreState.stations, onStationClick = onStationClick)
-            }
-        }
-
-        if (genreState.isLoading && genreState.stations.isEmpty()) {
-            item(key = "loading") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(80.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(28.dp))
-                }
-            }
-        } else if (genreState.hasError || genreState.stations.isEmpty()) {
-            item(key = "genre_error") {
-                Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                    Text(
-                        text = stringResource(
-                            if (genreState.hasError) R.string.home_genre_error else R.string.home_genre_empty,
-                        ),
-                    )
-                    TextButton(onClick = onRetryGenre) {
-                        Text(stringResource(R.string.home_genre_retry))
                     }
                 }
             }
-        }
 
-        if (uiState.favoriteStations.isNotEmpty()) {
-            item(key = "favorites_title") {
-                SectionTitle(
-                    title = stringResource(R.string.home_section_favorites),
-                    actionLabel = stringResource(R.string.home_section_all),
-                    onActionClick = onViewAllFavorites,
-                )
+            val frequentStations = state.overview.frequentStations
+            // A single station is already in the card above.
+            val showFrequent = settings.homeShowFrequent && frequentStations.size > 1
+            if (showFrequent) {
+                item(key = "frequent_title") { SectionTitle(title = stringResource(R.string.home_section_frequent)) }
+                item(key = "frequent") {
+                    FrequentGrid(
+                        stations = frequentStations,
+                        currentStationUuid = currentUuid,
+                        contentWidth = contentWidth,
+                        onStationClick = actions.onStationClick,
+                    )
+                }
             }
-            item(key = "favorites") {
-                FavoriteStationGrid(
-                    stations = uiState.favoriteStations,
-                    currentStationUuid = currentStation?.uuid,
-                    onStationClick = onStationClick,
-                    onViewAllFavorites = onViewAllFavorites,
-                )
-            }
-        }
 
-        if (settings.homeShowRecent && recentStations.isNotEmpty()) {
-            item(key = "recent_title") {
-                SectionTitle(
-                    title = stringResource(R.string.home_section_recent),
-                    actionLabel = stringResource(R.string.home_listening_stats),
-                    onActionClick = onOpenListeningStats,
-                )
-            }
-            item(key = "recent") {
-                StationRow(stations = recentStations, onStationClick = onStationClick)
-            }
-        }
-
-        if (settings.homeShowDiscover) {
-            // The list may stem from an earlier station and then contain the current one.
-            val suggestions = similarStations.stations.filter { it.uuid != currentStation?.uuid }
-            val source = similarStations.source.takeIf { currentStation != null && suggestions.isNotEmpty() }
-            val stations = if (source != null) suggestions else discoverStations
-            if (stations.isNotEmpty()) {
-                item(key = "discover_title") {
+            if (state.ui.favoriteStations.isNotEmpty()) {
+                item(key = "favorites_title") {
                     SectionTitle(
-                        title = when {
-                            source == null -> stringResource(R.string.home_section_discover)
-                            source.uuid == currentStation?.uuid ->
-                                stringResource(R.string.home_section_similar_because, source.name)
-                            else -> stringResource(R.string.home_section_similar_because_earlier, source.name)
-                        },
+                        title = stringResource(R.string.home_section_favorites),
+                        actionLabel = stringResource(R.string.home_section_all),
+                        onActionClick = actions.onViewAllFavorites,
                     )
                 }
-                item(key = "discover") {
-                    StationRow(stations = stations, onStationClick = onStationClick)
+                item(key = "favorites") {
+                    FavoriteRow(
+                        stations = state.ui.favoriteStations,
+                        currentStationUuid = currentUuid,
+                        onStationClick = actions.onStationClick,
+                    )
+                }
+            } else if (!state.isFirstUse && !showFrequent) {
+                // Only while the app is new: whoever listens without favorites isn't told again.
+                item(key = "favorites_title") { SectionTitle(title = stringResource(R.string.home_section_favorites)) }
+                item(key = "favorites") { SectionHint(stringResource(R.string.home_favorites_hint)) }
+            }
+
+            if (upcoming != null && !upcomingBesideContinue) {
+                item(key = "upcoming") {
+                    UpcomingCard(
+                        upcoming = upcoming,
+                        onClick = { actions.onOpenUpcoming(upcoming.kind) },
+                        modifier = Modifier.padding(horizontal = HomeSidePadding, vertical = 10.dp),
+                    )
                 }
             }
-        }
 
-        if (uiState.hasError) {
-            item(key = "load_error") {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Text(
-                        text = stringResource(R.string.home_error_load),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            val episodes = state.overview.episodes
+            if (settings.homeShowPodcasts && episodes.isNotEmpty()) {
+                item(key = "podcasts_title") {
+                    SectionTitle(
+                        title = stringResource(R.string.home_section_podcasts),
+                        actionLabel = stringResource(R.string.home_section_all),
+                        onActionClick = actions.onOpenPodcasts,
                     )
-                    TextButton(onClick = onRetry) {
-                        Text(stringResource(R.string.home_genre_retry))
+                }
+                item(key = "podcasts") {
+                    TileGrid(items = episodes, columns = if (isWide && !largeText) 2 else 1) { episode, cellModifier ->
+                        EpisodeRow(
+                            episode = episode,
+                            playback = state.overview.podcast,
+                            onOpen = { actions.onOpenPodcast(episode.podcastId) },
+                            onTogglePlay = { actions.onToggleEpisode(episode.id) },
+                            modifier = cellModifier,
+                        )
+                    }
+                }
+            }
+
+            if (settings.homeShowRecent && recentStations.isNotEmpty()) {
+                item(key = "recent_title") {
+                    SectionTitle(
+                        title = stringResource(R.string.home_section_recent),
+                        actionLabel = stringResource(R.string.home_listening_stats),
+                        onActionClick = actions.onOpenListeningStats,
+                    )
+                }
+                item(key = "recent") {
+                    StationRow(stations = recentStations, onStationClick = actions.onStationClick)
+                }
+            }
+
+            state.overview.week?.let { week ->
+                item(key = "week") { WeekCard(week = week, onClick = actions.onOpenListeningStats) }
+            }
+
+            genreItems(state.genre, settings.homeGenres, actions, onCustomize = { showCustomize = true })
+
+            if (settings.homeShowDiscover) {
+                // The list may stem from an earlier station and then contain the current one.
+                val suggestions = state.similar.stations.filter { it.uuid != currentUuid }
+                val source = state.similar.source.takeIf { currentUuid != null && suggestions.isNotEmpty() }
+                val stations = if (source != null) suggestions else discoverStations
+                if (stations.isNotEmpty()) {
+                    item(key = "discover_title") {
+                        SectionTitle(
+                            title = when {
+                                source == null -> stringResource(R.string.home_section_discover)
+                                source.uuid == currentUuid ->
+                                    stringResource(R.string.home_section_similar_because, source.name)
+                                else -> stringResource(R.string.home_section_similar_because_earlier, source.name)
+                            },
+                        )
+                    }
+                    item(key = "discover") {
+                        StationRow(stations = stations, onStationClick = actions.onStationClick)
+                    }
+                }
+            }
+
+            if (state.ui.hasError) {
+                item(key = "load_error") {
+                    Column(modifier = Modifier.padding(20.dp)) {
+                        Text(
+                            text = stringResource(R.string.home_error_load),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = actions.onRetry) {
+                            Text(stringResource(R.string.home_genre_retry))
+                        }
                     }
                 }
             }
@@ -381,24 +453,93 @@ private fun HomeContent(
 
     if (showCustomize) {
         CustomizeHomeDialog(
-            settings = settings,
+            layout = settings.homeLayout,
             onDismiss = { showCustomize = false },
-            onSave = { genres, showRecent, showDiscover ->
-                onSaveHome(genres, showRecent, showDiscover)
+            onSave = { layout ->
+                actions.onSaveLayout(layout)
                 showCustomize = false
             },
         )
     }
 }
 
-/** Wordmark (light/dark variant) plus the saved-songs shortcut. */
+/** Genre tiles and the stations of the selected one. */
+private fun LazyListScope.genreItems(
+    genreState: HomeGenreState,
+    genres: List<String>,
+    actions: HomeActions,
+    onCustomize: () -> Unit,
+) {
+    item(key = "personalize") {
+        SectionTitle(
+            title = stringResource(R.string.home_your_genres),
+            actionLabel = stringResource(R.string.home_customize),
+            onActionClick = onCustomize,
+        )
+    }
+
+    item(key = "genres") {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = HomeSidePadding),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(genres, key = { genre -> genre }) { genre ->
+                GenreTile(
+                    genre = genre,
+                    isSelected = genreState.selectedGenre == genre,
+                    onClick = { actions.onSelectGenre(genre) },
+                )
+            }
+        }
+    }
+
+    item(key = "genre_title") {
+        SectionTitle(
+            title = stringResource(R.string.home_genre_stations, genreState.selectedGenre.capitalizeGenre()),
+        )
+    }
+
+    if (genreState.stations.isNotEmpty()) {
+        item(key = "genre_stations") {
+            StationRow(stations = genreState.stations, onStationClick = actions.onStationClick)
+        }
+    }
+
+    if (genreState.isLoading && genreState.stations.isEmpty()) {
+        item(key = "loading") {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(80.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(28.dp))
+            }
+        }
+    } else if (genreState.hasError || genreState.stations.isEmpty()) {
+        item(key = "genre_error") {
+            Column(modifier = Modifier.padding(horizontal = HomeSidePadding)) {
+                Text(
+                    text = stringResource(
+                        if (genreState.hasError) R.string.home_genre_error else R.string.home_genre_empty,
+                    ),
+                )
+                TextButton(onClick = actions.onRetryGenre) {
+                    Text(stringResource(R.string.home_genre_retry))
+                }
+            }
+        }
+    }
+}
+
+/** Wordmark (light/dark variant), search and the saved-songs shortcut. */
 @Composable
-private fun HomeHeader() {
+private fun HomeHeader(onSearch: () -> Unit, savedTracksButton: @Composable () -> Unit) {
     val useLightWordmark = MaterialTheme.colorScheme.background.luminance() > 0.5f
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .padding(start = HomeSidePadding, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(
@@ -409,41 +550,17 @@ private fun HomeHeader() {
             modifier = Modifier
                 .weight(1f)
                 .height(56.dp),
+            alignment = Alignment.CenterStart,
             contentScale = ContentScale.Fit,
         )
-        SavedTracksButton(iconOnly = true)
-    }
-}
-
-/**
- * Entry to the station/genre search. Home has no inline search field — the card opens
- * Browse with an empty query.
- */
-@Composable
-private fun HomeSearchCard(onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-    ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        IconButton(onClick = onSearch) {
             Icon(
                 imageVector = Icons.Filled.Search,
-                contentDescription = null,
+                contentDescription = stringResource(R.string.home_search_hint),
                 tint = MaterialTheme.colorScheme.primary,
             )
-            Text(
-                text = stringResource(R.string.home_search_hint),
-                style = MaterialTheme.typography.bodyMedium,
-            )
         }
+        savedTracksButton()
     }
 }
 
@@ -459,26 +576,29 @@ private fun ContinueListeningCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.colorScheme
+    val largeText = textScale() >= LARGE_TEXT
     Card(
         onClick = onClick,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = BorderStroke(1.dp, RadioAccent.copy(alpha = 0.35f)),
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = colors.primaryContainer,
+            contentColor = colors.onPrimaryContainer,
+        ),
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier
+                .fillMaxHeight()
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             StationArtwork(
                 imageUrl = station.faviconUrl,
                 homepageUrl = station.homepageUrl,
                 stationName = station.name,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.size(64.dp),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.size(if (largeText) 56.dp else 88.dp),
             )
             Column(
                 modifier = Modifier
@@ -493,16 +613,15 @@ private fun ContinueListeningCard(
                             else -> R.string.home_continue_listening
                         },
                     ),
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelLarge,
                 )
                 Spacer(modifier = Modifier.height(2.dp))
-                StationNameText(
-                    name = station.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                // Not StationNameText: it can't tell its height beside the reminder card.
+                Text(
+                    text = station.name,
+                    style = MaterialTheme.typography.titleLarge.copy(hyphens = Hyphens.Auto),
+                    maxLines = if (largeText) 3 else 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 val details = listOfNotNull(
                     rememberCountryName(station.countryCode, station.country),
@@ -512,29 +631,27 @@ private fun ContinueListeningCard(
                 if (details.isNotBlank()) {
                     Text(
                         text = details,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         overflow = TextOverflow.Ellipsis,
                         maxLines = 1,
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
             }
-            Surface(
-                modifier = Modifier.size(48.dp),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .background(colors.primary, CircleShape),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    val showPause = isPlaying || isConnecting
-                    Icon(
-                        imageVector = if (showPause) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = stringResource(
-                            if (showPause) R.string.home_continue_pause else R.string.home_continue_play,
-                        ),
-                        modifier = Modifier.size(24.dp),
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                    )
-                }
+                val showPause = isPlaying || isConnecting
+                Icon(
+                    imageVector = if (showPause) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = stringResource(
+                        if (showPause) R.string.home_continue_pause else R.string.home_continue_play,
+                    ),
+                    modifier = Modifier.size(28.dp),
+                    tint = colors.onPrimary,
+                )
             }
         }
     }
@@ -559,7 +676,7 @@ private fun GenreTile(
     Card(
         onClick = onClick,
         modifier = Modifier
-            .width(148.dp)
+            .width(148.dp * textScale().coerceAtMost(1.6f))
             .height(106.dp)
             .semantics { selected = isSelected },
         shape = RoundedCornerShape(18.dp),
@@ -618,19 +735,18 @@ private fun StationRow(
 
 @Composable
 private fun CustomizeHomeDialog(
-    settings: AppSettingsState,
+    layout: HomeLayout,
     onDismiss: () -> Unit,
-    onSave: (genres: List<String>, showRecent: Boolean, showDiscover: Boolean) -> Unit,
+    onSave: (HomeLayout) -> Unit,
 ) {
     // Dialog-local draft; nothing is written until "Save".
-    var selectedGenres by remember { mutableStateOf(settings.homeGenres) }
-    var showRecent by remember { mutableStateOf(settings.homeShowRecent) }
-    var showDiscover by remember { mutableStateOf(settings.homeShowDiscover) }
+    var draft by remember { mutableStateOf(layout) }
+    val selectedGenres = draft.genres
 
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            TextButton(onClick = { onSave(selectedGenres, showRecent, showDiscover) }) {
+            TextButton(onClick = { onSave(draft) }) {
                 Text(stringResource(R.string.home_save))
             }
         },
@@ -660,7 +776,9 @@ private fun CustomizeHomeDialog(
                         Checkbox(
                             checked = isChecked,
                             onCheckedChange = { checked ->
-                                selectedGenres = if (checked) selectedGenres + genre else selectedGenres - genre
+                                draft = draft.copy(
+                                    genres = if (checked) selectedGenres + genre else selectedGenres - genre,
+                                )
                             },
                             // At least one genre must stay selected.
                             enabled = !isChecked || selectedGenres.size > 1,
@@ -675,7 +793,7 @@ private fun CustomizeHomeDialog(
                                     val reordered = selectedGenres.toMutableList()
                                     val index = reordered.indexOf(genre)
                                     java.util.Collections.swap(reordered, index, index - 1)
-                                    selectedGenres = reordered
+                                    draft = draft.copy(genres = reordered)
                                 },
                             ) {
                                 Icon(
@@ -688,16 +806,30 @@ private fun CustomizeHomeDialog(
                 }
                 item {
                     CustomizeToggleRow(
+                        label = stringResource(R.string.home_section_frequent),
+                        checked = draft.showFrequent,
+                        onCheckedChange = { draft = draft.copy(showFrequent = it) },
+                    )
+                }
+                item {
+                    CustomizeToggleRow(
+                        label = stringResource(R.string.home_section_podcasts),
+                        checked = draft.showPodcasts,
+                        onCheckedChange = { draft = draft.copy(showPodcasts = it) },
+                    )
+                }
+                item {
+                    CustomizeToggleRow(
                         label = stringResource(R.string.home_section_recent),
-                        checked = showRecent,
-                        onCheckedChange = { showRecent = it },
+                        checked = draft.showRecent,
+                        onCheckedChange = { draft = draft.copy(showRecent = it) },
                     )
                 }
                 item {
                     CustomizeToggleRow(
                         label = stringResource(R.string.home_section_discover),
-                        checked = showDiscover,
-                        onCheckedChange = { showDiscover = it },
+                        checked = draft.showDiscover,
+                        onCheckedChange = { draft = draft.copy(showDiscover = it) },
                     )
                 }
             }
@@ -728,208 +860,25 @@ private fun CustomizeToggleRow(
     }
 }
 
-/**
- * Compact favorites grid: small logo tiles in up to [FAVORITE_GRID_MAX_ROWS] rows, so a
- * phone shows eight favorites at once without horizontal swiping. When there are more
- * favorites than fit, the last cell becomes a "+N" tile that opens the full list.
- */
-@Composable
-private fun FavoriteStationGrid(
-    stations: List<Station>,
-    currentStationUuid: String?,
-    onStationClick: (Station) -> Unit,
-    onViewAllFavorites: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp),
-    ) {
-        val columns = ((maxWidth + FavoriteGridSpacing) / (FavoriteTileMinWidth + FavoriteGridSpacing))
-            .toInt()
-            .coerceIn(3, 6)
-        val capacity = columns * FAVORITE_GRID_MAX_ROWS
-        val hiddenCount = if (stations.size > capacity) stations.size - (capacity - 1) else 0
-        // A null cell stands for the trailing "+N" tile.
-        val rows = remember(stations, columns, hiddenCount) {
-            val cells: List<Station?> = if (hiddenCount > 0) {
-                stations.take(capacity - 1) + null
-            } else {
-                stations
-            }
-            cells.chunked(columns)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            rows.forEach { rowCells ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(FavoriteGridSpacing),
-                ) {
-                    rowCells.forEach { station ->
-                        if (station != null) {
-                            FavoriteStationTile(
-                                station = station,
-                                isActive = station.uuid == currentStationUuid,
-                                onClick = { onStationClick(station) },
-                                modifier = Modifier.weight(1f),
-                            )
-                        } else {
-                            MoreFavoritesTile(
-                                hiddenCount = hiddenCount,
-                                totalCount = stations.size,
-                                onClick = onViewAllFavorites,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                    // Keep tile widths identical in a partially filled last row.
-                    repeat(columns - rowCells.size) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FavoriteStationTile(
-    station: Station,
-    isActive: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val nowPlayingDescription = stringResource(R.string.home_favorite_now_playing)
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            // clickable merges the tile's semantics: TalkBack reads the name once as a button.
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics {
-                if (isActive) stateDescription = nowPlayingDescription
-            }
-            .padding(bottom = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(16.dp))
-                .border(
-                    width = if (isActive) 1.5.dp else 1.dp,
-                    color = if (isActive) RadioAccent.copy(alpha = 0.75f) else MaterialTheme.colorScheme.outlineVariant,
-                    shape = RoundedCornerShape(16.dp),
-                ),
-        ) {
-            StationArtwork(
-                imageUrl = station.faviconUrl,
-                homepageUrl = station.homepageUrl,
-                stationName = station.name,
-                contentDescription = null,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxSize(),
-            )
-            if (isActive) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .size(8.dp)
-                        .background(RadioAccent, CircleShape)
-                        .border(1.dp, Color.Black.copy(alpha = 0.35f), CircleShape),
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        StationNameText(
-            name = station.name,
-            style = CardBodyStyle.copy(fontSize = 12.sp, lineHeight = 15.sp),
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            minLines = 2,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 2.dp),
-        )
-    }
-}
-
-@Composable
-private fun MoreFavoritesTile(
-    hiddenCount: Int,
-    totalCount: Int,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val description = pluralStringResource(R.plurals.home_favorites_show_all, totalCount, totalCount)
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .clearAndSetSemantics {
-                contentDescription = description
-                role = Role.Button
-            }
-            .padding(bottom = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(16.dp))
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            RadioAccent.copy(alpha = 0.16f),
-                            Color.White.copy(alpha = 0.05f),
-                        ),
-                    ),
-                )
-                .border(1.dp, RadioAccent.copy(alpha = 0.3f), RoundedCornerShape(16.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = "+$hiddenCount",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = stringResource(R.string.home_section_all),
-            style = CardBodyStyle.copy(fontSize = 12.sp, lineHeight = 15.sp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-private val FavoriteTileMinWidth = 72.dp
-private val FavoriteGridSpacing = 10.dp
-private const val FAVORITE_GRID_MAX_ROWS = 2
-
+/** Heading of a section; the button moves below it when both don't fit in one line. */
 @Composable
 private fun SectionTitle(
     title: String,
     actionLabel: String? = null,
     onActionClick: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier
+    FlowRow(
+        modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(start = HomeSidePadding, end = HomeSidePadding, top = 14.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = title,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .padding(end = 8.dp)
+                .semantics { heading() },
             style = SectionTitleStyle,
             color = MaterialTheme.colorScheme.onSurface,
         )
@@ -968,11 +917,13 @@ private fun RecentStationCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Fixed height, so all cards of a row are equal; it grows with the text.
+    val textHeight = with(LocalDensity.current) { 54.sp.toDp() }
     Card(
         onClick = onClick,
         modifier = modifier
-            .width(94.dp)
-            .height(132.dp),
+            .width(94.dp * textScale().coerceAtMost(1.6f))
+            .height(82.dp + textHeight),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
@@ -983,7 +934,7 @@ private fun RecentStationCard(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
         ) {
             // der blur(16.dp) aus v1.0.19 ist entfallen, nur noch der Verlauf.
@@ -1052,16 +1003,15 @@ private fun RecentStationCard(
     }
 }
 
+/** Station logo, or the first letter of the name. Says nothing itself: the name is beside it. */
 @Composable
-private fun StationArtwork(
+internal fun StationArtwork(
     imageUrl: String?,
-    homepageUrl: String? = null,
+    homepageUrl: String?,
     stationName: String,
     shape: Shape,
-    contentDescription: String? = stationName,
     modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.Crop,
-    fallbackColors: List<Color> = defaultFallbackColors,
+    fromCacheOnly: Boolean = false,
 ) {
     Box(
         modifier = modifier
@@ -1070,61 +1020,33 @@ private fun StationArtwork(
         contentAlignment = Alignment.Center,
     ) {
         if (imageUrl.isNullOrBlank() && homepageUrl.isNullOrBlank()) {
-            ArtworkFallback(
-                stationName = stationName,
-                colors = fallbackColors,
-            )
+            ArtworkFallback(stationName)
         } else {
             StationLogoImage(
                 imageUrl = imageUrl,
                 homepageUrl = homepageUrl,
-                contentDescription = contentDescription,
+                contentDescription = null,
+                fromCacheOnly = fromCacheOnly,
                 modifier = Modifier.fillMaxSize(),
-                contentScale = contentScale,
-                loading = {
-                    ArtworkFallback(
-                        stationName = stationName,
-                        colors = fallbackColors,
-                    )
-                },
-                error = {
-                    ArtworkFallback(
-                        stationName = stationName,
-                        colors = fallbackColors,
-                    )
-                },
+                loading = { ArtworkFallback(stationName) },
             )
         }
     }
 }
 
 @Composable
-private fun ArtworkFallback(
-    stationName: String,
-    colors: List<Color>,
-    modifier: Modifier = Modifier,
-) {
+private fun ArtworkFallback(stationName: String) {
     Box(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.linearGradient(
-                    colors = colors,
-                ),
-            ),
+            .background(Brush.linearGradient(GenreGradient))
+            .clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = stationName.firstOrNull()?.uppercase() ?: "?",
-            style = MaterialTheme.typography.headlineSmall.copy(
-                fontWeight = FontWeight.Bold,
-            ),
-            color = MaterialTheme.colorScheme.onSurface,
+            text = stationName.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?",
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            color = Color.White,
         )
     }
 }
-
-private val defaultFallbackColors = listOf(
-    RadioAccent.copy(alpha = 0.4f),
-    Color(0xFF1A1F2B),
-)

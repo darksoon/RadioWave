@@ -57,6 +57,19 @@ class HomepageLogoLoaderTest {
     }
 
     @Test
+    fun fromCacheOnlyNeverContactsAnyone() = runBlocking {
+        val source = FakeSource(HomepageLogoResolver.Outcome.Found(logo))
+        assertNull(loader(source).load(home, null, allowNetwork = false))
+        assertEquals(0, source.resolves)
+
+        // Known address, but the picture is not stored: still no download.
+        assertNotNull(loader(source).load(home, null))
+        source.downloadResult = logo
+        assertNull(loader(source).load(home, null, allowNetwork = false))
+        assertEquals(0, source.downloads)
+    }
+
+    @Test
     fun unreachableIsRetriedOnlyAfterShortTtl() = runBlocking {
         val source = FakeSource(HomepageLogoResolver.Outcome.Unreachable)
         val loader = loader(source)

@@ -99,7 +99,7 @@ internal fun upcomingFlow(
     now: () -> ZonedDateTime,
     isBlocked: (HomeUpcoming.Kind) -> Boolean,
 ): Flow<HomeUpcoming?> =
-    combine(settings, reminders, ::Pair).transformLatest { (state, list) ->
+    combine(settings, reminders) { state, list -> state to list }.transformLatest { (state, list) ->
         while (true) {
             val time = now()
             val next = nextUpcoming(state, list, time)

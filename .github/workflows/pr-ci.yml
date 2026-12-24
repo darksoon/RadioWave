@@ -69,3 +69,12 @@ jobs:
         # core-model is a plain JVM module: its tests run under `test`, not `testDebugUnitTest`.
         run: ./gradlew testDebugUnitTest testGithubDebugUnitTest testPlayDebugUnitTest :core:core-model:test --stacktrace --build-cache
 
+      - name: Pictures of Home
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: home-screenshots
+          path: feature/feature-home/build/outputs/home-screenshots/*.png
+          if-no-files-found: ignore
+          retention-days: 14
+
