@@ -414,6 +414,7 @@ class RewindControllerTest {
         startStation()
         val stream = checkNotNull(rewind.streamFor(item)).also { it.openAtZero() }
         receive(60)
+        tick()
         rewind.moveBy(-30_000L)
         val reopened = checkNotNull(rewind.streamFor(item)).also { it.openAtZero() }
         receive(20)
