@@ -15,6 +15,7 @@ All notable changes to this project will be documented in this file.
 - Choose your music app for the song search (Settings → Appearance & controls): Spotify (default, as before), YouTube Music, Deezer, Apple Music or Amazon Music. The button in the player and next to saved and recently played songs opens the search there; nothing is sent before you tap.
 - Saved songs: save the list as a CSV file for transfer services like TuneMyMusic or Soundiiz, or share it as text. The file is written on the device to the place you pick.
 - The favorites backup now includes your saved songs. Importing adds them to the ones you have; older backups and older app versions keep working with each other's files.
+- Voluntary crash reports: if RadioWave closed unexpectedly, it asks at the next start whether you want to send a report (at most once a day, never in Android Auto or during an alarm). “View report” shows exactly what would be sent: phone model, versions, technical trace and the last steps as fixed words, but no stations, searches or addresses. Nothing is sent without your tap, “Don’t send” deletes it. Settings → Privacy & data → “Ask after a crash” turns it off, and then nothing is stored.
 - Privacy policy: linked in the settings under “Privacy & data” and “About”.
 - Favorites: after removing one, “Undo” brings it back to its place and folder.
 

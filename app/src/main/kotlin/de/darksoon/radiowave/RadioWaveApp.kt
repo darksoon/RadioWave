@@ -4,6 +4,7 @@ package de.darksoon.radiowave
 
 import android.app.Activity
 import android.app.Application
+import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Bundle
@@ -12,13 +13,15 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import de.darksoon.radiowave.core.cast.CastManager
 import de.darksoon.radiowave.core.data.bluetooth.BluetoothAutoplayStore
+import de.darksoon.radiowave.core.data.crash.CrashRecorder
+import de.darksoon.radiowave.core.data.crash.CrashReports
+import de.darksoon.radiowave.core.data.crash.CrashStep
 import de.darksoon.radiowave.core.data.policy.BlockedStationPurger
 import de.darksoon.radiowave.core.data.repository.ListeningStatsRepository
 import de.darksoon.radiowave.core.data.repository.RecentRepository
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
 import de.darksoon.radiowave.core.data.repository.SongHistoryRepository
 import de.darksoon.radiowave.core.data.repository.StationMirrorRepository
-import de.darksoon.radiowave.core.data.update.LocalIssueReporter
 import de.darksoon.radiowave.core.player.AlarmScheduler
 import de.darksoon.radiowave.core.player.AlarmVolumeStore
 import de.darksoon.radiowave.core.player.ListeningStatsRecorder
@@ -87,6 +90,9 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
     @Inject
     lateinit var programReminders: ProgramReminders
 
+    @Inject
+    lateinit var crashReports: CrashReports
+
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Inject
@@ -130,21 +136,41 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
 
     /** Tells the player that the app is open; the alarm screen appears without the user. */
     private val appVisibleCallback = object : ActivityLifecycleCallbacks {
+        private var startedActivities = 0
+
         override fun onActivityResumed(activity: Activity) {
             if (activity !is AlarmRingingActivity) radioPlayerManager.onAppVisible()
         }
 
         override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
-        override fun onActivityStarted(activity: Activity) = Unit
+        override fun onActivityStarted(activity: Activity) {
+            if (activity is AlarmRingingActivity) CrashRecorder.step(CrashStep.SCREEN_ALARM)
+            startedActivities++
+            CrashRecorder.setForeground(true)
+        }
+
         override fun onActivityPaused(activity: Activity) = Unit
-        override fun onActivityStopped(activity: Activity) = Unit
+        override fun onActivityStopped(activity: Activity) {
+            startedActivities--
+            // Rotation: the next instance starts right away.
+            if (startedActivities == 0 && !activity.isChangingConfigurations) CrashRecorder.setForeground(false)
+        }
+
         override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
         override fun onActivityDestroyed(activity: Activity) = Unit
     }
 
+    /**
+     * Before the content providers and before Hilt: whatever starts this process (app, widget,
+     * alarm, media key, Android Auto), a crash on the way is already written down.
+     */
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        CrashRecorder.install(this)
+    }
+
     override fun onCreate() {
         super.onCreate()
-        LocalIssueReporter.install(this)
         // Here and not later in the background: must be done before an alarm that started
         // this process sets its own volume.
         AlarmVolumeStore.restoreLeftover(this)
@@ -156,6 +182,8 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
         // cache. Must stay after applyPersistedLanguage(): the first DataStore access
         // runs the SharedPreferences migration, which deletes the legacy file it reads.
         applicationScope.launch { settingsRepository.warmUpInitialSnapshot() }
+        // What an earlier process left behind after a crash; the app asks before sending it.
+        crashReports.start(applicationScope)
         // Homepage logos switched off: forget the results and drop the cached logos.
         applicationScope.launch {
             settingsRepository.data.map { it.homepageLogoLookup }.distinctUntilChanged().collect { enabled ->

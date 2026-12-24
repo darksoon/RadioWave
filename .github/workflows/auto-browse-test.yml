@@ -21,6 +21,7 @@ on:
       - ".github/scripts/auto-browse-test.sh"
       - ".github/scripts/fgs-start-test.sh"
       - ".github/scripts/service-start-test.sh"
+      - ".github/scripts/crash-report-test.sh"
       - "app/src/debug/**"
 
 permissions:
@@ -116,6 +117,7 @@ jobs:
             bash .github/scripts/auto-browse-test.sh apks/app.apk apks/client.apk apks/client-test.apk results apks/mapping.txt
             bash .github/scripts/fgs-start-test.sh apks/app-debug.apk results
             bash .github/scripts/service-start-test.sh apks/app-debug.apk results
+            bash .github/scripts/crash-report-test.sh apks/app.apk apks/app-debug.apk results
 
       - name: Upload results
         if: always()

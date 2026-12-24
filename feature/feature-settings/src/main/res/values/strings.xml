@@ -29,6 +29,8 @@
     <string name="settings_unknown">unknown</string>
     <string name="settings_back">Back</string>
     <string name="settings_open">Open</string>
+    <string name="settings_ask_after_crash_title">Ask after a crash</string>
+    <string name="settings_ask_after_crash_subtitle">If RadioWave closed unexpectedly, it asks at the next start whether you want to send a report. Nothing is sent without your tap. Off: no reports are stored, and existing ones are deleted.</string>
     <string name="settings_issue_report_status_label">Crash report</string>
     <string name="settings_issue_report_status_none">No local crash report available</string>
     <string name="settings_issue_report_title">Share crash report</string>

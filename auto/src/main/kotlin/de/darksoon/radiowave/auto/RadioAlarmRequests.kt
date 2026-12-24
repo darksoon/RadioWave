@@ -9,6 +9,8 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.ServiceCompat
+import de.darksoon.radiowave.core.data.crash.CrashRecorder
+import de.darksoon.radiowave.core.data.crash.CrashStep
 import de.darksoon.radiowave.core.data.repository.AppSettingsState
 import de.darksoon.radiowave.core.data.repository.FavoriteRepository
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
@@ -64,6 +66,7 @@ internal class RadioAlarmRequests(
         intent?.action == PlaybackServiceIntents.ACTION_ALARM
 
     fun handle(intent: Intent, startId: Int) {
+        CrashRecorder.step(CrashStep.ALARM_FIRED)
         val snooze = intent.getBooleanExtra(PlaybackServiceIntents.EXTRA_SNOOZE, false)
         // A snooze rings once: it is used up now (time and "Snoozing until …" notification).
         if (snooze) AlarmScheduler.consumeSnooze(service)
