@@ -109,8 +109,9 @@ import de.darksoon.radiowave.core.player.MissedAlarms
 import de.darksoon.radiowave.core.ui.components.AmbientBackground
 import de.darksoon.radiowave.core.ui.theme.DarkBackground
 import de.darksoon.radiowave.core.ui.theme.RadioWaveTheme
+import de.darksoon.radiowave.feature.browse.BROWSE_ROUTE
 import de.darksoon.radiowave.feature.browse.BrowseRequests
-import de.darksoon.radiowave.feature.browse.BrowseScreen
+import de.darksoon.radiowave.feature.browse.browseDestinations
 import de.darksoon.radiowave.feature.favorites.FavoritesScreen
 import de.darksoon.radiowave.feature.home.HomeScreen
 import de.darksoon.radiowave.feature.home.HomeViewModel
@@ -260,7 +261,7 @@ sealed class BottomNavItem(
     )
 
     object Browse : BottomNavItem(
-        route = "browse",
+        route = BROWSE_ROUTE,
         titleRes = R.string.nav_browse,
         selectedIcon = Icons.Filled.Search,
         unselectedIcon = Icons.Outlined.Search,
@@ -881,9 +882,7 @@ fun RadioWaveMainScreen(
                             viewModel = homeViewModel,
                         )
                     }
-                    composable(BottomNavItem.Browse.route) {
-                        BrowseScreen()
-                    }
+                    browseDestinations()
                     composable(BottomNavItem.Favorites.route) {
                         FavoritesScreen()
                     }

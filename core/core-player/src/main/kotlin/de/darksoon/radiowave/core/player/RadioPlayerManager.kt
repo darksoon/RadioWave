@@ -213,16 +213,27 @@ class RadioPlayerManager @Inject constructor(
         startSleepTimer(base + minutes * 60_000L)
     }
 
+    /**
+     * [pickedFrom]: the user picked this very stream among these of the station. It plays as it
+     * is and stays the choice for the station until the app process ends, see
+     * [StreamQualityResolver.choose].
+     */
     suspend fun playStation(
         station: Station,
         automotiveMode: Boolean = false,
+        pickedFrom: List<Station>? = null,
     ) {
         // An episode end can't come while the radio plays: don't let it linger.
         if (_sleepTimerMode.value == SleepTimerMode.END_OF_EPISODE) setSleepTimer(null)
-        val selectedStation = streamQualityResolver.resolve(
-            station = station,
-            automotiveMode = automotiveMode,
-        )
+        val selectedStation = if (pickedFrom != null) {
+            streamQualityResolver.choose(station, pickedFrom)
+            station
+        } else {
+            streamQualityResolver.resolve(
+                station = station,
+                automotiveMode = automotiveMode,
+            )
+        }
         playerController.playStation(selectedStation)
     }
 

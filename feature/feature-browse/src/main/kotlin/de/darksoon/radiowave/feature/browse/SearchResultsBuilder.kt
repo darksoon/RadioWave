@@ -67,6 +67,8 @@ internal fun buildSearchResults(
     val previousKeys = HashMap<String, String>()
     previous?.rows?.forEach { row -> row.variants.forEach { previousKeys[it.uuid] = row.key } }
 
+    // A former line can fall apart into two stations; only one of them inherits its key.
+    val usedKeys = HashSet<String>()
     var hidden = 0
     val rows = groupStationVariants(sorted, context.favoriteIds).mapNotNull { group ->
         val visible = group.visible(showInsecure)
@@ -76,13 +78,14 @@ internal fun buildSearchResults(
         }
         val variants = visible.variants
         StationRow(
-            key = variants.firstNotNullOfOrNull { previousKeys[it.uuid] } ?: variants.first().uuid,
+            key = (variants.mapNotNull { previousKeys[it.uuid] } + variants.map { it.uuid }).firstOrNull { usedKeys.add(it) }
+                ?: "${variants.first().uuid}+",
             station = visible.preferred,
             name = visible.displayName,
             highlights = highlightRanges(request.query, visible.displayName),
             variants = variants,
         )
-    }.distinctBy { it.key }
+    }
 
     // Ranked by fit, whatever the sort order. A hidden best match gets no suggestions.
     val best = matches.firstOrNull()?.takeIf { it.tier <= Tier.CONTAINS && request.query.isNotEmpty() }?.station

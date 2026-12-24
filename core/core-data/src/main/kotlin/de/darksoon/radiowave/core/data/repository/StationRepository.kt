@@ -33,8 +33,9 @@ interface StationRepository {
     suspend fun findInDirectory(query: DirectoryQuery, forceRefresh: Boolean = false): DirectoryAnswer =
         DirectoryAnswer(emptyList())
 
+    /** [station] first, then other streams of the same station, never of a namesake. */
     suspend fun getStationVariants(station: Station): List<Station>
-    /** Playback must not wait for a directory request. */
+    /** Same, from the device only: playback must not wait for a directory request. */
     suspend fun getCachedStationVariants(station: Station): List<Station> = listOf(station)
     suspend fun getSimilarStations(station: Station): List<Station>
     /** Ranked suggestions, or why there are none. The default keeps test fakes source-compatible. */

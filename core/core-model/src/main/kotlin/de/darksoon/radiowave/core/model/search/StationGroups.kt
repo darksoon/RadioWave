@@ -60,6 +60,18 @@ fun groupStationVariants(stations: List<Station>, favoriteIds: Set<String> = emp
     }
 }
 
+/**
+ * The [candidates] that are [station] itself or, by the rule of [groupStationVariants], another
+ * stream of it, in their order. Decides what may be played in place of [station].
+ */
+fun streamsOfSameStation(station: Station, candidates: List<Station>): List<Station> {
+    val sameIds = groupStationVariants(listOf(station) + candidates)
+        .first { group -> group.variants.any { it.uuid == station.uuid } }
+        .variants
+        .mapTo(HashSet()) { it.uuid }
+    return candidates.filter { it.uuid in sameIds }
+}
+
 /** Name without quality suffix, case, accents and spaces, plus the country. "Radio Eins" is not "Radio 1". */
 fun stationNameKey(station: Station): String {
     val baseName = stationBaseName(station.name)
@@ -89,6 +101,8 @@ private class Entry(val station: Station, val nameKey: String) {
 
     /** What identifies this station beyond its name; one common proof is enough. */
     fun proofs(ownedDomains: Set<String>): Set<String> = buildSet {
+        // One entry whose stream address has changed since it was stored.
+        if (station.uuid.isNotBlank()) add("id:${station.uuid}")
         // The same page, except the front page of a portal, or the same stream.
         if (homepage != null && !(homepage.isMainSite && homepage.path.isEmpty() && homepage.domain in SHARED_HOSTS)) {
             add("page:${homepage.key}")

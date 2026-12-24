@@ -13,6 +13,7 @@ import de.darksoon.radiowave.core.model.SimilarStationsResult
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.network.RadioBrowserApi
 import de.darksoon.radiowave.core.model.search.hasTag
+import de.darksoon.radiowave.core.model.search.streamsOfSameStation
 import de.darksoon.radiowave.core.model.search.tagSpellings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -288,16 +289,12 @@ class OfflineFirstStationRepository @Inject constructor(
 
     override suspend fun getCachedStationVariants(station: Station): List<Station> {
         if (station.isCustom || station.uuid.startsWith("custom-")) return listOf(station)
-        val candidates = stationDao.getStationsByExactName(station.name.trim())
-            .map { it.toDomain() }.scrubbed()
-            .filter { it.countryCode.equals(station.countryCode, ignoreCase = true) }
-        return (listOf(station) + candidates).filter { it.streamUrl.isNotBlank() }.distinctBy { it.streamUrl }
+        return withOtherStreams(station, stationDao.getStationsByExactName(station.name.trim()).map { it.toDomain() })
     }
 
     override suspend fun getStationVariants(station: Station): List<Station> {
         val stationName = station.name.trim()
         if (stationName.isBlank()) return listOf(station)
-        val normalizedName = normalizeName(stationName)
 
         val remoteCandidates = attempt {
             api.searchByNameExact(
@@ -307,26 +304,26 @@ class OfflineFirstStationRepository @Inject constructor(
         }.getOrDefault(emptyList())
         // Keeps the variants for the next start, which then needs no lookup.
         cacheStations(remoteCandidates)
-
-        val exactNameCandidates = remoteCandidates.filter {
-            normalizeName(it.name) == normalizedName
-        }
-        val withCountryPreference = station.countryCode
-            ?.trim()
-            ?.takeIf { it.isNotBlank() }
-            ?.let { country ->
-                val sameCountry = exactNameCandidates.filter { candidate ->
-                    candidate.countryCode.equals(country, ignoreCase = true)
-                }
-                if (sameCountry.isNotEmpty()) sameCountry else exactNameCandidates
-            }
-            ?: exactNameCandidates
-
-        return (listOf(station) + withCountryPreference)
-            .filter { it.streamUrl.isNotBlank() }
-            .distinctBy { it.streamUrl }
-            .ifEmpty { listOf(station) }
+        return withOtherStreams(station, remoteCandidates)
     }
+
+    /**
+     * [station] followed by the [candidates] that are streams of the same station — not of
+     * another one with the same name, or a tap on one "KISS FM" would play the other.
+     */
+    private suspend fun withOtherStreams(station: Station, candidates: List<Station>): List<Station> =
+        withContext(Dispatchers.Default) {
+            // Older favourites may lack the country, which the comparison needs.
+            val known = if (station.countryCode.isNullOrBlank()) {
+                station.copy(countryCode = candidates.firstOrNull { it.uuid == station.uuid }?.countryCode)
+            } else {
+                station
+            }
+            (listOf(station) + streamsOfSameStation(known, candidates.scrubbed()))
+                .filter { it.streamUrl.isNotBlank() }
+                .distinctBy { it.streamUrl }
+                .ifEmpty { listOf(station) }
+        }
 
     /**
      * For Home, which asks without a tap of the user: as few requests as possible (usually
@@ -584,10 +581,6 @@ class OfflineFirstStationRepository @Inject constructor(
             currentCoroutineContext().ensureActive()
             Result.failure(error)
         }
-
-    private fun normalizeName(value: String): String {
-        return value.trim().lowercase()
-    }
 
     private suspend fun cacheStations(stations: List<Station>) {
         if (stations.isEmpty()) return
