@@ -72,6 +72,8 @@ class OfflineFirstStationRepositoryTest {
             }
             // Deliberately unordered, like SQL IN () — the repository must restore the ranking.
             "getStationsByUuids" -> (args[0] as List<String>).mapNotNull { rows[it] }.reversed()
+            "findStations" -> rows.values.take(args.last { it is Int } as Int)
+            "getNameIndex" -> emptyList<Any>()
             "getLatestStations" -> rows.values.sortedByDescending { it.cachedAt }.take(args[0] as Int)
             else -> error("Unexpected DAO operation: ${method.name}")
         }
@@ -220,6 +222,22 @@ class OfflineFirstStationRepositoryTest {
         assertEquals(1, searchRequests)
         repo.findInDirectory(DirectoryQuery("hardbase", countryCode = "DE"))
         assertEquals(2, searchRequests)
+    }
+
+    @Test fun `stored stations keep to the filters and tell when there are more`() = runTest {
+        repeat(300) { rows["r$it"] = StationEntity(uuid = "r$it", name = "Rock $it", streamUrl = "https://example.test/$it", tags = "rock", countryCode = "DE") }
+        TopStationsStore(storeFile).write(listOf("r7"))
+        val many = repository().findCached(DirectoryQuery(tag = "rock"))
+        assertTrue(many.limitReached)
+        assertEquals(setOf("r7"), many.popularIds)
+        assertEquals(many.stations.size, many.stations.map(Station::uuid).toSet().size)
+
+        rows.keys.retainAll(setOf("r1", "r2"))
+        val few = repository().findCached(DirectoryQuery("rock", countryCode = "DE"))
+        assertFalse(few.limitReached)
+        assertEquals(listOf("r1", "r2"), few.stations.map(Station::uuid))
+        assertEquals(emptyList<Station>(), repository().findCached(DirectoryQuery("rock", countryCode = "AT")).stations)
+        assertEquals(emptyList<Station>(), repository().findCached(DirectoryQuery()).stations)
     }
 
     @Test fun `top list store survives a restart and drops duplicates`() = runTest {

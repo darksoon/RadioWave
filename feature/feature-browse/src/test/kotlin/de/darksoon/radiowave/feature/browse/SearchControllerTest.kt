@@ -43,11 +43,12 @@ class SearchControllerTest {
     private fun station(uuid: String, name: String, scheme: String = "https") =
         Station(uuid = uuid, name = name, streamUrl = "$scheme://$uuid.example/live")
 
-    private fun TestScope.controller() = SearchController(
+    private fun TestScope.controller(sort: SortOption = SortOption.POPULARITY) = SearchController(
         scope = backgroundScope,
         worker = StandardTestDispatcher(testScheduler),
         showInsecure = showInsecure,
         rankingContext = { RankingContext() },
+        initialSort = sort,
         findSimilar = {
             similarLookups += it.uuid
             similar(it)
@@ -232,6 +233,26 @@ class SearchControllerTest {
         advanceTimeBy(3_000)
         assertEquals(5, controller.names()?.size)
         assertEquals(emptyList<String>(), similarLookups)
+    }
+
+    @Test fun `the search key asks again after a failure, otherwise not`() = runTest {
+        val controller = controller()
+        type(controller, "hard")
+        advanceTimeBy(1_000)
+        controller.submit(SearchRequest("hard"), retry = false)
+        advanceTimeBy(1_000)
+        assertEquals(1, requests.size)
+        controller.submit(SearchRequest("hard"), retry = true)
+        advanceTimeBy(1_000)
+        assertEquals(listOf(false, true), refreshes)
+    }
+
+    @Test fun `a restored sort order applies to the first search`() = runTest {
+        directory = listOf(station("b", "Rock"), station("a", "A Rock"))
+        val controller = controller(SortOption.NAME)
+        type(controller, "rock")
+        advanceTimeBy(1_000)
+        assertEquals(listOf("A Rock", "Rock"), controller.names())
     }
 
     @Test fun `pull to refresh searches again and shows its spinner`() = runTest {

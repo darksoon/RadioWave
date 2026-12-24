@@ -7,17 +7,18 @@ import de.darksoon.radiowave.core.data.search.SearchRequest
 import de.darksoon.radiowave.core.model.Station
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.util.Locale
 
 class SearchResultsBuilderTest {
 
-    private fun station(uuid: String, name: String, clicks: Int = 0, secure: Boolean = true, country: String = "Germany") =
+    private fun station(uuid: String, name: String, clicks: Int = 0, secure: Boolean = true, code: String? = "DE") =
         Station(
             uuid = uuid,
             name = name,
             streamUrl = (if (secure) "https" else "http") + "://station.example/$uuid",
             homepageUrl = "https://station.example/",
-            country = country,
-            countryCode = "DE",
+            country = "Directory name",
+            countryCode = code,
             clickCount = clicks,
         )
 
@@ -30,12 +31,13 @@ class SearchResultsBuilderTest {
         similar: List<Station> = emptyList(),
         limitReached: Boolean = false,
         country: String? = null,
+        locale: Locale = Locale.ENGLISH,
     ) = buildSearchResults(
         request = SearchRequest(query, country),
         candidates = SearchCandidates(stations, isFinal = true, limitReached = limitReached),
         sortOption = sort,
         showInsecure = showInsecure,
-        context = RankingContext(),
+        context = RankingContext(locale = locale),
         generation = 1,
         previous = previous,
         similar = similar,
@@ -102,6 +104,24 @@ class SearchResultsBuilderTest {
         assertEquals(0, build("rock one", found, similar = similar, country = "AT").similar.size)
     }
 
+    @Test fun `the heart finds other streams of the station but no namesakes`() {
+        fun kiss(uuid: String, state: String, stream: String) = Station(
+            uuid = uuid,
+            name = "96.1 KISS FM",
+            streamUrl = "https://stream.revma.ihrhls.com/$stream",
+            homepageUrl = "https://$state.iheart.com/",
+            countryCode = "US",
+        )
+        val row = build("kiss", listOf(kiss("pa", "961kiss", "zc2021"))).rows.single()
+        val namesake = kiss("ne", "961kissonline", "zc1333")
+        val sameStation = kiss("pa-old", "961kiss", "zc2021-aac")
+        fun matching(vararg favorites: Station) = FavoriteIndex(favorites.toList()).matching(row).map { it.uuid }
+        assertEquals(emptyList<String>(), matching(namesake))
+        assertEquals(listOf("pa-old"), matching(namesake, sameStation))
+        assertEquals(setOf("pa", "pa-old"), matching(sameStation, namesake, row.station).toSet())
+        assertEquals(emptyList<String>(), matching())
+    }
+
     @Test fun `only a short list led by a name match gets similar stations`() {
         val other = listOf(station("x", "Metal Two"))
         val four = (1..4).map { station("r$it", "Rock Nr $it x") }
@@ -132,12 +152,20 @@ class SearchResultsBuilderTest {
 
     @Test fun `an explicit sort order wins over the ranking`() {
         val stations = listOf(
-            station("1", "Rock", country = "Norway"),
-            station("2", "Classic Rock", country = "Austria"),
-            station("3", "Bay Rock", country = " "),
+            station("1", "Rock", code = "DE"),
+            station("2", "Classic Rock", code = "AT"),
+            station("3", "Bay Rock", code = "US"),
         )
         assertEquals(listOf("Rock", "Bay Rock", "Classic Rock"), build("rock", stations).names())
         assertEquals(listOf("Bay Rock", "Classic Rock", "Rock"), build("rock", stations, SortOption.NAME).names())
-        assertEquals(listOf("Classic Rock", "Rock", "Bay Rock"), build("rock", stations, SortOption.COUNTRY).names())
+        // Deutschland, Österreich, Vereinigte Staaten – and Austria, Germany, United States.
+        assertEquals(
+            listOf("Rock", "Classic Rock", "Bay Rock"),
+            build("rock", stations, SortOption.COUNTRY, locale = Locale.GERMAN).names(),
+        )
+        assertEquals(
+            listOf("Classic Rock", "Rock", "Bay Rock"),
+            build("rock", stations, SortOption.COUNTRY, locale = Locale.ENGLISH).names(),
+        )
     }
 }

@@ -17,6 +17,8 @@ All notable changes to this project will be documented in this file.
 - The favorites backup now includes your saved songs. Importing adds them to the ones you have; older backups and older app versions keep working with each other's files.
 
 ### Changed
+- Search with the locally stored directory: genre and country now cover the whole directory instead of a random part of it, popular stations and those of your country come first, and a cut off list says so (“Over 200 stations”).
+- “Similar stations” and sorting by country use country names in the app language.
 - Search: rebuilt so that nothing jumps while you type. The search field stays at the top with the keyboard open, the previous results stay until new ones arrive, and compact lines show more stations above the keyboard with the matching part of the name marked.
 - Search: better order and more hits. The name decides first (same name, beginning of the name, beginning of a word, part of it, similar spelling), popularity and country only after that. “hard base”, “hardbase fm”, the typo “harbase” and “eins live” find their stations, and a genre or country (“Hardstyle”, “Austria”) also finds stations that don't have it in their name.
 - Search: stations hidden because they have no secure connection are now mentioned with their number, and the number of results matches the list.

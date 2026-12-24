@@ -23,7 +23,6 @@ import de.darksoon.radiowave.core.data.search.StationSearch
 import de.darksoon.radiowave.core.data.voice.VoiceSearchResolver
 import de.darksoon.radiowave.core.model.SimilarStationsResult
 import de.darksoon.radiowave.core.model.Station
-import de.darksoon.radiowave.core.model.duplicateKey
 import de.darksoon.radiowave.core.player.RadioPlayerManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -98,18 +97,19 @@ class BrowseViewModel @Inject constructor(
         .catch { emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    // Uuids and duplicate keys of all favorites, so a directory variant of a favourite
-    // station (other stream URL/bitrate) also shows the heart.
-    val favoriteKeys: StateFlow<Set<String>> = favoriteRepository.getFavorites()
-        .map { favorites -> favorites.flatMapTo(HashSet<String>()) { listOfNotNull(it.uuid, it.duplicateKey()) } as Set<String> }
-        .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+    internal val favorites: StateFlow<FavoriteIndex> = favoriteRepository.getFavorites()
+        .map { FavoriteIndex(it) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FavoriteIndex())
+
+    private var displayLocale: Locale = Locale.getDefault()
 
     private val controller = SearchController(
         scope = viewModelScope,
         worker = Dispatchers.Default,
         showInsecure = showInsecureStreams,
         rankingContext = ::loadRankingContext,
+        initialSort = SortOption.entries.firstOrNull { it.name == savedState.get<String>(KEY_SORT) } ?: SortOption.POPULARITY,
         findSimilar = { station ->
             (stationRepository.findSimilarStations(station) as? SimilarStationsResult.Found)
                 ?.items.orEmpty()
@@ -171,7 +171,8 @@ class BrowseViewModel @Inject constructor(
     /** The keyboard's search key. */
     fun submitSearch() {
         rememberSearch(searchText.text)
-        search(immediate = true)
+        saveInput()
+        controller.submit(currentRequest(), retry = !directoryAvailable.value)
     }
 
     fun selectGenre(tag: String?) {
@@ -184,7 +185,17 @@ class BrowseViewModel @Inject constructor(
         search(immediate = true)
     }
 
-    fun sortBy(option: SortOption) = controller.sortBy(option)
+    fun sortBy(option: SortOption) {
+        savedState[KEY_SORT] = option.name
+        controller.sortBy(option)
+    }
+
+    /** The app language can differ from the system's; only the screen knows it reliably. */
+    fun onLocaleChanged(locale: Locale) {
+        if (locale == displayLocale) return
+        displayLocale = locale
+        controller.onLocaleChanged()
+    }
 
     fun refresh() {
         if (searchState.value.results == null) loadTopStations(forceRefresh = true)
@@ -211,8 +222,8 @@ class BrowseViewModel @Inject constructor(
     /** A line is a favourite when any of its streams is one; removing takes out all of them. */
     fun toggleFavorite(row: StationRow) {
         viewModelScope.launch {
-            val keys = row.variants.flatMapTo(HashSet<String>()) { listOfNotNull(it.uuid, it.duplicateKey()) }
-            val matching = favoriteRepository.getFavorites().first().filter { it.uuid in keys || it.duplicateKey() in keys }
+            val all = favoriteRepository.getFavorites().first()
+            val matching = withContext(Dispatchers.Default) { FavoriteIndex(all).matching(row) }
             if (matching.isEmpty()) {
                 favoriteRepository.toggleFavorite(row.station)
             } else {
@@ -222,13 +233,16 @@ class BrowseViewModel @Inject constructor(
     }
 
     private fun search(immediate: Boolean) {
+        saveInput()
+        controller.request(currentRequest(), immediate = immediate)
+    }
+
+    private fun currentRequest() = SearchRequest(searchText.text, _selectedCountry.value, _selectedGenre.value)
+
+    private fun saveInput() {
         savedState[KEY_TEXT] = searchText.text
         savedState[KEY_COUNTRY] = _selectedCountry.value
         savedState[KEY_GENRE] = _selectedGenre.value
-        controller.request(
-            SearchRequest(searchText.text, _selectedCountry.value, _selectedGenre.value),
-            immediate = immediate,
-        )
     }
 
     private fun rememberSearch(term: String) {
@@ -254,12 +268,14 @@ class BrowseViewModel @Inject constructor(
         user = VoiceSearchResolver.defaultUserContext(),
         favoriteIds = favoriteRepository.getFavorites().first().mapTo(HashSet()) { it.uuid },
         recentIds = recentRepository.getRecentStations(limit = 20).first().mapTo(HashSet()) { it.uuid },
+        locale = displayLocale,
     )
 
     private companion object {
         const val KEY_TEXT = "search_text"
         const val KEY_COUNTRY = "search_country"
         const val KEY_GENRE = "search_genre"
+        const val KEY_SORT = "search_sort"
         const val MAX_TOP = 60
         const val MAX_POPULAR = 50
     }

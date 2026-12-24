@@ -5,6 +5,7 @@ package de.darksoon.radiowave.feature.browse
 import de.darksoon.radiowave.core.data.search.SearchCandidates
 import de.darksoon.radiowave.core.data.search.SearchRequest
 import de.darksoon.radiowave.core.model.Station
+import de.darksoon.radiowave.core.model.localizedCountryName
 import de.darksoon.radiowave.core.model.search.SearchCategory
 import de.darksoon.radiowave.core.model.search.StationGroup
 import de.darksoon.radiowave.core.model.search.StationSearchRanker
@@ -13,11 +14,15 @@ import de.darksoon.radiowave.core.model.search.groupStationVariants
 import de.darksoon.radiowave.core.model.search.hasTag
 import de.darksoon.radiowave.core.model.search.highlightRanges
 import de.darksoon.radiowave.core.model.voice.VoiceStationRanker.UserContext
+import java.text.Collator
+import java.util.Locale
 
 internal data class RankingContext(
     val user: UserContext = UserContext.NONE,
     val favoriteIds: Set<String> = emptySet(),
     val recentIds: Set<String> = emptySet(),
+    /** Language of the country names, for sorting by them. */
+    val locale: Locale = Locale.getDefault(),
 )
 
 /**
@@ -34,6 +39,7 @@ internal fun buildSearchResults(
     generation: Int,
     previous: SearchResults? = null,
     similar: List<Station> = emptyList(),
+    checkCancelled: () -> Unit = {},
 ): SearchResults {
     val matches = StationSearchRanker.rank(
         query = request.query,
@@ -41,15 +47,21 @@ internal fun buildSearchResults(
         category = SearchCategory.of(request.query),
         user = context.user,
         recentIds = context.recentIds,
+        popularIds = candidates.popularIds,
+        checkCancelled = checkCancelled,
     )
     val ranked = matches.map { it.station }
     // An explicit choice is the primary order; the ranking then only breaks ties (stable sort).
     val sorted = when (sortOption) {
         SortOption.POPULARITY -> ranked
         SortOption.NAME -> ranked.sortedBy { it.name.lowercase() }
-        SortOption.COUNTRY -> ranked.sortedWith(
-            compareBy<Station, String?>(nullsLast<String>()) { station -> station.country?.lowercase()?.ifBlank { null } },
-        )
+        SortOption.COUNTRY -> {
+            // As shown: "Deutschland" under D, "Österreich" next to O.
+            val collator = Collator.getInstance(context.locale)
+            ranked.map { it to localizedCountryName(it.countryCode, it.country, context.locale) }
+                .sortedWith(compareBy<Pair<Station, String?>, String?>(nullsLast(Comparator<String> { a, b -> collator.compare(a, b) })) { it.second })
+                .map { it.first }
+        }
     }
 
     val previousKeys = HashMap<String, String>()

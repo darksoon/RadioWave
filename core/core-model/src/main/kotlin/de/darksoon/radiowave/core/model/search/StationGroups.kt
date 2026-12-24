@@ -3,10 +3,9 @@
 package de.darksoon.radiowave.core.model.search
 
 import de.darksoon.radiowave.core.model.Station
-import de.darksoon.radiowave.core.model.duplicateKey
 import de.darksoon.radiowave.core.model.isPreferredOver
+import de.darksoon.radiowave.core.model.urlKey
 import de.darksoon.radiowave.core.model.voice.StationNameNormalizer
-import java.net.URI
 import java.util.Locale
 
 /** One station with all its streams; [variants] is never empty and starts with [preferred]. */
@@ -17,22 +16,24 @@ data class StationGroup(val preferred: Station, val variants: List<Station>) {
 
 /**
  * Collects the entries of the same station — the directory lists one per stream — into one
- * group at the position of the first entry. Entries belong together when they have the same
- * [duplicateKey], or the same name (without quality suffix), the same country and a website or
- * stream server in common. The name alone is not enough: many towns have a "Radio Star".
+ * group at the position of the first entry. The same name (without quality suffix) in the same
+ * country is only the precondition: there are many "KISS FM". Entries also need a common proof
+ * of identity, see [proofs]. When in doubt they stay apart: a line too many is harmless, a
+ * foreign station behind a tap or the heart is not.
  */
 fun groupStationVariants(stations: List<Station>, favoriteIds: Set<String> = emptySet()): List<StationGroup> {
+    val ownedDomains = HashMap<String, MutableSet<String>>()
+    val entries = stations.map { Entry(it, stationNameKey(it)) }
+    for (entry in entries) {
+        entry.broadcasterDomain()?.let { ownedDomains.getOrPut(entry.nameKey) { mutableSetOf() } += it }
+    }
+
     val groups = mutableListOf<MutableGroup>()
     val byName = HashMap<String, MutableList<MutableGroup>>()
-    val byDuplicateKey = HashMap<String, MutableGroup>()
-    for (station in stations) {
-        val nameKey = nameKey(station)
-        val sites = sites(station)
-        val duplicateKey = station.duplicateKey()
-        val sameName = byName.getOrPut(nameKey) { mutableListOf() }
-        val related = (sameName.filter { group -> group.sites.any { it in sites } } + listOfNotNull(duplicateKey?.let { byDuplicateKey[it] }))
-            .distinct()
-            .sortedBy { groups.indexOf(it) }
+    for (entry in entries) {
+        val proofs = entry.proofs(ownedDomains[entry.nameKey].orEmpty())
+        val sameName = byName.getOrPut(entry.nameKey) { mutableListOf() }
+        val related = sameName.filter { group -> group.proofs.any { it in proofs } }
         val target = related.firstOrNull() ?: MutableGroup().also {
             groups += it
             sameName += it
@@ -40,14 +41,12 @@ fun groupStationVariants(stations: List<Station>, favoriteIds: Set<String> = emp
         // This entry can be the link between groups that looked unrelated so far.
         for (other in related.drop(1)) {
             target.stations += other.stations
-            target.sites += other.sites
+            target.proofs += other.proofs
             groups -= other
-            byName.values.forEach { it -= other }
-            byDuplicateKey.entries.forEach { if (it.value === other) it.setValue(target) }
+            sameName -= other
         }
-        target.stations += station
-        target.sites += sites
-        if (duplicateKey != null) byDuplicateKey[duplicateKey] = target
+        target.stations += entry.station
+        target.proofs += proofs
     }
     return groups.map { group ->
         val sorted = group.stations.distinctBy { it.uuid }.sortedWith { a, b ->
@@ -61,49 +60,103 @@ fun groupStationVariants(stations: List<Station>, favoriteIds: Set<String> = emp
     }
 }
 
-private class MutableGroup {
-    val stations = mutableListOf<Station>()
-    val sites = mutableSetOf<String>()
-}
-
-private fun nameKey(station: Station): String {
+/** Name without quality suffix, case, accents and spaces, plus the country. "Radio Eins" is not "Radio 1". */
+fun stationNameKey(station: Station): String {
     val baseName = stationBaseName(station.name)
-    val name = StationNameNormalizer.analyze(baseName).compact.ifEmpty { foldAccents(baseName) }
+    val name = StationNameNormalizer.normalize(baseName).ifEmpty { foldAccents(baseName) }.replace(" ", "")
     return "$name|${station.countryCode.orEmpty().uppercase(Locale.ROOT)}"
 }
 
-/** Domains that say whose station this is; the station's own domains count as one ("1live.de", "einslive.de"). */
-private fun sites(station: Station): Set<String> {
-    val name = StationNameNormalizer.analyze(stationBaseName(station.name))
-    return listOfNotNull(station.homepageUrl, station.streamUrl)
-        .mapNotNull(::registrableDomain)
-        .filterNot { it in SHARED_HOSTS }
-        .mapTo(mutableSetOf()) { domain ->
-            val label = StationNameNormalizer.analyze(domain.substringBefore('.')).compact
-            if (label.isNotEmpty() && (label == name.compact || label == name.core)) OWN_DOMAIN else domain
-        }
+private class MutableGroup {
+    val stations = mutableListOf<Station>()
+    val proofs = mutableSetOf<String>()
 }
 
-private fun registrableDomain(url: String): String? {
-    val trimmed = url.trim().ifEmpty { return null }
-    val host = runCatching { URI(if ("://" in trimmed) trimmed else "https://$trimmed").host }.getOrNull()
-        ?.lowercase(Locale.ROOT)
-        ?: return null
-    if (host.all { it.isDigit() || it == '.' } || ':' in host) return host
+private class Entry(val station: Station, val nameKey: String) {
+    private val homepage = Address.of(station.homepageUrl)
+    private val stream = Address.of(station.streamUrl)
+    private val name = StationNameNormalizer.analyze(stationBaseName(station.name))
+
+    /**
+     * The domain of a broadcaster that serves its website and its streams itself
+     * ("www.antenne.de" and "stream.antenne.de"), unlike a hosting company with many customers.
+     */
+    fun broadcasterDomain(): String? {
+        if (homepage == null || stream == null) return null
+        val isOwn = homepage.domain == stream.domain && homepage.isMainSite && homepage.domain !in SHARED_HOSTS
+        return if (isOwn) homepage.domain else null
+    }
+
+    /** What identifies this station beyond its name; one common proof is enough. */
+    fun proofs(ownedDomains: Set<String>): Set<String> = buildSet {
+        // The same page, except the front page of a portal, or the same stream.
+        if (homepage != null && !(homepage.isMainSite && homepage.path.isEmpty() && homepage.domain in SHARED_HOSTS)) {
+            add("page:${homepage.key}")
+        }
+        if (stream != null) add("stream:${stream.key}")
+        for (address in listOfNotNull(homepage, stream)) {
+            val label = StationNameNormalizer.analyze(address.domain.substringBefore('.')).compact
+            // hardbase.fm for "HardBase.FM", wherever on it.
+            val isNamedAfterStation = label.isNotEmpty() && (label == name.compact || label == name.core)
+            if (isNamedAfterStation || address.domain in ownedDomains) add("domain:${address.domain}")
+            // The number spelled out: einslive.de and 1live.de. But radioeins.de and radioeins.com are two stations.
+            if (label.any { it.isDigit() } && label == name.compact) {
+                add("number:${address.domain.substringAfter('.')}")
+            }
+        }
+        // Streams of one server that differ in quality only: "hb.mp3" and "hb-hd.aac".
+        if (stream != null) stream.programme(name.compact)?.let { add("programme:${stream.domain}/$it") }
+    }
+}
+
+private class Address(val host: String, val domain: String, val path: String, val key: String) {
+    /** No customer or station subdomain: "antenne.de", "www1.wdr.de". */
+    val isMainSite: Boolean get() = host == domain || WWW.matches(host.removeSuffix(".$domain"))
+
+    /** First word of the file name, unless it says nothing ("stream.mp3") or only repeats the name. */
+    fun programme(stationName: String): String? =
+        path.substringAfterLast('/')
+            .lowercase(Locale.ROOT)
+            .split(NON_WORD)
+            .firstOrNull { it.isNotEmpty() }
+            ?.takeIf { it.length >= 2 && it !in GENERIC_FILE_NAMES && !it.all(Char::isDigit) && it !in stationName }
+
+    companion object {
+        private val WWW = Regex("www\\d*")
+        private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
+
+        fun of(url: String?): Address? {
+            val key = url?.trim()?.takeIf { it.isNotEmpty() }?.let(::urlKey) ?: return null
+            val host = key.substringBefore('/').substringBefore('?').substringBefore(':')
+            val path = if ('/' in key) key.substringAfter('/').substringBefore('?') else ""
+            return Address(host, registrableDomain(host), path, key)
+        }
+    }
+}
+
+private fun registrableDomain(host: String): String {
+    if (host.all { it.isDigit() || it == '.' }) return host
     val labels = host.split('.')
     val secondLevel = labels.getOrNull(labels.size - 2)
     val size = if (labels.last().length == 2 && secondLevel in SECOND_LEVEL_LABELS) 3 else 2
     return labels.takeLast(size).joinToString(".")
 }
 
-private const val OWN_DOMAIN = "own"
 private val SECOND_LEVEL_LABELS = setOf("co", "com", "net", "org", "gov", "edu", "ac")
 
-/** Hosting and social sites with thousands of unrelated stations. */
+/** Hosting companies, portals and site builders: their domain says nothing about the station. */
 private val SHARED_HOSTS = setOf(
-    "streamtheworld.com", "laut.fm", "zeno.fm", "radiojar.com", "radionomy.com", "streamon.fm", "live365.com",
-    "cloudfront.net", "akamaized.net", "amazonaws.com", "facebook.com", "google.com", "youtube.com",
-    "instagram.com", "tunein.com", "shoutca.st", "rndfnk.com", "listen2myradio.com", "myradiostream.com",
+    "asurahosting.com", "blogspot.com", "cloudfront.net", "facebook.com", "google.com", "iheart.com",
+    "infomaniak.ch", "instagram.com", "laut.fm", "listen2myradio.com", "live365.com", "myradiostream.com",
+    "radio.co", "radio.net", "radioca.st", "radiojar.com", "radioking.com", "radionomy.com",
+    "securenetsystems.net", "shoutca.st", "streamguys1.com", "streamon.fm", "streamtheworld.com", "tunein.com",
+    "wixsite.com", "wordpress.com", "youtube.com", "zeno.fm", "zenolive.com",
+)
+
+private val GENERIC_FILE_NAMES = setOf(
+    "aac", "aacp", "audio", "flac", "high", "hls", "index", "listen", "live", "livestream", "low", "main",
+    "master", "medium", "mp3", "ogg", "opus", "play", "player", "playlist", "radio", "stream", "streaming",
+    "tunein", "web",
 )
 
 private val QUALITY_WORDS = Regex(

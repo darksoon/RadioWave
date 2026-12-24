@@ -13,7 +13,9 @@ import de.darksoon.radiowave.core.model.voice.StationNameNormalizer
 import de.darksoon.radiowave.core.model.voice.VoiceStationRanker
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import java.util.Locale
@@ -35,6 +37,8 @@ data class SearchCandidates(
     /** No further candidates follow. */
     val isFinal: Boolean,
     val limitReached: Boolean = false,
+    /** Popular stations among those without a click count. */
+    val popularIds: Set<String> = emptySet(),
 )
 
 /**
@@ -52,9 +56,12 @@ class StationSearch @Inject constructor(
         val pool = LinkedHashMap<String, Station>()
         var limitReached = false
         var failed = false
+        var popularIds = emptySet<String>()
+        val context = currentCoroutineContext()
 
         fun add(answer: DirectoryAnswer) {
             answer.stations.forEach { pool[it.uuid] = it }
+            popularIds = popularIds + answer.popularIds
             failed = failed || answer.failed
             limitReached = limitReached || answer.limitReached
         }
@@ -70,9 +77,13 @@ class StationSearch @Inject constructor(
         }
 
         val names = VoiceStationRanker.directoryQueries(query)
-        val local = names.map { named(it) }.ifEmpty { listOf(named("")) } + listOfNotNull(categoryQuery)
-        local.forEach { part -> repository.findCached(part).forEach { pool[it.uuid] = it } }
-        if (pool.isNotEmpty()) emit(SearchCandidates(pool.values.toList(), isFinal = false))
+        // Similar names once are enough; the other spellings only differ in spaces and digits.
+        val local = names.mapIndexed { index, name -> named(name).copy(typoTolerant = index == 0) }
+            .ifEmpty { listOf(named("")) } + listOfNotNull(categoryQuery)
+        local.forEach { add(repository.findCached(it)) }
+        if (pool.isNotEmpty()) {
+            emit(SearchCandidates(pool.values.toList(), isFinal = false, limitReached = limitReached, popularIds = popularIds))
+        }
 
         coroutineScope {
             val byCategory = categoryQuery?.let { async { repository.findInDirectory(it, forceRefresh) } }
@@ -80,15 +91,18 @@ class StationSearch @Inject constructor(
             byCategory?.let { add(it.await()) }
         }
 
-        fun bestTier() = StationSearchRanker.bestTier(query, pool.values, category)
+        fun best() = StationSearchRanker
+            .rank(query, pool.values.toList(), category, checkCancelled = { context.ensureActive() })
+            .firstOrNull()
         for (name in names.drop(1)) {
-            val best = bestTier()
-            if (failed || (best != null && best <= Tier.NAME_START)) break
+            if (failed) break
+            val best = best()
+            if (best != null && best.tier <= Tier.NAME_START) break
             add(repository.findInDirectory(named(name), forceRefresh))
         }
 
         fun foundSomething(): Boolean {
-            val best = StationSearchRanker.rank(query, pool.values.toList(), category).firstOrNull() ?: return false
+            val best = best() ?: return false
             return best.tier != Tier.SIMILAR || best.typos <= CLOSE_TYPOS
         }
         if (!failed && query.isNotEmpty() && !foundSomething()) {
@@ -101,7 +115,7 @@ class StationSearch @Inject constructor(
             // The limit concerned the word part, not the stations that fit.
             limitReached = false
         }
-        emit(SearchCandidates(pool.values.toList(), isFinal = true, limitReached = limitReached))
+        emit(SearchCandidates(pool.values.toList(), isFinal = true, limitReached = limitReached, popularIds = popularIds))
     }
 
     companion object {

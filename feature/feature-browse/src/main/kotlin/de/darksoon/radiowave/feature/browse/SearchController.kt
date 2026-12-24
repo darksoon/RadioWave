@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,6 +37,7 @@ internal class SearchController(
     private val showInsecure: StateFlow<Boolean>,
     private val rankingContext: suspend () -> RankingContext,
     private val findSimilar: suspend (Station) -> List<Station>,
+    initialSort: SortOption = SortOption.POPULARITY,
     private val search: (request: SearchRequest, forceRefresh: Boolean) -> Flow<SearchCandidates>,
 ) {
     private data class Command(val request: SearchRequest, val immediate: Boolean = true, val refreshes: Int = 0)
@@ -46,7 +48,7 @@ internal class SearchController(
     )
 
     private val commands = MutableStateFlow(Command(SearchRequest()))
-    private val _state = MutableStateFlow(SearchState())
+    private val _state = MutableStateFlow(SearchState(sortOption = initialSort))
     val state: StateFlow<SearchState> = _state.asStateFlow()
 
     private var lastAnswer: Answer? = null
@@ -75,6 +77,17 @@ internal class SearchController(
         if (commands.value.request.isEmpty) return
         _state.update { it.copy(isRefreshing = true) }
         commands.update { it.copy(immediate = true, refreshes = it.refreshes + 1) }
+    }
+
+    /** The search key: also asks again for the same text when the last answer was incomplete. */
+    fun submit(request: SearchRequest, retry: Boolean) {
+        request(request, immediate = true)
+        if (retry) refresh()
+    }
+
+    /** The country names changed their language. */
+    fun onLocaleChanged() {
+        if (_state.value.sortOption == SortOption.COUNTRY) scope.launch { rebuild(keepOrder = false) }
     }
 
     fun sortBy(option: SortOption) {
@@ -163,6 +176,7 @@ internal class SearchController(
         val insecureAllowed = showInsecure.value
         val currentGeneration = generation
         return withContext(worker) {
+            val building = this
             buildSearchResults(
                 request = answer.request,
                 candidates = answer.candidates,
@@ -172,6 +186,7 @@ internal class SearchController(
                 generation = currentGeneration,
                 previous = previous,
                 similar = answer.similar,
+                checkCancelled = { building.ensureActive() },
             )
         }
     }
