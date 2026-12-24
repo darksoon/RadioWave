@@ -14,8 +14,9 @@ GOOD=${FGS_STREAM:-https://ice1.somafm.com/groovesalad-128-mp3}
 OTHER=https://ice1.somafm.com/dronezone-128-mp3
 REFUSED=http://127.0.0.1:9/live
 DEAD=http://10.255.255.1:8000/live
-# Android gives the service 10 s (up to 11) or 30 s to call startForeground().
-WATCH_S=42
+# How long after an unkept promise Android reports it: 40 s on the emulators with API 34 and 36,
+# sometimes a little more. The counter-check has to fail within this time as well.
+WATCH_S=60
 SUMMARY=${GITHUB_STEP_SUMMARY:-/dev/null}
 FAILURE='did not then call Service.startForeground|ForegroundServiceDidNotStartInTime|Bringing down service while still waiting for start foreground'
 mkdir -p "$OUT"
