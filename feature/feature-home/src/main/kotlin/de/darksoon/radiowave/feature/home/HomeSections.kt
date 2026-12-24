@@ -44,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.darksoon.radiowave.core.data.locale.WeekStart
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.podcast.model.EpisodeTeaser
 import de.darksoon.radiowave.core.podcast.playback.PodcastPlaybackError
@@ -69,9 +71,7 @@ import de.darksoon.radiowave.core.ui.components.StationLogoImage
 import de.darksoon.radiowave.core.ui.components.StationNameText
 import de.darksoon.radiowave.core.ui.theme.CardBodyStyle
 import de.darksoon.radiowave.core.ui.theme.CardCaptionStyle
-import java.time.DayOfWeek
 import java.time.format.TextStyle
-import java.time.temporal.WeekFields
 import java.util.Date
 
 /** Space left and right of every section. */
@@ -528,7 +528,8 @@ private fun PodcastCover(url: String?) {
 internal fun WeekCard(week: HomeWeek, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val locale = LocalConfiguration.current.locales[0]
-    val firstDay = WeekFields.of(locale).firstDayOfWeek
+    val context = LocalContext.current
+    val days = remember(context, locale) { WeekStart.weekDays(context, locale) }
     val dayStyle = if (textScale() < LARGE_TEXT) TextStyle.SHORT_STANDALONE else TextStyle.NARROW_STANDALONE
     val highest = (week.weekdayMs.values.maxOrNull() ?: 0L).coerceAtLeast(1L)
     Surface(
@@ -556,8 +557,7 @@ internal fun WeekCard(week: HomeWeek, onClick: () -> Unit) {
                     .padding(top = 12.dp)
                     .clearAndSetSemantics {},
             ) {
-                repeat(DayOfWeek.entries.size) { index ->
-                    val day = firstDay.plus(index.toLong())
+                days.forEach { day ->
                     WeekBar(
                         share = (week.weekdayMs[day] ?: 0L).toFloat() / highest,
                         label = day.getDisplayName(dayStyle, locale),

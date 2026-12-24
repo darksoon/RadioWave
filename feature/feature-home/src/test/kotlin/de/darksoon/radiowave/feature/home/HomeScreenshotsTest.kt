@@ -71,9 +71,14 @@ class HomeScreenshotsTest {
 
     private val playing = HomeTestData.regular.copy(currentStation = HomeTestData.groove, isPlaying = true)
 
-    @Test fun regularLight() = draw("01-regular-light", HomeTestData.regular)
+    /** The app language "German" names no region. */
+    @Test
+    @Config(qualifiers = "de-w411dp-h2100dp-xhdpi")
+    fun regularLight() = draw("01-regular-light", HomeTestData.regular)
 
-    @Test fun regularDark() = draw("02-regular-dark", playing, dark = true)
+    @Test
+    @Config(qualifiers = "de-rDE-w411dp-h2100dp-xhdpi")
+    fun regularDark() = draw("02-regular-dark", playing, dark = true)
 
     @Test fun firstUseLight() = draw("03-first-use-light", HomeTestData.firstUse)
 
