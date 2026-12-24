@@ -22,10 +22,13 @@
     <!-- Home-screen widget start requests (WidgetPlaybackRequests) -->
     <string name="auto_widget_starting">Sender wird gestartet…</string>
     <string name="auto_widget_wifi_only">Nur WLAN – mobile Daten sind aus. Verbinde dich mit einem WLAN oder erlaube mobile Daten in den Einstellungen.</string>
+    <string name="auto_widget_failed">RadioWave konnte den Sender nicht starten. Öffne die App zum Hören.</string>
     <string name="auto_widget_no_station">Sender nicht gefunden. Öffne RadioWave und wähle einen Favoriten.</string>
     <string name="alarm_channel_name">Wecker</string>
     <string name="alarm_notification_title">RadioWave-Wecker</string>
     <string name="alarm_notification_fallback">Der Sender war nicht erreichbar, deshalb läuft der Weckton.</string>
+    <string name="alarm_notification_fallback_wifi">Der Sender spielt nur über WLAN, deshalb läuft der Weckton.</string>
+    <string name="alarm_notification_fallback_other">Der Sender konnte nicht gestartet werden, deshalb läuft der Weckton.</string>
     <string name="alarm_notification_off">Aus</string>
     <string name="alarm_notification_snooze">Schlummern (%1$d Min.)</string>
     <string name="alarm_notification_playing">%1$s läuft.</string>

@@ -56,7 +56,6 @@
     <string name="alarm_screen_title">Radio alarm</string>
     <string name="alarm_screen_starting">Starting the station…</string>
     <string name="alarm_screen_playing">Good morning! Your radio alarm is playing.</string>
-    <string name="alarm_screen_tone">The station could not be reached, the alarm tone is ringing instead.</string>
     <string name="alarm_screen_snooze">Snooze · %1$d min</string>
     <string name="alarm_screen_off">Turn off</string>
     <!-- Quick-settings tile (PlaybackTileService). -->

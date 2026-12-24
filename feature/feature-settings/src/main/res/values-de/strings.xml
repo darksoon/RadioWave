@@ -262,7 +262,7 @@
     <string name="settings_alarm_notifications_hint">Benachrichtigungen sind aus: Der Wecker kann „Schlummern“ und „Aus“ nicht anzeigen, und der Weckton hat keinen Knopf zum Beenden. Erlaube Benachrichtigungen für RadioWave.</string>
     <string name="settings_alarm_volume_title">Weckerlautstärke</string>
     <string name="settings_alarm_volume_value">%1$d %%</string>
-    <string name="settings_alarm_volume_hint">Medienlautstärke beim Wecken. „Aus“ stellt deine vorherige Lautstärke wieder her, sofern du sie nicht selbst geändert hast.</string>
+    <string name="settings_alarm_volume_hint">Lautstärke beim Wecken. „Aus“ stellt deine vorherige Lautstärke wieder her, sofern du sie nicht selbst geändert hast.</string>
     <string name="settings_alarm_snooze_title">Schlummern</string>
     <string name="settings_alarm_snooze_hint">Die Wecker-Benachrichtigung bietet einen Schlummern-Knopf.</string>
     <plurals name="settings_alarm_snooze_value">

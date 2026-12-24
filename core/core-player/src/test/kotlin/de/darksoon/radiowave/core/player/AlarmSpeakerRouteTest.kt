@@ -2,6 +2,7 @@
 package de.darksoon.radiowave.core.player
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Looper
@@ -10,6 +11,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
 import java.lang.reflect.Proxy
+import com.google.common.collect.ImmutableList
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -112,5 +114,36 @@ class AlarmSpeakerRouteTest {
         val rebuilt = FakePlayer()
         AlarmSpeakerRoute.onPlayerCreated(rebuilt.player)
         assertTrue(rebuilt.preferred.isEmpty())
+    }
+
+    @Test fun `alarm sound follows the headphones alone and lets go afterwards`() {
+        val headset = AudioDeviceInfoBuilder.newBuilder().setType(AudioDeviceInfo.TYPE_WIRED_HEADSET).build()
+        shadowOf(context.getSystemService(AudioManager::class.java)).setAudioDevicesForAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build(),
+            ImmutableList.of(headset),
+        )
+        val fake = FakePlayer()
+        assertTrue(AlarmSpeakerRoute.followMedia(context, fake.player))
+        assertEquals(AudioDeviceInfo.TYPE_WIRED_HEADSET, fake.preferred.single()?.type)
+
+        AlarmSpeakerRoute.releaseMediaRoute()
+        assertNull(fake.preferred.last())
+        assertFalse(AlarmSpeakerRoute.isActive)
+    }
+
+    @Test fun `without headphones the alarm sound needs no route`() {
+        val fake = FakePlayer()
+        assertFalse(AlarmSpeakerRoute.followMedia(context, fake.player))
+        assertTrue(fake.preferred.isEmpty())
+    }
+
+    @Test fun `the chosen speaker stays when the alarm sound ends`() {
+        val fake = FakePlayer()
+        AlarmSpeakerRoute.apply(context, fake.player)
+        AlarmSpeakerRoute.releaseMediaRoute()
+        assertTrue(AlarmSpeakerRoute.isActive)
     }
 }

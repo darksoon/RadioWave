@@ -56,7 +56,6 @@
     <string name="alarm_screen_title">Radiowecker</string>
     <string name="alarm_screen_starting">Sender wird gestartet …</string>
     <string name="alarm_screen_playing">Guten Morgen! Dein Radiowecker spielt.</string>
-    <string name="alarm_screen_tone">Der Sender war nicht erreichbar, stattdessen klingelt der Weckton.</string>
     <string name="alarm_screen_snooze">Schlummern · %1$d Min.</string>
     <string name="alarm_screen_off">Ausschalten</string>
     <string name="tile_playing">Spielt</string>

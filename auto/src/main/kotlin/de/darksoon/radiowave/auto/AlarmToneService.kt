@@ -52,6 +52,7 @@ class AlarmToneService : Service() {
     private val safetyStop = Runnable { command(AlarmCommand.TIMEOUT, null) }
     private val watchEnd = Runnable { command(AlarmCommand.WATCH_END, null) }
     private var stationName: String? = null
+    private var toneCause = AlarmToneCause.UNREACHABLE
     private val keepRinging = object : Runnable {
         override fun run() {
             val action = AlarmTonePolicy.next(
@@ -124,6 +125,9 @@ class AlarmToneService : Service() {
         val step = AlarmFlow.step(phase, cmd)
         phase = step.next
         intent?.getStringExtra(EXTRA_STATION_NAME)?.let { stationName = it }
+        intent?.getStringExtra(EXTRA_TONE_CAUSE)?.let { name ->
+            toneCause = AlarmToneCause.entries.firstOrNull { it.name == name } ?: AlarmToneCause.UNREACHABLE
+        }
         if (step.stopTone) stopTone()
         if (previous == AlarmPhase.PLAYING && step.next != AlarmPhase.PLAYING) stopWatch()
         if (step.startTone) {
@@ -138,7 +142,7 @@ class AlarmToneService : Service() {
         AlarmRinging.set(
             when (phase) {
                 AlarmPhase.PLAYING -> AlarmRinging.State(AlarmRinging.Phase.PLAYING, stationName, snoozeMinutes)
-                AlarmPhase.RINGING -> AlarmRinging.State(AlarmRinging.Phase.TONE, null, snoozeMinutes)
+                AlarmPhase.RINGING -> AlarmRinging.State(AlarmRinging.Phase.TONE, null, snoozeMinutes, toneCause)
                 AlarmPhase.ARMED -> AlarmRinging.state.value
                 AlarmPhase.IDLE -> null
             },
@@ -225,7 +229,7 @@ class AlarmToneService : Service() {
         acquireWakeLock()
         ringStartedAt = SystemClock.elapsedRealtime()
         // Already foreground (ARM); this only swaps in the text with the buttons.
-        enterForeground(notification(getString(R.string.alarm_notification_fallback), withButtons = true))
+        enterForeground(notification(getString(toneCause.textRes), withButtons = true))
         ringtone.play()
         handler.removeCallbacks(keepRinging)
         handler.postDelayed(keepRinging, TONE_CHECK_MS)
@@ -338,6 +342,7 @@ class AlarmToneService : Service() {
             if (watching) send(context, intent(context, ACTION_ENDED_ELSEWHERE))
         }
         private const val EXTRA_SNOOZE_MINUTES = "de.darksoon.radiowave.alarm.extra.SNOOZE_MINUTES"
+        private const val EXTRA_TONE_CAUSE = "de.darksoon.radiowave.alarm.extra.TONE_CAUSE"
         private const val EXTRA_STATION_NAME = "de.darksoon.radiowave.alarm.extra.STATION_NAME"
         private const val TONE_CHECK_MS = 1_000L
         /** Stream wait (30 s) + fade-in with generous headroom. */
@@ -386,9 +391,15 @@ class AlarmToneService : Service() {
         )
 
         /** The station did not start: ring the system alarm tone. */
-        fun ring(context: Context, snoozeMinutes: Int) = send(
+        fun ring(
+            context: Context,
+            snoozeMinutes: Int,
+            cause: AlarmToneCause = AlarmToneCause.UNREACHABLE,
+        ) = send(
             context,
-            intent(context, ACTION_RING).putExtra(EXTRA_SNOOZE_MINUTES, snoozeMinutes),
+            intent(context, ACTION_RING)
+                .putExtra(EXTRA_SNOOZE_MINUTES, snoozeMinutes)
+                .putExtra(EXTRA_TONE_CAUSE, cause.name),
         )
 
         private fun send(context: Context, intent: Intent) {
