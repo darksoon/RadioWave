@@ -281,6 +281,13 @@ class RadioWaveAutoService : MediaLibraryService() {
             // While an episode is shown, the rebuilt radio player is picked up by presentRadio().
             if (!podcastPresented) mediaLibrarySession?.setPlayer(newPlayer)
         }
+        // An entry picked in the car's queue list: start it like any other station, so the app
+        // shows what is heard.
+        playerController.setOnQueueItemSelectedListener { mediaId ->
+            val station = currentAutoQueue.firstOrNull { "$STATION_PREFIX${it.uuid}" == mediaId }
+            if (station != null) startStationPlayback(station)
+            station != null
+        }
         neighborPreloadScheduler.start()
         playerSwitch = SessionPlayerSwitch(
             podcast = object : HostablePodcastPlayer<Player> {
@@ -719,6 +726,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         radioAlarmRequests.release()
         // Clear first so a late player-recreation can't touch the released session.
         playerController.setOnSessionPlayerChangedListener(null)
+        playerController.setOnQueueItemSelectedListener(null)
         playbackCoordinator.removeStartListener(playbackStartListener)
         carConnectionTypeLiveData?.removeObserver(carConnectionObserver)
         carConnectionTypeLiveData = null
@@ -1138,18 +1146,20 @@ class RadioWaveAutoService : MediaLibraryService() {
                     else -> SessionResult.RESULT_SUCCESS
                 }
             }
+            // Handled here in full: with RESULT_SUCCESS Media3 would also move the player itself
+            // to the next entry. Steering wheel and headset keys arrive as SEEK_TO_NEXT/PREVIOUS.
             return when (playerCommand) {
-                Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> {
+                Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, Player.COMMAND_SEEK_TO_NEXT -> {
                     if (playAdjacentFromCurrentQueue(+1)) {
-                        SessionResult.RESULT_SUCCESS
+                        SessionResult.RESULT_INFO_SKIPPED
                     } else {
                         SessionResult.RESULT_ERROR_NOT_SUPPORTED
                     }
                 }
 
-                Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> {
+                Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM, Player.COMMAND_SEEK_TO_PREVIOUS -> {
                     if (playAdjacentFromCurrentQueue(-1)) {
-                        SessionResult.RESULT_SUCCESS
+                        SessionResult.RESULT_INFO_SKIPPED
                     } else {
                         SessionResult.RESULT_ERROR_NOT_SUPPORTED
                     }
@@ -1519,10 +1529,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         if (startIndex == -1) return
 
         val mediaItems = queue.map(::stationItem)
-        // setMediaItems without startPositionMs = C.TIME_UNSET keeps the current playback
-        // position and does NOT trigger a new prepare cycle.
-        player.setMediaItems(mediaItems, startIndex, androidx.media3.common.C.TIME_UNSET)
-        // No player.prepare() here — the player is already preparing/buffering from playStation().
+        AutoQueuePlaylist.show(player, mediaItems, startIndex)
     }
 
     private suspend fun buildAutoQueue(selectedStation: Station): List<Station> {

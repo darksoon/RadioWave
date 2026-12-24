@@ -58,4 +58,10 @@ class CastLoadTrackerTest {
         assertFalse(tracker.lastLoadFailed)
         assertFalse(tracker.shouldLoad("a", force = false, isLocalLoading = true))
     }
+
+    @Test fun `the alarm's station never moves to the receiver by itself`() {
+        assertFalse(tracker.shouldLoad("a", force = false, isLocalLoading = true, alarmActive = true))
+        assertFalse(tracker.shouldLoad("a", force = true, isLocalLoading = true, alarmActive = true))
+        assertTrue(tracker.shouldLoad("a", force = false, isLocalLoading = true, alarmActive = false))
+    }
 }

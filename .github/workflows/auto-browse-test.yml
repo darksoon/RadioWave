@@ -20,6 +20,9 @@ on:
       - ".github/workflows/auto-browse-test.yml"
       - ".github/scripts/auto-browse-test.sh"
 
+permissions:
+  contents: read
+
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 

@@ -126,6 +126,7 @@ data class AppSettingsState(
 // .xml is deleted; data is preserved.
 private val Context.settingsDataStore by preferencesDataStore(
     name = "settings",
+    corruptionHandler = BrokenDataStores.startEmpty("settings"),
     produceMigrations = { ctx -> listOf(SharedPreferencesMigration(ctx, AppSettings.PREFS_NAME)) },
 )
 

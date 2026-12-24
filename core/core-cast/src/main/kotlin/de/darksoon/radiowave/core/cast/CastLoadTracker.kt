@@ -28,8 +28,15 @@ internal class CastLoadTracker {
     var lastLoadFailed: Boolean = false
         private set
 
-    fun shouldLoad(stationUuid: String, force: Boolean, isLocalLoading: Boolean): Boolean {
+    /** [alarmActive]: the radio alarm plays on the phone; nothing moves to the receiver by itself. */
+    fun shouldLoad(
+        stationUuid: String,
+        force: Boolean,
+        isLocalLoading: Boolean,
+        alarmActive: Boolean = false,
+    ): Boolean {
         if (!isLocalLoading) retryArmed = true
+        if (alarmActive) return false
         if (force) return true
         if (stationUuid == pendingStationUuid || stationUuid == loadedStationUuid) return false
         if (stationUuid == failedStationUuid) return isLocalLoading && retryArmed
