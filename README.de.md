@@ -22,7 +22,7 @@
   </a>
 
   <h3>Die moderne, werbefreie Internet-Radio-App fuer Android.</h3>
-  <p>Schnell | Privacy-first | Kein Tracking | 45.000+ Sender</p>
+  <p>Schnell | Privacy-first | Keine Werbe-Tracker | 45.000+ Sender</p>
   <p>Projekt-Website: <a href="https://radiowave.sven-neurath.de">radiowave.sven-neurath.de</a></p>
 </div>
 
@@ -49,7 +49,7 @@ Die oeffentliche Roadmap liegt in [ROADMAP.de.md](./ROADMAP.de.md).
 **Neu in 1.0.20:** Auto-Modus mit großen Tasten fürs Armaturenbrett, Audio-Spektrum im Player, anpassbare Startseite (Genres, sortierte Favoriten, „Weiterhören“), gemerkte Titel, neu gegliederte Einstellungen mit Suche, Hell/Dunkel/System, getrennte Qualität für WLAN und Mobil, Wiedergabe nur im WLAN, Ausweich-Streams und ein neues Design.
 
 - Kein Account noetig; Favoriten, Verlauf und Einstellungen bleiben auf dem Geraet
-- Komplett werbefrei, keine Analytics, kein Verhaltenstracking
+- Komplett werbefrei, keine Werbe-Tracker, keine eigenen Analysen
 - 45.000+ Sender ueber Radio Browser
 - Album-Cover ueber die iTunes Search API
 - Launcher Quick Actions fuer `Suche`, `Favoriten`, `Player` und `Settings`
@@ -212,7 +212,8 @@ Unter `Actions -> Manual Android Build -> Run workflow`.
 
 ## Datenschutz
 
-- Keine Analytics, keine Werbung, kein Account, keine Tracking-SDKs
+- Keine Werbung, kein Account, keine Werbe-Tracker, keine eigenen Analysen
+- Chromecast nutzt das Google-Cast-SDK. Es sendet anonymisierte Nutzungsdaten an Google; Google bietet dafuer keinen Schalter
 - Favoriten, Verlauf, letzte Suchbegriffe, eigene Sender, Podcast-Abos, Hoerfortschritt und Einstellungen werden nur auf dem Gerät gespeichert
 - Auch der Songverlauf („Zuletzt gespielt“ im Player: bis zu 200 Songs je Sender, 30 Tage lang) liegt nur auf dem Geraet; er ist nicht Teil der Favoriten-Sicherung und wird nirgendwohin gesendet. Abschalten oder loeschen unter Einstellungen -> Datenschutz & Daten
 - Die Hoerstatistik (Opt-in, standardmaessig aus) wird nur auf dem Geraet gezaehlt und gespeichert: Zeit je Sender und Tag, Lieder und Interpreten. Sie ist nicht Teil der Favoriten-Sicherung und verlaesst das Geraet nur als Text, den du selbst teilst. Nach etwa 13 Monaten werden Lieder geloescht und Zeiten je Monat und Wochentag zusammengefasst; „Alles löschen“ auf der Statistikseite entfernt alles

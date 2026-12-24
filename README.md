@@ -22,7 +22,7 @@
   </a>
 
   <h3>The modern, ad-free internet radio app for Android.</h3>
-  <p>Fast | Privacy-first | No tracking | 45,000+ stations</p>
+  <p>Fast | Privacy-first | No ad trackers | 45,000+ stations</p>
   <p>Project website: <a href="https://radiowave.sven-neurath.de">radiowave.sven-neurath.de</a></p>
 </div>
 
@@ -49,7 +49,7 @@ The public roadmap is available in [ROADMAP.md](./ROADMAP.md).
 **New in 1.0.20:** car mode with big buttons for the dashboard, an audio spectrum in the player, a home screen you can customise (genres, sorted favourites, “Continue listening”), saved songs, reorganised settings with search, light/dark/system theme, separate quality for Wi-Fi and mobile, Wi-Fi-only playback, fallback streams and a new design.
 
 - No account required; favorites, history and settings stay on the device
-- Completely ad-free, no analytics, no behavior tracking
+- Completely ad-free, no ad trackers, no analytics of our own
 - 45,000+ stations via Radio Browser
 - Album art lookup via the iTunes Search API
 - Launcher quick actions for `Search`, `Favorites`, `Player`, and `Settings`
@@ -212,7 +212,8 @@ Available under `Actions -> Manual Android Build -> Run workflow`.
 
 ## Privacy
 
-- No analytics, no ads, no account, no tracking SDKs
+- No ads, no account, no ad trackers, no analytics of our own
+- Chromecast support uses the Google Cast SDK, which sends anonymised usage data to Google; Google offers no switch for this
 - Favorites, history, recent searches, custom stations, podcast subscriptions, listening progress and settings are stored only on the device
 - The song history ("Recently played" in the player: up to 200 songs per station, kept for 30 days) is stored only on the device as well; it is not part of the favorites backup and is never sent anywhere. Turn it off or clear it under Settings -> Privacy & data
 - Listening statistics (opt-in, off by default) are counted and stored only on the device: time per station and day, songs and artists. They are not part of the favorites backup and leave the device only as the text you share yourself. After about 13 months songs are deleted and times are merged per month and weekday; "Delete all" on the statistics page removes everything
