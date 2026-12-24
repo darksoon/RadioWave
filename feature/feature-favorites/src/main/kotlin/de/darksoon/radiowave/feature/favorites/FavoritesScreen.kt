@@ -91,6 +91,7 @@ import de.darksoon.radiowave.core.ui.components.RadioWaveScreenHeader
 import de.darksoon.radiowave.core.ui.components.StationLogoImage
 import de.darksoon.radiowave.core.ui.components.StationNameText
 import de.darksoon.radiowave.core.ui.components.StreamQualityBadge
+import de.darksoon.radiowave.core.ui.components.rememberCountryName
 import de.darksoon.radiowave.core.ui.theme.RadioAccent
 import de.darksoon.radiowave.feature.favorites.R
 import de.darksoon.radiowave.feature.reminders.ReminderEditorDialog
@@ -670,7 +671,7 @@ private fun FavoriteStationCard(
                         maxLines = 2,
                     )
                     val subtitle = listOfNotNull(
-                        station.country?.takeIf { it.isNotBlank() },
+                        rememberCountryName(station.countryCode, station.country),
                         station.language?.takeIf { it.isNotBlank() },
                     ).joinToString(separator = " • ")
                     Text(
