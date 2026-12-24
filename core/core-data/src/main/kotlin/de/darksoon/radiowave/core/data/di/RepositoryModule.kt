@@ -17,6 +17,8 @@ import de.darksoon.radiowave.core.data.repository.OfflineFirstStationRepository
 import de.darksoon.radiowave.core.data.repository.ProgramReminderStore
 import de.darksoon.radiowave.core.data.repository.RecentRepository
 import de.darksoon.radiowave.core.data.repository.RecentRepositoryImpl
+import de.darksoon.radiowave.core.data.repository.SavedTracksBackup
+import de.darksoon.radiowave.core.data.repository.SavedTracksRepository
 import de.darksoon.radiowave.core.data.repository.StationRepository
 
 @Module
@@ -32,6 +34,11 @@ abstract class RepositoryModule {
     abstract fun bindFavoriteRepository(
         impl: FavoriteRepositoryImpl,
     ): FavoriteRepository
+
+    @Binds
+    abstract fun bindSavedTracksBackup(
+        impl: SavedTracksRepository,
+    ): SavedTracksBackup
 
     @Binds
     abstract fun bindRecentRepository(

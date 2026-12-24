@@ -16,6 +16,10 @@
     <string name="auto_last_station">Last Station</string>
     <string name="auto_previous">Previous station</string>
     <string name="auto_next">Next station</string>
+    <!-- Heart button in the notification and Android Auto; %1$s = "Artist – Title" -->
+    <string name="auto_song_save">Save “%1$s”</string>
+    <string name="auto_song_remove">Remove “%1$s” from saved songs</string>
+    <string name="auto_saved_songs_full">Your list of saved songs is full (%1$d). Delete some songs in RadioWave first.</string>
     <string name="auto_continue_listening">▶ Continue: %1$s</string>
     <string name="auto_surprise_me">🎲 Surprise me: %1$s</string>
     <!-- Home-screen widget start requests (WidgetPlaybackRequests) -->

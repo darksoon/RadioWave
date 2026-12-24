@@ -23,6 +23,7 @@ import de.darksoon.radiowave.core.data.repository.StationMirrorRepository
 import de.darksoon.radiowave.core.model.FavoritesImportOutcome
 import de.darksoon.radiowave.core.player.AlarmScheduler
 import de.darksoon.radiowave.core.player.MissedAlarms
+import de.darksoon.radiowave.core.model.MusicApp
 import de.darksoon.radiowave.core.model.Station
 import java.io.BufferedReader
 import java.io.StringReader
@@ -82,6 +83,8 @@ class SettingsViewModel @Inject constructor(
     fun setNotificationShowStop(v: Boolean) = viewModelScope.launch { settingsRepository.setNotificationShowStop(v) }
     fun setNotificationShowPrevious(v: Boolean) = viewModelScope.launch { settingsRepository.setNotificationShowPrevious(v) }
     fun setNotificationShowNext(v: Boolean) = viewModelScope.launch { settingsRepository.setNotificationShowNext(v) }
+    fun setNotificationShowSaveSong(v: Boolean) = viewModelScope.launch { settingsRepository.setNotificationShowSaveSong(v) }
+    fun setMusicApp(v: MusicApp) = viewModelScope.launch { settingsRepository.setMusicApp(v) }
     fun setDefaultAudioQuality(v: String) = viewModelScope.launch { settingsRepository.setDefaultAudioQuality(v) }
     fun setEqPreset(v: String) = viewModelScope.launch { settingsRepository.setEqPreset(v) }
     fun setAllowMobileData(v: Boolean) = viewModelScope.launch { settingsRepository.setAllowMobileData(v) }

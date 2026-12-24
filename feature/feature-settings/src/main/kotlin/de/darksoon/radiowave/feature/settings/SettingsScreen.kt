@@ -108,6 +108,7 @@ import de.darksoon.radiowave.core.data.update.LocalIssueReporter
 import de.darksoon.radiowave.core.model.AppSettings
 import de.darksoon.radiowave.core.model.DataUsageEstimate
 import de.darksoon.radiowave.core.model.FavoritesImportOutcome
+import de.darksoon.radiowave.core.model.MusicApp
 // Shared audio output button (+ dialog), also used by the player and the car mode.
 import de.darksoon.radiowave.feature.player.AudioOutputButton
 import de.darksoon.radiowave.feature.reminders.RemindersOverview
@@ -147,6 +148,8 @@ private data class SettingsEntry(
     val key: String,
     val category: SettingsCategory,
     val searchTerms: List<Int>,
+    /** Searched as well: names that are the same in every language. */
+    val searchNames: List<String> = emptyList(),
     val content: @Composable () -> Unit,
 )
 
@@ -263,6 +266,26 @@ fun SettingsScreen(
                                 outcome.skippedInvalid,
                             ),
                         )
+                        if (outcome.savedTracksAdded > 0) {
+                            append(" · ")
+                            append(
+                                resources.getQuantityString(
+                                    R.plurals.settings_import_saved_songs_added,
+                                    outcome.savedTracksAdded,
+                                    outcome.savedTracksAdded,
+                                ),
+                            )
+                        }
+                        if (outcome.savedTracksNotAdded > 0) {
+                            append(" · ")
+                            append(
+                                resources.getQuantityString(
+                                    R.plurals.settings_import_saved_songs_not_added,
+                                    outcome.savedTracksNotAdded,
+                                    outcome.savedTracksNotAdded,
+                                ),
+                            )
+                        }
                         if (outcome.foldersCreated > 0) {
                             append(" · ")
                             append(
@@ -550,6 +573,32 @@ fun SettingsScreen(
                 subtitle = stringResource(R.string.settings_notification_stop_subtitle),
                 checked = showNotificationStop,
                 onCheckedChange = { checked -> viewModel.setNotificationShowStop(checked) },
+            )
+        },
+        SettingsEntry(
+            key = "notification_save_song",
+            category = SettingsCategory.DISPLAY,
+            searchTerms = listOf(R.string.settings_notification_save_song_title, R.string.settings_notification_save_song_subtitle),
+        ) {
+            SettingToggleRow(
+                title = stringResource(R.string.settings_notification_save_song_title),
+                subtitle = stringResource(R.string.settings_notification_save_song_subtitle),
+                checked = settingsFlow.value.notificationShowSaveSong,
+                onCheckedChange = { checked -> viewModel.setNotificationShowSaveSong(checked) },
+            )
+        },
+        SettingsEntry(
+            key = "music_app",
+            category = SettingsCategory.DISPLAY,
+            searchTerms = listOf(R.string.settings_music_app_title, R.string.settings_music_app_hint),
+            searchNames = MusicApp.entries.map { it.label },
+        ) {
+            SettingChoiceRow(
+                title = stringResource(R.string.settings_music_app_title),
+                options = MusicApp.entries.map { app -> ChoiceOption(app.id, app.label) },
+                selectedValue = settingsFlow.value.musicApp.id,
+                onSelected = { id -> viewModel.setMusicApp(MusicApp.fromId(id)) },
+                hint = stringResource(R.string.settings_music_app_hint),
             )
         },
         SettingsEntry(
@@ -1310,7 +1359,7 @@ fun SettingsScreen(
             entry.category == selectedCategory
         } else {
             val needle = query.trim()
-            (listOf(context.getString(entry.category.titleRes)) + entry.searchTerms.map { resources.getString(it) })
+            (listOf(context.getString(entry.category.titleRes)) + entry.searchTerms.map { resources.getString(it) } + entry.searchNames)
                 .any { it.contains(needle, ignoreCase = true) }
         }
     }

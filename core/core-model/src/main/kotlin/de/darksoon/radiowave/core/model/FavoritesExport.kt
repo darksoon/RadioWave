@@ -23,6 +23,11 @@ data class FavoritesExport(
     val folders: List<FavoritesExportFolder> = emptyList(),
     /** Station uuid → folder name (see [FavoritesExportFolder.name]); unfiled stations are absent. */
     val stationFolders: Map<String, String> = emptyMap(),
+    /**
+     * Saved songs, newest first. Optional like [folders]: older app versions ignore the key,
+     * older backups have none.
+     */
+    val savedTracks: List<SavedTrack> = emptyList(),
 ) {
     companion object {
         const val CURRENT_VERSION = 1
@@ -52,6 +57,10 @@ sealed interface FavoritesImportOutcome {
         val skippedBlocked: Int = 0,
         /** Folders from the backup that did not exist yet and were created. */
         val foldersCreated: Int = 0,
+        /** Saved songs from the backup that were not in the list yet. */
+        val savedTracksAdded: Int = 0,
+        /** Saved songs that could not be added: the list is full or can't be read. */
+        val savedTracksNotAdded: Int = 0,
     ) : FavoritesImportOutcome
 
     /** The file didn't parse as a [FavoritesExport] at all (corrupt/foreign JSON). */
