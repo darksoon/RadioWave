@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Heart button to save the current song without opening the app: in Android Auto, and in the media notification and on the lock screen if you turn it on (Settings → Appearance & controls, “Heart button for songs”, off by default). Filled when the song is already saved; another tap removes it. Only shown for a real song, not for podcasts or a bare station name. While Android Auto is connected, the notification shows it too.
+- Choose your music app for the song search (Settings → Appearance & controls): Spotify (default, as before), YouTube Music, Deezer, Apple Music, Amazon Music or TIDAL. The button in the player and next to saved and recently played songs opens the search there; nothing is sent before you tap.
+- Saved songs: save the list as a CSV file for transfer services like TuneMyMusic or Soundiiz, or share it as text. The file is written on the device to the place you pick.
+
 ### Fixed
 - Podcast downloads: a download queued right after the app started could lose its partial file to the cleanup of the download folder that runs at start.
 

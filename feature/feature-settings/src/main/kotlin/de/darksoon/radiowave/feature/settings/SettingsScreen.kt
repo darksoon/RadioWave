@@ -107,8 +107,10 @@ import de.darksoon.radiowave.core.data.update.LocalIssueReporter
 import de.darksoon.radiowave.core.model.AppSettings
 import de.darksoon.radiowave.core.model.DataUsageEstimate
 import de.darksoon.radiowave.core.model.FavoritesImportOutcome
+import de.darksoon.radiowave.core.model.MusicApp
 // Shared audio output button (+ dialog), also used by the player and the car mode.
 import de.darksoon.radiowave.feature.player.AudioOutputButton
+import de.darksoon.radiowave.feature.savedtracks.labelRes
 import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -546,6 +548,32 @@ fun SettingsScreen(
                 subtitle = stringResource(R.string.settings_notification_stop_subtitle),
                 checked = showNotificationStop,
                 onCheckedChange = { checked -> viewModel.setNotificationShowStop(checked) },
+            )
+        },
+        SettingsEntry(
+            key = "notification_save_song",
+            category = SettingsCategory.DISPLAY,
+            searchTerms = listOf(R.string.settings_notification_save_song_title, R.string.settings_notification_save_song_subtitle),
+        ) {
+            SettingToggleRow(
+                title = stringResource(R.string.settings_notification_save_song_title),
+                subtitle = stringResource(R.string.settings_notification_save_song_subtitle),
+                checked = settingsFlow.value.notificationShowSaveSong,
+                onCheckedChange = { checked -> viewModel.setNotificationShowSaveSong(checked) },
+            )
+        },
+        SettingsEntry(
+            key = "music_app",
+            category = SettingsCategory.DISPLAY,
+            searchTerms = listOf(R.string.settings_music_app_title, R.string.settings_music_app_hint) +
+                MusicApp.entries.map { it.labelRes },
+        ) {
+            SettingChoiceRow(
+                title = stringResource(R.string.settings_music_app_title),
+                options = MusicApp.entries.map { app -> ChoiceOption(app.id, stringResource(app.labelRes)) },
+                selectedValue = settingsFlow.value.musicApp.id,
+                onSelected = { id -> viewModel.setMusicApp(MusicApp.fromId(id)) },
+                hint = stringResource(R.string.settings_music_app_hint),
             )
         },
         SettingsEntry(

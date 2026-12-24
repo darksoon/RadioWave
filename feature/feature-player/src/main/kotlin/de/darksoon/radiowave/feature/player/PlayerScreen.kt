@@ -121,9 +121,9 @@ import de.darksoon.radiowave.core.ui.theme.RadioAccentDeep
 import de.darksoon.radiowave.core.ui.theme.RadioAccentLight
 import de.darksoon.radiowave.core.ui.theme.WarningAmber
 import de.darksoon.radiowave.feature.player.R
+import de.darksoon.radiowave.feature.savedtracks.MusicSearchButton
 import de.darksoon.radiowave.feature.savedtracks.SaveTrackButton
 import de.darksoon.radiowave.feature.savedtracks.SavedTracksButton
-import de.darksoon.radiowave.feature.savedtracks.SpotifySearchButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -426,7 +426,7 @@ fun PlayerScreen(
             }
 
             // Save the current title + list of saved titles (feature-savedtracks).
-            // FlowRow: with the Spotify button three labels can exceed a narrow phone width.
+            // FlowRow: with the music app button three labels can exceed a narrow phone width.
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -438,8 +438,8 @@ fun PlayerScreen(
                     stationName = station.name,
                     tint = Color.White,
                 )
-                // Only for a real song; opens a Spotify search link on tap, nothing before.
-                SpotifySearchButton(
+                // Only for a real song; opens a search link in the chosen music app on tap, nothing before.
+                MusicSearchButton(
                     artist = metadataArtist,
                     title = metadataTitle,
                     stationName = station.name,

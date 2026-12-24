@@ -69,6 +69,10 @@ class SavedTracksRepository @Inject constructor(
         private const val MAX_TITLE_LENGTH = 240
         private const val MAX_TEXT_LENGTH = 160
 
+        /** The [SavedTrack.id] this song has (or would get) in the list; null when [title] is blank. */
+        fun idOf(title: String, artist: String?): String? =
+            buildTrack(title, artist, stationName = "", savedAt = 0L)?.id
+
         /** Null when [title] is blank after cleaning. */
         internal fun buildTrack(title: String, artist: String?, stationName: String, savedAt: Long): SavedTrack? {
             val cleanTitle = clean(title, MAX_TITLE_LENGTH).takeUnless { it.isBlank() } ?: return null

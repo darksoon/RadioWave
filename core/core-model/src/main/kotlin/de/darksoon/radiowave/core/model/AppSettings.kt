@@ -27,6 +27,9 @@ object AppSettings {
     const val KEY_NOTIFICATION_SHOW_STOP = "notification_show_stop"
     const val KEY_NOTIFICATION_SHOW_PREVIOUS = "notification_show_previous"
     const val KEY_NOTIFICATION_SHOW_NEXT = "notification_show_next"
+    const val KEY_NOTIFICATION_SHOW_SAVE_SONG = "notification_show_save_song"
+    /** One of [MusicApp.id]. */
+    const val KEY_MUSIC_APP = "music_app"
 
     const val KEY_DEFAULT_AUDIO_QUALITY = "default_audio_quality"
     // getrennte Auto-Qualität (nur low/medium/high erlaubt, siehe SettingsRepository).

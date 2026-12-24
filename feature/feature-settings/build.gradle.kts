@@ -14,6 +14,8 @@ dependencies {
     implementation(libs.androidx.appcompat)
     // AudioOutputButton (entry "Audio output", category car & devices).
     implementation(project(":feature:feature-player"))
+    // Names of the music apps for the song search.
+    implementation(project(":feature:feature-savedtracks"))
     // OPML export/import of the podcast list (entry in Storage & Data).
     implementation(project(":feature:feature-podcasts"))
 

@@ -4,8 +4,15 @@ package de.darksoon.radiowave.feature.savedtracks
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -38,10 +46,12 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.darksoon.radiowave.core.model.SavedTrack
+import de.darksoon.radiowave.core.model.SavedTracksExport
 import de.darksoon.radiowave.core.model.TrackInfo
+import java.time.LocalDate
 
 /*
- * SavedTracksButton (list dialog with copy/remove per row, "delete all" only for a non-empty
+ * SavedTracksButton (list dialog with copy/remove per row, export, share and "delete all" only for a non-empty
  * list, with confirmation) and SaveTrackButton (toggles save/remove).
  * Used in the Home header (iconOnly = true, colour primary) and the player.
  */
@@ -61,6 +71,17 @@ fun SavedTracksButton(
     var confirmClear by rememberSaveable { mutableStateOf(false) }
     val tracks by viewModel.tracks.collectAsStateWithLifecycle()
     val hasError by viewModel.hasError.collectAsStateWithLifecycle()
+
+    // Outside the dialog: the result must arrive even if the dialog was closed meanwhile.
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv"),
+    ) { uri -> uri?.let(viewModel::exportTo) }
+    LaunchedEffect(viewModel) {
+        viewModel.exportResults.collect { written ->
+            val message = if (written) R.string.saved_tracks_export_success else R.string.saved_tracks_export_failed
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }
 
     if (iconOnly) {
         IconButton(onClick = { showList = true }) {
@@ -96,6 +117,14 @@ fun SavedTracksButton(
                 SavedTracksList(
                     tracks = tracks,
                     hasError = hasError,
+                    onExport = {
+                        try {
+                            exportLauncher.launch("radiowave-songs-${LocalDate.now()}.csv")
+                        } catch (_: ActivityNotFoundException) {
+                            Toast.makeText(context, R.string.saved_tracks_export_failed, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onShare = { shareTracks(context, tracks) },
                     onCopy = { track -> copyToClipboard(context, track) },
                     onRemove = { track -> viewModel.remove(track.id) },
                 )
@@ -131,6 +160,8 @@ fun SavedTracksButton(
 private fun SavedTracksList(
     tracks: List<SavedTrack>,
     hasError: Boolean,
+    onExport: () -> Unit,
+    onShare: () -> Unit,
     onCopy: (SavedTrack) -> Unit,
     onRemove: (SavedTrack) -> Unit,
 ) {
@@ -153,6 +184,19 @@ private fun SavedTracksList(
                 Text(
                     text = stringResource(R.string.saved_tracks_empty),
                     modifier = Modifier.padding(top = 16.dp),
+                )
+            }
+        }
+        if (tracks.isNotEmpty()) {
+            item {
+                // FlowRow: with a large font the two buttons go below each other.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onExport) { Text(stringResource(R.string.saved_tracks_export)) }
+                    TextButton(onClick = onShare) { Text(stringResource(R.string.saved_tracks_share)) }
+                }
+                Text(
+                    text = stringResource(R.string.saved_tracks_export_hint),
+                    style = MaterialTheme.typography.bodySmall,
                 )
             }
         }
@@ -186,7 +230,7 @@ private fun SavedTrackRow(
             Text(text = track.stationName, style = MaterialTheme.typography.bodySmall)
         }
         TrackInfo.fromMetadata(track.artist, track.title, stationName = null)?.let { info ->
-            SpotifySearchIconButton(info)
+            MusicSearchIconButton(info)
         }
         IconButton(onClick = onCopy) {
             Icon(
@@ -201,6 +245,14 @@ private fun SavedTrackRow(
             )
         }
     }
+}
+
+/** The list as plain text through the system share sheet. */
+private fun shareTracks(context: Context, tracks: List<SavedTrack>) {
+    val send = Intent(Intent.ACTION_SEND)
+        .setType("text/plain")
+        .putExtra(Intent.EXTRA_TEXT, SavedTracksExport.toText(tracks))
+    context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
 /** "Artist — Title" (or just the title) as plain text; the clip label is the title. */

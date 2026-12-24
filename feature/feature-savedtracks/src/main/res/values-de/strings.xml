@@ -12,7 +12,13 @@
     <string name="saved_tracks_clear">Gemerkte Titel löschen</string>
     <string name="saved_tracks_clear_confirm">Alle gemerkten Titel löschen? Deine Senderfavoriten bleiben erhalten.</string>
     <string name="saved_tracks_close">Schließen</string>
-    <!-- "Search on Spotify": opens a link only when tapped -->
-    <string name="spotify_search_cd">„%1$s“ auf Spotify suchen</string>
-    <string name="spotify_search_no_app">Keine App oder kein Browser kann den Link öffnen.</string>
+    <!-- Export (CSV file for playlist transfer services) and share as text -->
+    <string name="saved_tracks_export">Als Datei speichern</string>
+    <string name="saved_tracks_share">Teilen</string>
+    <string name="saved_tracks_export_hint">Lade die Datei (CSV) bei Diensten wie TuneMyMusic oder Soundiiz hoch, um die Titel in deine Musik-App zu übertragen.</string>
+    <string name="saved_tracks_export_success">Titel in der Datei gespeichert.</string>
+    <string name="saved_tracks_export_failed">Die Datei konnte nicht gespeichert werden.</string>
+    <!-- Song search in the chosen music app: opens a link only when tapped -->
+    <string name="music_search_cd">„%1$s“ bei %2$s suchen</string>
+    <string name="music_search_no_app">Keine App oder kein Browser kann den Link öffnen.</string>
 </resources>

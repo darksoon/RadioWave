@@ -32,6 +32,7 @@ import com.google.common.util.concurrent.SettableFuture
 import dagger.hilt.android.AndroidEntryPoint
 import de.darksoon.radiowave.core.data.repository.FavoriteRepository
 import de.darksoon.radiowave.core.data.repository.RecentRepository
+import de.darksoon.radiowave.core.data.repository.SavedTracksRepository
 import de.darksoon.radiowave.core.data.repository.StationRepository
 import de.darksoon.radiowave.core.data.voice.VoiceSearchResolver
 import de.darksoon.radiowave.core.model.Station
@@ -53,6 +54,7 @@ import de.darksoon.radiowave.core.podcast.data.PodcastRepository
 import de.darksoon.radiowave.core.podcast.model.Episode
 import de.darksoon.radiowave.core.podcast.model.Podcast
 import de.darksoon.radiowave.core.podcast.playback.PodcastPlayer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
@@ -88,6 +90,9 @@ class RadioWaveAutoService : MediaLibraryService() {
 
     @Inject
     lateinit var recentRepository: RecentRepository
+
+    @Inject
+    lateinit var savedTracksRepository: SavedTracksRepository
 
     @Inject
     lateinit var streamQualityResolver: StreamQualityResolver
@@ -213,6 +218,9 @@ class RadioWaveAutoService : MediaLibraryService() {
     // Used to distinguish "user left the car" (pause playback) from an ordinary
     // phone-side controller disconnect during normal phone playback (do nothing).
     private var automotiveSessionActive = false
+    // The song that is on and whether it is saved, for the heart button. Main thread only.
+    private var songHeart: SongHeart? = null
+    private val songHeartGuard = SongHeartDoubleTapGuard(SystemClock::elapsedRealtime)
     // The car's own "play" right after connecting only resumes with autoplay enabled (MA-1).
     private val carConnectPlayGuard = CarConnectPlayGuard(SystemClock::elapsedRealtime)
     // elapsedRealtime of the last disconnect-triggered pause — see onDisconnected and
@@ -295,26 +303,80 @@ class RadioWaveAutoService : MediaLibraryService() {
                 .build()
         )
         // Push live setting changes into the phone notification buttons —
-        // only re-emit when the four notificationShow* flags actually change,
+        // only re-emit when the notificationShow* flags actually change,
         // to avoid IPC churn on unrelated toggles like buffer profile.
         serviceScope.launch {
-            settingsRepository.data
+            settingsState
                 .map { s ->
                     NotificationButtonFlags(
                         s.notificationShowPlayPause,
                         s.notificationShowStop,
                         s.notificationShowPrevious,
                         s.notificationShowNext,
+                        s.notificationShowSaveSong,
                     )
                 }
                 .distinctUntilChanged()
-                .collect { _ ->
-                    val state = settingsState.value
-                    val session = mediaLibrarySession ?: return@collect
-                    session.connectedControllers.forEach { ctrl ->
-                        session.setMediaButtonPreferences(ctrl, mediaButtonsFor(ctrl, state))
-                    }
-                }
+                .collect { refreshMediaButtons() }
+        }
+        observeSongHeart()
+    }
+
+    /** Keeps the heart button on the current song; also after saving or removing it in the app. */
+    private fun observeSongHeart() {
+        serviceScope.launch {
+            SongHeart.changes(playerController.playerState, savedTracksRepository.tracks).collect { heart ->
+                if (heart == songHeart) return@collect
+                songHeart = heart
+                // Hidden (episode shown, or switched off and no car): the buttons are the same.
+                if (!podcastPresented && showsSongHeart(settingsState.value)) refreshMediaButtons()
+            }
+        }
+    }
+
+    /**
+     * Android Auto always offers the heart, the notification only if switched on. While a car is
+     * connected both show it: Android Auto reads the buttons of the system media session, and
+     * those are the notification's.
+     */
+    private fun showsSongHeart(
+        settings: de.darksoon.radiowave.core.data.repository.AppSettingsState,
+    ): Boolean = automotiveSessionActive || settings.notificationShowSaveSong
+
+    /** The car came or went: only matters if the notification itself doesn't show the heart. */
+    private fun refreshSongHeartForCar() {
+        if (songHeart == null || podcastPresented || settingsState.value.notificationShowSaveSong) return
+        refreshMediaButtons()
+    }
+
+    private fun refreshMediaButtons() {
+        val session = mediaLibrarySession ?: return
+        val settings = settingsState.value
+        session.connectedControllers.forEach { controller ->
+            session.setMediaButtonPreferences(controller, mediaButtonsFor(controller, settings))
+        }
+    }
+
+    /** Heart tapped: saves the button's song or removes it again, see [SongHeartTap]. */
+    private suspend fun onSongHeartTapped(args: Bundle, commandExtras: Bundle): Int {
+        val tap = SongHeartTap.from(args)
+            ?: SongHeartTap.from(commandExtras)
+            // Controller without extras support: the song that is on now.
+            ?: songHeart?.takeUnless { podcastPresented }?.let(SongHeartTap::on)
+            ?: return SessionResult.RESULT_ERROR_NOT_SUPPORTED
+        if (!songHeartGuard.accept(tap)) return SessionResult.RESULT_SUCCESS
+        return try {
+            if (tap.save) {
+                savedTracksRepository.save(tap.song.title, tap.song.artist, tap.song.stationName)
+            } else {
+                savedTracksRepository.remove(tap.song.id)
+            }
+            SessionResult.RESULT_SUCCESS
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(LOG_TAG, "Could not change the saved songs", e)
+            SessionError.ERROR_IO
         }
     }
 
@@ -329,6 +391,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         carConnectPlayGuard.onCarDisconnected()
         if (!automotiveSessionActive) return
         automotiveSessionActive = false
+        refreshSongHeartForCar()
         playerController.pauseForExternalPlayback()
         podcastPlayer.pause()
         playerController.setAutomotivePerformanceModeEnabled(false)
@@ -653,6 +716,7 @@ class RadioWaveAutoService : MediaLibraryService() {
                         CUSTOM_COMMAND_NEXT,
                         CUSTOM_COMMAND_SKIP_BACK,
                         CUSTOM_COMMAND_SKIP_FORWARD,
+                        SongHeartButton.COMMAND,
                     ),
                 ),
             )
@@ -676,8 +740,10 @@ class RadioWaveAutoService : MediaLibraryService() {
             // established — the car audio route is far more likely to be ready, so
             // the audio-focus request actually succeeds.
             if (isAutomotiveController(controller)) {
-                if (!automotiveSessionActive) carConnectPlayGuard.onCarConnected()
+                val carJustConnected = !automotiveSessionActive
+                if (carJustConnected) carConnectPlayGuard.onCarConnected()
                 automotiveSessionActive = true
+                if (carJustConnected) refreshSongHeartForCar()
                 playerController.setAutomotivePerformanceModeEnabled(true)
                 // An episode already playing on the phone: the car shows and controls it.
                 val podcast = podcastPlayer.state.value
@@ -698,6 +764,7 @@ class RadioWaveAutoService : MediaLibraryService() {
             if (!anyAutoLeft && automotiveSessionActive) {
                 automotiveSessionActive = false
                 carConnectPlayGuard.onCarDisconnected()
+                refreshSongHeartForCar()
                 // User left the car: pause so playback doesn't suddenly continue on
                 // the phone speaker. Pause FIRST so the automotive-mode-disable below
                 // sees !isPlaying and skips its buffer-profile rebuild/restart.
@@ -1072,6 +1139,8 @@ class RadioWaveAutoService : MediaLibraryService() {
                         if (playAdjacentStation(+1)) SessionResult.RESULT_SUCCESS
                         else SessionResult.RESULT_ERROR_NOT_SUPPORTED
                     }
+
+                    SongHeartButton.ACTION -> onSongHeartTapped(args, customCommand.customExtras)
 
                     else -> SessionResult.RESULT_ERROR_NOT_SUPPORTED
                 }
@@ -2238,6 +2307,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         val stop: Boolean,
         val previous: Boolean,
         val next: Boolean,
+        val saveSong: Boolean,
     )
 
     /** True if [controller] belongs to an Android Auto / Automotive package. */
@@ -2256,11 +2326,14 @@ class RadioWaveAutoService : MediaLibraryService() {
     ): List<CommandButton> {
         // An episode gets back 15 s / forward 30 s everywhere (car, notification, lock screen).
         if (podcastPresented) return buildPodcastMediaButtons()
-        return if (isAutomotiveController(controller)) {
+        val buttons = if (isAutomotiveController(controller)) {
             buildAutoMediaButtons()
         } else {
             buildPhoneMediaButtons(settings)
         }
+        // Last, so previous and next stay where they are.
+        val heart = songHeart?.takeIf { showsSongHeart(settings) } ?: return buttons
+        return buttons + SongHeartButton.build(this, heart)
     }
 
     /** Phone notification buttons — honours the four `notificationShow*` settings. */

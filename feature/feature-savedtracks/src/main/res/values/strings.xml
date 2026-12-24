@@ -12,8 +12,19 @@
     <string name="saved_tracks_clear">Clear saved songs</string>
     <string name="saved_tracks_clear_confirm">Delete all song bookmarks? Your station favourites stay unchanged.</string>
     <string name="saved_tracks_close">Close</string>
-    <!-- "Search on Spotify": opens a link only when tapped -->
-    <string name="spotify_search_short" translatable="false">Spotify</string>
-    <string name="spotify_search_cd">Search “%1$s” on Spotify</string>
-    <string name="spotify_search_no_app">No app or browser can open the link.</string>
+    <!-- Export (CSV file for playlist transfer services) and share as text -->
+    <string name="saved_tracks_export">Save as file</string>
+    <string name="saved_tracks_share">Share</string>
+    <string name="saved_tracks_export_hint">Upload the file (CSV) to services like TuneMyMusic or Soundiiz to move the songs to your music app.</string>
+    <string name="saved_tracks_export_success">Songs saved to the file.</string>
+    <string name="saved_tracks_export_failed">Could not save the file.</string>
+    <!-- Song search in the chosen music app: opens a link only when tapped -->
+    <string name="music_app_spotify" translatable="false">Spotify</string>
+    <string name="music_app_youtube_music" translatable="false">YouTube Music</string>
+    <string name="music_app_deezer" translatable="false">Deezer</string>
+    <string name="music_app_apple_music" translatable="false">Apple Music</string>
+    <string name="music_app_amazon_music" translatable="false">Amazon Music</string>
+    <string name="music_app_tidal" translatable="false">TIDAL</string>
+    <string name="music_search_cd">Search “%1$s” on %2$s</string>
+    <string name="music_search_no_app">No app or browser can open the link.</string>
 </resources>

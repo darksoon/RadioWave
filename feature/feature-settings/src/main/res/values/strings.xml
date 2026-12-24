@@ -74,6 +74,10 @@
     <string name="settings_notification_previous_subtitle">Play previous station from history.</string>
     <string name="settings_notification_next_title">Next button</string>
     <string name="settings_notification_next_subtitle">Start next station from history/top stations.</string>
+    <string name="settings_notification_save_song_title">Heart button for songs</string>
+    <string name="settings_notification_save_song_subtitle">Save the current song from the notification and the lock screen. Android Auto always shows the heart.</string>
+    <string name="settings_music_app_title">Music app for song search</string>
+    <string name="settings_music_app_hint">Opens there when you tap the search next to a song. Nothing is sent before that.</string>
     <string name="settings_notification_stop_title">Stop button</string>
     <string name="settings_notification_stop_subtitle">Stop streaming immediately and remove the notification.</string>
     <string name="settings_mobile_data_title">Allow mobile data</string>
