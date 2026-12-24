@@ -1085,6 +1085,19 @@ fun SettingsScreen(
             }
         },
         SettingsEntry(
+            key = "podcast_cleanup",
+            category = SettingsCategory.PRIVACY,
+            searchTerms = listOf(
+                R.string.settings_podcast_cleanup_title,
+                R.string.settings_podcast_cleanup_played_title,
+                R.string.settings_podcast_cleanup_keep_title,
+                R.string.settings_podcast_cleanup_size_title,
+                R.string.settings_podcast_cleanup_manual_title,
+            ),
+        ) {
+            PodcastCleanupSettings(podcastDownloads)
+        },
+        SettingsEntry(
             key = "DATA_1",
             category = SettingsCategory.ADVANCED,
             searchTerms = listOf(

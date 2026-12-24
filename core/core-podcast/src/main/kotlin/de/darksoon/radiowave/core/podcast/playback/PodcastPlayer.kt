@@ -32,6 +32,7 @@ import de.darksoon.radiowave.core.player.coordination.PlaybackSource
 import de.darksoon.radiowave.core.podcast.data.PodcastRepository
 import de.darksoon.radiowave.core.podcast.di.PodcastModule
 import de.darksoon.radiowave.core.podcast.download.DownloadFiles
+import de.darksoon.radiowave.core.podcast.download.EpisodeInUse
 import de.darksoon.radiowave.core.podcast.download.EpisodeSource
 import de.darksoon.radiowave.core.podcast.model.Episode
 import kotlinx.coroutines.CoroutineScope
@@ -96,6 +97,7 @@ class PodcastPlayer @Inject constructor(
     private val playerController: PlayerController,
     private val settingsRepository: SettingsRepository,
     private val downloadFiles: DownloadFiles,
+    private val inUse: EpisodeInUse,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefs by lazy { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
@@ -175,6 +177,8 @@ class PodcastPlayer @Inject constructor(
         scope.launch {
             val current = _state.value.episode
             val player = ensurePlayer()
+            // Before looking for its file: from here on the cleanup leaves this episode alone.
+            inUse.claim(episodeId)
             val loadedUri = player.currentMediaItem?.localConfiguration?.uri?.toString()
             // The downloaded file of the loaded episode was deleted meanwhile: reload (stream).
             val loadedFileGone = EpisodeSource.isLocalUri(loadedUri) && !EpisodeSource.localFileExists(loadedUri)
@@ -190,6 +194,7 @@ class PodcastPlayer @Inject constructor(
                 val episode = if (current?.id == episodeId) current else repository.getEpisode(episodeId)
                 val podcast = episode?.let { repository.getPodcast(it.podcastId) }
                 pause()
+                markLoadedInUse()
                 _state.update {
                     if (episode == null || current?.id == episodeId) {
                         it.copy(error = PodcastPlaybackError.MOBILE_DATA_BLOCKED)
@@ -232,7 +237,12 @@ class PodcastPlayer @Inject constructor(
      */
     suspend fun loadEpisode(episodeId: Long): PreparedEpisode? {
         saveProgress()
-        val episode = repository.getEpisode(episodeId) ?: return null
+        inUse.claim(episodeId)
+        val episode = repository.getEpisode(episodeId)
+        if (episode == null) {
+            markLoadedInUse()
+            return null
+        }
         val podcast = repository.getPodcast(episode.podcastId)
         val artwork = episode.artworkUrl ?: podcast?.artworkUrl
         val startMs = if (episode.played) 0L else (episode.positionMs - RESUME_REWIND_MS).coerceAtLeast(0L)
@@ -271,6 +281,11 @@ class PodcastPlayer @Inject constructor(
             )
             .build()
         return PreparedEpisode(item, startMs)
+    }
+
+    /** Back to the episode that is still loaded, after another one could not be started. */
+    private fun markLoadedInUse() {
+        exoPlayer?.currentMediaItem?.mediaId?.toLongOrNull()?.let(inUse::mark)
     }
 
     /**
@@ -363,6 +378,7 @@ class PodcastPlayer @Inject constructor(
             // Unloaded, so the pause can't store a position over "played".
             player.clearMediaItems()
         }
+        inUse.release(episode.id)
         scope.launch { safeWrite { repository.setPlayed(episode.id, true) } }
         _state.update { it.copy(isPlaying = false, isBuffering = false, positionMs = 0L) }
     }
@@ -472,6 +488,8 @@ class PodcastPlayer @Inject constructor(
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             CrashRecorder.setPlaying(CrashRecorder.PODCAST, isPlaying)
             _state.update { it.copy(isPlaying = isPlaying) }
+            // Also replayed after its end by a media button, which never passes through play().
+            if (isPlaying) markLoadedInUse()
             if (isPlaying) startProgressUpdates() else {
                 stopProgressUpdates()
                 refreshPosition()
@@ -495,6 +513,8 @@ class PodcastPlayer @Inject constructor(
                 coordinator.onEpisodeEnded()
                 val episodeId = player.currentMediaItem?.mediaId?.toLongOrNull() ?: return
                 scope.launch { safeWrite { repository.setPlayed(episodeId, true) } }
+                // Played to its end: the cleanup may delete its file ("delete after listening").
+                inUse.release(episodeId)
                 _state.update { it.copy(isPlaying = false, positionMs = 0L, ended = true) }
             }
         }
@@ -502,6 +522,13 @@ class PodcastPlayer @Inject constructor(
         override fun onPlayerError(error: PlaybackException) {
             CrashRecorder.step(CrashStep.PODCAST_ERROR)
             Log.w(LOG_TAG, "Podcast playback error ${error.errorCodeName}", error)
+            // The finished episode's file was cleaned up and a media button plays it again.
+            val item = exoPlayer?.currentMediaItem
+            val uri = item?.localConfiguration?.uri?.toString()
+            if (EpisodeSource.isLocalUri(uri) && !EpisodeSource.localFileExists(uri)) {
+                item?.mediaId?.toLongOrNull()?.let { play(it) }
+                return
+            }
             val kind = when (error.errorCode) {
                 in 2000..2999 -> PodcastPlaybackError.SOURCE // IO errors
                 in 3000..3999 -> PodcastPlaybackError.SOURCE // parsing errors

@@ -9,6 +9,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.Upsert
+import de.darksoon.radiowave.core.podcast.download.CleanupCandidate
 import kotlinx.coroutines.flow.Flow
 
 /** Columns of [EpisodeWithState]; used with [EPISODE_JOINS]. */
@@ -18,6 +19,14 @@ internal const val EPISODE_COLUMNS = "e.*, IFNULL(s.positionMs, 0) AS positionMs
 
 internal const val EPISODE_JOINS = "episodes e LEFT JOIN episode_state s ON s.episodeId = e.id " +
     "LEFT JOIN episode_downloads d ON d.episodeId = e.id"
+
+/** Finished downloads as CleanupCandidate. */
+internal const val CLEANUP_QUERY = "SELECT d.episodeId AS episodeId, e.podcastId AS podcastId, e.title AS title, " +
+    "p.title AS podcastTitle, e.publishedAtMs AS publishedAtMs, IFNULL(s.positionMs, 0) AS positionMs, " +
+    "IFNULL(s.played, 0) AS played, IFNULL(d.totalBytes, d.downloadedBytes) AS bytes, d.automatic AS automatic, " +
+    "d.updatedAtMs AS completedAtMs, d.fileName AS fileName, d.generation AS generation " +
+    "FROM episode_downloads d JOIN episodes e ON e.id = d.episodeId JOIN podcasts p ON p.id = e.podcastId " +
+    "LEFT JOIN episode_state s ON s.episodeId = e.id WHERE d.status = 'COMPLETED'"
 
 @Dao
 interface PodcastDao {
@@ -188,6 +197,16 @@ interface PodcastDao {
 
     @Query("DELETE FROM episode_downloads WHERE episodeId = :episodeId")
     suspend fun deleteDownload(episodeId: Long)
+
+    @Query(CLEANUP_QUERY)
+    fun observeCleanupCandidates(): Flow<List<CleanupCandidate>>
+
+    @Query(CLEANUP_QUERY)
+    suspend fun getCleanupCandidates(): List<CleanupCandidate>
+
+    /** Only the finished download of this [generation], never one queued again meanwhile. */
+    @Query("DELETE FROM episode_downloads WHERE episodeId = :episodeId AND generation = :generation AND status = 'COMPLETED'")
+    suspend fun deleteCompletedDownload(episodeId: Long, generation: Long): Int
 
     @Query("DELETE FROM episode_downloads")
     suspend fun deleteAllDownloads()

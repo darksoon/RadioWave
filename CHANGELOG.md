@@ -19,6 +19,7 @@ All notable changes to this project will be documented in this file.
 - Privacy policy: linked in the settings under “Privacy & data” and “About”.
 - Favorites: after removing one, “Undo” brings it back to its place and folder.
 - New versions: a bar on Home tells you when there is one, with “Update” and ✕ (not shown again for that version). Installed from Google Play, the update downloads in the background while the radio keeps playing and is installed when you tap “Restart now”; the APK from GitHub opens the release page in your browser and looks for a new release at most once a day. No notification, no pop-up. Turn it off under Settings → About & support, “Tell me about new versions”.
+- Podcast downloads can tidy up themselves (Settings → Privacy & data, all off by default): delete after listening, keep only the latest episodes of each podcast, storage limit. The episode in the player and started episodes always stay; episodes you downloaded yourself only go if you say so. Before a new rule deletes something right away RadioWave asks, and the podcast page tells you what was deleted and why.
 - “New in this version”: a short overview once after an update, and anytime under Settings → About & support, “What's new?”.
 
 ### Changed

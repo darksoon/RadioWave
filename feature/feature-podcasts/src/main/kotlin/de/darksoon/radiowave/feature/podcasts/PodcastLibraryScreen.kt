@@ -74,6 +74,8 @@ fun PodcastLibraryScreen(
     val followed by discoverViewModel.followed.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val isAdding by viewModel.isAdding.collectAsStateWithLifecycle()
+    val cleanupHistory by viewModel.cleanupHistory.collectAsStateWithLifecycle()
+    var showCleanupHistory by rememberSaveable { mutableStateOf(false) }
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val resources = LocalResources.current
@@ -140,6 +142,16 @@ fun PodcastLibraryScreen(
                         }
                     }
                 }
+                if (cleanupHistory.unseen > 0) {
+                    item(key = "cleanup") {
+                        CleanupNotice(
+                            removed = cleanupHistory.unseenEntries,
+                            onShow = { showCleanupHistory = true },
+                            onDismiss = viewModel::dismissCleanupNotice,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                }
                 val list = podcasts
                 when {
                     list == null -> item(key = "loading") {
@@ -185,6 +197,16 @@ fun PodcastLibraryScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = MiniPlayerClearance),
+        )
+    }
+
+    if (showCleanupHistory) {
+        CleanupHistoryDialog(
+            removed = cleanupHistory.unseenEntries.ifEmpty { cleanupHistory.entries },
+            onDismiss = {
+                showCleanupHistory = false
+                viewModel.dismissCleanupNotice()
+            },
         )
     }
 

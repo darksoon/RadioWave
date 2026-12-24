@@ -11,6 +11,12 @@ import de.darksoon.radiowave.core.player.SleepTimerMode
 import de.darksoon.radiowave.core.podcast.chapters.ChapterParser
 import de.darksoon.radiowave.core.podcast.chapters.ChaptersLoader
 import de.darksoon.radiowave.core.podcast.data.FeedError
+import de.darksoon.radiowave.core.podcast.download.CleanupHistory
+import de.darksoon.radiowave.core.podcast.download.CleanupLog
+import de.darksoon.radiowave.core.podcast.download.CleanupPreview
+import de.darksoon.radiowave.core.podcast.download.CleanupRules
+import de.darksoon.radiowave.core.podcast.download.DownloadCleaner
+import de.darksoon.radiowave.core.podcast.download.DownloadSettings
 import de.darksoon.radiowave.core.podcast.download.DownloadStorage
 import de.darksoon.radiowave.core.podcast.download.EnqueueResult
 import de.darksoon.radiowave.core.podcast.download.PodcastDownloadManager
@@ -92,7 +98,12 @@ class PodcastPlaybackViewModel @Inject constructor(
 @HiltViewModel
 class PodcastLibraryViewModel @Inject constructor(
     private val repository: PodcastRepository,
+    private val cleanupLog: CleanupLog,
 ) : ViewModel() {
+
+    val cleanupHistory: StateFlow<CleanupHistory> = cleanupLog.history
+
+    fun dismissCleanupNotice() = cleanupLog.markSeen()
 
     val podcasts: StateFlow<List<Podcast>?> = repository.observePodcasts()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -354,7 +365,39 @@ class EpisodeExtrasViewModel @Inject constructor(
 class PodcastDownloadSettingsViewModel @Inject constructor(
     private val downloads: PodcastDownloadManager,
     private val discoverSettings: DiscoverSettings,
+    private val downloadSettings: DownloadSettings,
+    private val cleaner: DownloadCleaner,
+    cleanupLog: CleanupLog,
 ) : ViewModel() {
+
+    /** New rules waiting for a yes, and what they would delete right away. */
+    class PendingCleanup(val rules: CleanupRules, val preview: CleanupPreview)
+
+    val cleanupRules: StateFlow<CleanupRules> = downloadSettings.cleanupRules
+    val cleanupHistory: StateFlow<CleanupHistory> = cleanupLog.history
+
+    private val _pendingCleanup = MutableStateFlow<PendingCleanup?>(null)
+    val pendingCleanup: StateFlow<PendingCleanup?> = _pendingCleanup.asStateFlow()
+
+    fun requestCleanupRules(rules: CleanupRules) {
+        viewModelScope.launch {
+            val preview = cleaner.preview(rules)
+            if (preview.downloads == 0) {
+                downloadSettings.setCleanupRules(rules)
+            } else {
+                _pendingCleanup.value = PendingCleanup(rules, preview)
+            }
+        }
+    }
+
+    fun confirmCleanupRules() {
+        _pendingCleanup.value?.let { downloadSettings.setCleanupRules(it.rules) }
+        _pendingCleanup.value = null
+    }
+
+    fun dismissCleanupRules() {
+        _pendingCleanup.value = null
+    }
 
     val suggestionsEnabled: StateFlow<Boolean> = discoverSettings.suggestionsEnabled
 

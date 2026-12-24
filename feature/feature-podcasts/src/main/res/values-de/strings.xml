@@ -99,6 +99,23 @@
     <string name="podcasts_download_not_possible">Diese Folge kann nicht heruntergeladen werden (Livestream oder unbekannte Adresse).</string>
     <string name="podcasts_auto_download">Neueste Folge automatisch laden</string>
     <string name="podcasts_auto_download_on">Neue Folgen dieses Podcasts werden beim Aktualisieren automatisch geladen.</string>
+    <plurals name="podcasts_cleanup_notice">
+        <item quantity="one">%1$d Download aufgeräumt, %2$s frei geworden</item>
+        <item quantity="other">%1$d Downloads aufgeräumt, %2$s frei geworden</item>
+    </plurals>
+    <string name="podcasts_cleanup_show">Ansehen</string>
+    <string name="podcasts_cleanup_dismiss">Hinweis schließen</string>
+    <string name="podcasts_cleanup_history_title">Automatisch gelöschte Downloads</string>
+    <string name="podcasts_cleanup_reason_played">Gelöscht, weil gehört</string>
+    <string name="podcasts_cleanup_reason_older">Gelöscht, weil es neuere Folgen gibt</string>
+    <string name="podcasts_cleanup_reason_storage">Gelöscht, weil die Speichergrenze erreicht war</string>
+    <string name="podcasts_cleanup_confirm_title">Jetzt aufräumen?</string>
+    <plurals name="podcasts_cleanup_confirm_body">
+        <item quantity="one">Mit dieser Einstellung wird gleich %1$d heruntergeladene Folge gelöscht (%2$s). Du kannst sie weiter streamen.</item>
+        <item quantity="other">Mit dieser Einstellung werden gleich %1$d heruntergeladene Folgen gelöscht (%2$s). Du kannst sie weiter streamen.</item>
+    </plurals>
+    <string name="podcasts_cleanup_confirm_action">Übernehmen und löschen</string>
+    <string name="podcasts_close">Schließen</string>
 
     <string name="podcasts_chapters">Kapitel</string>
     <string name="podcasts_chapter_number">Kapitel %1$d</string>
