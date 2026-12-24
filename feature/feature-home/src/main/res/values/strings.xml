@@ -3,6 +3,7 @@
     <string name="home_section_favorites">Favorites</string>
     <string name="home_section_all">All</string>
     <string name="home_section_recent">Recently played</string>
+    <string name="home_listening_stats">Statistics</string>
     <string name="home_section_discover">Discover</string>
     <string name="home_section_similar_because">Because you\'re listening to %1$s</string>
     <string name="home_error_no_connection">No internet connection or DNS problem.</string>

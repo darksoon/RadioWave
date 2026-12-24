@@ -109,6 +109,7 @@ fun HomeScreen(
     // null = eigener Zustand aus dem ViewModel.
     playerState: PlayerState? = null,
     onTogglePlayPause: (() -> Unit)? = null,
+    onOpenListeningStats: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
@@ -155,6 +156,7 @@ fun HomeScreen(
                 onNavigateToBrowse = onNavigateToBrowse,
                 onTogglePlayPause = onTogglePlayPause ?: viewModel::togglePlayPause,
                 onRetry = { viewModel.refresh() },
+                onOpenListeningStats = onOpenListeningStats,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -180,6 +182,7 @@ private fun HomeContent(
     onNavigateToBrowse: (String) -> Unit,
     onTogglePlayPause: () -> Unit,
     onRetry: () -> Unit,
+    onOpenListeningStats: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showCustomize by rememberSaveable { mutableStateOf(false) }
@@ -308,7 +311,11 @@ private fun HomeContent(
 
         if (settings.homeShowRecent && recentStations.isNotEmpty()) {
             item(key = "recent_title") {
-                SectionTitle(title = stringResource(R.string.home_section_recent))
+                SectionTitle(
+                    title = stringResource(R.string.home_section_recent),
+                    actionLabel = stringResource(R.string.home_listening_stats),
+                    onActionClick = onOpenListeningStats,
+                )
             }
             item(key = "recent") {
                 StationRow(stations = recentStations, onStationClick = onStationClick)

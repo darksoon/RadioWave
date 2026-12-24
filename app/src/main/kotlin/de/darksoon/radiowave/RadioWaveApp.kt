@@ -11,12 +11,14 @@ import coil3.SingletonImageLoader
 import de.darksoon.radiowave.core.cast.CastManager
 import de.darksoon.radiowave.core.data.bluetooth.BluetoothAutoplayStore
 import de.darksoon.radiowave.core.data.policy.BlockedStationPurger
+import de.darksoon.radiowave.core.data.repository.ListeningStatsRepository
 import de.darksoon.radiowave.core.data.repository.RecentRepository
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
 import de.darksoon.radiowave.core.data.repository.SongHistoryRepository
 import de.darksoon.radiowave.core.data.repository.StationMirrorRepository
 import de.darksoon.radiowave.core.data.update.LocalIssueReporter
 import de.darksoon.radiowave.core.player.AlarmScheduler
+import de.darksoon.radiowave.core.player.ListeningStatsRecorder
 import de.darksoon.radiowave.core.player.RadioPlayerManager
 import de.darksoon.radiowave.core.player.SongHistoryRecorder
 import de.darksoon.radiowave.core.ui.logo.HomepageLogoLoader
@@ -62,6 +64,12 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
 
     @Inject
     lateinit var songHistoryRepository: SongHistoryRepository
+
+    @Inject
+    lateinit var listeningStatsRecorder: ListeningStatsRecorder
+
+    @Inject
+    lateinit var listeningStatsRepository: ListeningStatsRepository
 
     @Inject
     lateinit var okHttpClient: OkHttpClient
@@ -171,6 +179,10 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
         // station; entries older than 30 days are removed at every start as well.
         songHistoryRecorder.start(applicationScope)
         applicationScope.launch { runCatching { songHistoryRepository.pruneExpired() } }
+        // Listening statistics: counts only while the user has turned them on; old days are
+        // merged or deleted at every start, also when they are off.
+        listeningStatsRecorder.start(applicationScope)
+        applicationScope.launch { runCatching { listeningStatsRepository.compactOld() } }
         // Radio alarm follows its settings (time, days, on/off); also re-registers it on every
         // process start, e.g. when the alarm itself started the process.
         applicationScope.launch {
