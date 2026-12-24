@@ -79,9 +79,11 @@ internal class RewindController(
 
     private var session: TimeshiftSession? = null
     private var station: Station? = null
-    private var stream: TimeshiftStream? = null
     private var tracker = LiveTracker()
     private var ticker: Job? = null
+
+    /** Frees the audio of a long pause, see [deleteWhenExpired]. */
+    private var expiry: Job? = null
     private var reportedTitle: String? = null
     private var furthestHeardUs = 0L
     private var isReplay = false
@@ -127,21 +129,14 @@ internal class RewindController(
                 tracker.goLive()
             }
             restartUs = running.heardUs
+            running.expectNewSource()
+            expiry?.cancel()
             running.connect()
             startTicker()
             return
         }
         if (running != null) closeSession()
-        if (!enabled) return
-        val status = blockedStatus ?: when {
-            !isSupported(station) -> RewindState.Status.UNSUPPORTED
-            freeBytes() < TimeshiftBuffer.RESERVE_BYTES + MIN_FREE_BYTES -> RewindState.Status.NO_SPACE
-            else -> null
-        }
-        if (status != null) {
-            mutableState.value = RewindState(status = status, windowMinutes = config.windowMinutes)
-            return
-        }
+        if (!enabled || !canStart(station)) return
         this.station = station
         session = TimeshiftSession(
             streamUrl = station.streamUrl,
@@ -160,6 +155,17 @@ internal class RewindController(
         startTicker()
     }
 
+    /** False (and says why in [state]) when [station] has to go the direct way. */
+    fun canStart(station: Station): Boolean {
+        val status = blockedStatus ?: when {
+            !isSupported(station) -> RewindState.Status.UNSUPPORTED
+            freeBytes() < TimeshiftBuffer.RESERVE_BYTES + MIN_FREE_BYTES -> RewindState.Status.NO_SPACE
+            else -> return true
+        }
+        mutableState.value = RewindState(status = status, windowMinutes = host.config.windowMinutes)
+        return false
+    }
+
     /** The station ends (switch, stop, setting off): deletes the buffer. */
     fun end() {
         blockedStatus = null
@@ -170,11 +176,12 @@ internal class RewindController(
     private fun closeSession() {
         ticker?.cancel()
         ticker = null
+        expiry?.cancel()
+        expiry = null
         setPausedBuffering(false)
         session?.close()
         session = null
         station = null
-        stream = null
         tracker = LiveTracker()
         reportedTitle = null
         furthestHeardUs = 0L
@@ -199,13 +206,16 @@ internal class RewindController(
 
     /** The buffered source for [mediaItem], or null when it is played the direct way. */
     fun sourceFor(mediaItem: MediaItem): MediaSource? {
-        val running = session ?: return null
-        if (mediaItem.localConfiguration?.uri != Uri.parse(running.streamUrl)) return null
-        val source = TimeshiftStream(running, running.buffer.positionAt(running.heardUs))
-        stream = source
-        return ProgressiveMediaSource.Factory(source)
+        val stream = streamFor(mediaItem) ?: return null
+        return ProgressiveMediaSource.Factory(stream)
             .setLoadErrorHandlingPolicy(NoRetryPolicy)
             .createMediaSource(mediaItem)
+    }
+
+    fun streamFor(mediaItem: MediaItem): TimeshiftStream? {
+        val running = session ?: return null
+        if (mediaItem.localConfiguration?.uri != Uri.parse(running.streamUrl)) return null
+        return TimeshiftStream(running, running.generation)
     }
 
     /**
@@ -227,13 +237,13 @@ internal class RewindController(
             }
             TimeshiftException.Reason.FORMAT_CHANGE -> {
                 running.heardUs = cause.positionUs
-                stream = null
+                running.expectNewSource()
                 host.reloadPlayer()
             }
             TimeshiftException.Reason.POSITION_LOST -> {
                 val now = clock()
                 if (now - positionLostAtMs < REPEATED_LOSS_MS) {
-                    // Android emptied the cache under us: the live end is gone as well.
+                    // The live end is gone as well: the buffer does not work on this phone.
                     giveUp(RewindState.Status.NO_SPACE)
                     restartDirect()
                 } else {
@@ -256,21 +266,50 @@ internal class RewindController(
     /** No automatic recovery any more: stop trying in the background, too. */
     fun onPlaybackFailed() {
         setPausedBuffering(false)
-        session?.disconnect()
+        val running = session ?: return
+        running.disconnect()
+        deleteWhenExpired(running)
+    }
+
+    /** The network is back while the user listens on: fill the gap now, not after the next wait. */
+    fun onNetworkReturned() {
+        if (host.player?.playWhenReady == true) session?.connect()
     }
 
     /** [mayBuffer] is false when something else plays now (cast, podcast) or the car is gone. */
     fun onPaused(mayBuffer: Boolean) {
         val running = session ?: return
         updateHeard(running)
-        val keep = mayBuffer && host.config.bufferWhilePaused && host.isUnmeteredNetwork()
+        val keep = mayBuffer && host.config.bufferWhilePaused && host.isUnmeteredNetwork() && running.isRunning
         setPausedBuffering(keep)
-        if (!keep) running.disconnect()
+        if (!keep) {
+            running.disconnect()
+            deleteWhenExpired(running)
+        }
         tick()
+    }
+
+    /**
+     * Paused without buffering: once everything is older than the window, it cannot be played any
+     * more and must not lie around until the user comes back.
+     */
+    private fun deleteWhenExpired(running: TimeshiftSession) {
+        expiry?.cancel()
+        if (running.buffer.isEmpty) return
+        expiry = scope.launch {
+            while (true) {
+                val leftMs = running.buffer.expiresInMs()
+                if (leftMs <= 0L) break
+                delay(leftMs)
+            }
+            running.discard()
+            tick()
+        }
     }
 
     fun onResumed() {
         val running = session ?: return
+        expiry?.cancel()
         // Still as "paused", so the length of the pause counts as behind live.
         publish(running, paused = true)
         setPausedBuffering(false)
@@ -343,7 +382,7 @@ internal class RewindController(
         val position = running.buffer.positionAt(targetUs)
         running.heardUs = position.us
         restartUs = -1L
-        stream = null
+        running.expectNewSource()
         val title = running.titles.at(position.us)
         reportedTitle = title
         setReplay(position.us < furthestHeardUs)
@@ -372,9 +411,10 @@ internal class RewindController(
         updateHeard(running)
         if (pausedBuffering) {
             val pausedMomentGone = running.heardUs < running.buffer.start().us
-            if (pausedMomentGone || !host.isUnmeteredNetwork()) {
+            if (pausedMomentGone || !host.isUnmeteredNetwork() || !running.isRunning) {
                 setPausedBuffering(false)
                 running.disconnect()
+                deleteWhenExpired(running)
             }
         }
         publish(running, paused)
@@ -390,10 +430,16 @@ internal class RewindController(
 
     /** Takes the audible moment from the player, if it plays the current source. */
     private fun updateHeard(running: TimeshiftSession) {
-        val source = stream ?: return
+        val opening = running.playing ?: return
         val player = host.player ?: return
         if (player.currentMediaItem?.localConfiguration?.uri != Uri.parse(running.streamUrl)) return
-        running.heardUs = source.baseUs + player.currentPosition.coerceAtLeast(0L) * 1_000L
+        val positionMs = player.currentPosition.coerceAtLeast(0L)
+        // Right after Media3 opened the stream again, the player still tells the old position.
+        val sinceOpenedMs = clock() - opening.atMs
+        if (positionMs > sinceOpenedMs + sinceOpenedMs / 100 + POSITION_TOLERANCE_MS) return
+        // Going back only happens in jump().
+        val us = minOf(opening.baseUs + positionMs * 1_000L, running.buffer.end().us)
+        running.heardUs = maxOf(running.heardUs, us)
     }
 
     private fun publish(running: TimeshiftSession, paused: Boolean) {
@@ -469,6 +515,7 @@ internal class RewindController(
         private const val MINUTE_MS = 60_000L
         private const val REPEATED_LOSS_MS = 60_000L
         private const val STUCK_US = 1_000_000L
+        private const val POSITION_TOLERANCE_MS = 2_000L
         private const val AFTER_GAP_US = 3_000_000L
         private const val REPLAY_TOLERANCE_US = 2_000_000L
         private const val MIN_LIVE_RESERVE_US = 5_000_000L

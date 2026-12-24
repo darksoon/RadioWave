@@ -17,6 +17,7 @@ import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
@@ -73,7 +74,16 @@ class TimeshiftBufferTest {
         buffer.appendSeconds(10)
 
         assertArrayEquals(expected(0, 1_000), buffer.openReader(0).readFully(1_000))
-        assertTrue(directory.listFiles().orEmpty().size > 2)
+        assertEquals(1_000L, buffer.storedBytes)
+    }
+
+    @Test
+    fun `there is never a file that could outlive the process`() {
+        val buffer = buffer(segmentBytes = 250)
+        repeat(10) {
+            buffer.appendSeconds(1)
+            assertEquals(emptyList<File>(), folder.root.walk().filter { it.isFile }.toList())
+        }
     }
 
     @Test
@@ -85,7 +95,7 @@ class TimeshiftBufferTest {
         assertEquals(300_000_000L, buffer.end().us)
         assertEquals(60_000L, now - buffer.broadcastAt(start.us))
         // Window, 30 s slack and one file at most.
-        assertTrue(directory.listFiles().orEmpty().sumOf { it.length() } <= 10_100)
+        assertTrue("${buffer.storedBytes}", buffer.storedBytes in 6_000L..10_100L)
         val error = assertThrows(TimeshiftException::class.java) { buffer.openReader(0).readFully(1) }
         assertEquals(TimeshiftException.Reason.POSITION_LOST, error.reason)
     }
@@ -95,7 +105,7 @@ class TimeshiftBufferTest {
         val buffer = buffer(windowMs = 600_000L, maxBytes = 5_000L)
         buffer.appendSeconds(300)
 
-        assertTrue(directory.listFiles().orEmpty().sumOf { it.length() } <= 5_000L)
+        assertTrue("${buffer.storedBytes}", buffer.storedBytes in 3_000L..5_000L)
         val start = buffer.start()
         assertArrayEquals(expected(start.offset.toInt(), 1_000), buffer.openReader(start.offset).readFully(1_000))
     }
@@ -104,11 +114,12 @@ class TimeshiftBufferTest {
     fun `gives up old audio when the phone runs out of space`() {
         val buffer = buffer(windowMs = 600_000L)
         buffer.appendSeconds(100)
-        val before = directory.listFiles().orEmpty().size
+        val before = buffer.storedBytes
         free = RESERVE - 2_500L
         buffer.appendSeconds(10)
 
-        assertEquals(before - 2, directory.listFiles().orEmpty().size)
+        // Three files of 1,000 bytes given up, one new.
+        assertEquals(before - 2_000L, buffer.storedBytes)
         assertTrue(buffer.start().offset > 0L)
     }
 
@@ -176,11 +187,60 @@ class TimeshiftBufferTest {
         started.await(5, TimeUnit.SECONDS)
         buffer.close()
         reader.join()
-        buffer.releaseWriter()
         buffer.deleteFiles()
 
         assertEquals(TimeshiftException.Reason.CLOSED, (result.get() as TimeshiftException).reason)
         assertFalse(directory.exists())
+        assertEquals(0L, buffer.storedBytes)
+    }
+
+    @Test
+    fun `a lost connection is no error while there is enough left to hear`() {
+        val buffer = buffer()
+        buffer.appendSeconds(20)
+        val heardUs = AtomicLong(0L)
+        val result = AtomicReference<Any>()
+        val reader = thread {
+            val open = buffer.openReader(buffer.end().offset) { heardUs.get() }
+            result.set(runCatching { open.readFully(100) }.getOrElse { it })
+        }
+        val networkError = IOException("connection lost")
+        buffer.fail(networkError)
+        reader.join(1_500L)
+        assertTrue(reader.isAlive)
+        // Back in time: the reader just goes on.
+        buffer.beginConnection()
+        buffer.appendSeconds(1)
+        reader.join()
+        assertArrayEquals(expected(2_000, 100), result.get() as ByteArray)
+
+        // Not back in time: the usual recovery has to know.
+        buffer.fail(networkError)
+        heardUs.set(buffer.end().us - 5_000_000L)
+        val error = assertThrows(IOException::class.java) {
+            buffer.openReader(buffer.end().offset) { heardUs.get() }.readFully(1)
+        }
+        assertEquals(networkError, error)
+    }
+
+    @Test
+    fun `discarded audio is gone, new audio follows at the same position`() {
+        val buffer = buffer()
+        buffer.appendSeconds(20)
+        val end = buffer.end()
+        assertEquals(60_000L, buffer.expiresInMs())
+        buffer.discard().close()
+
+        assertEquals(0L, buffer.storedBytes)
+        assertEquals(end, buffer.start())
+        assertEquals(end, buffer.end())
+        assertFalse(buffer.isEmpty)
+        val error = assertThrows(TimeshiftException::class.java) { buffer.openReader(0).readFully(1) }
+        assertEquals(TimeshiftException.Reason.POSITION_LOST, error.reason)
+        buffer.beginConnection()
+        buffer.appendSeconds(2)
+        assertEquals(end, buffer.start())
+        assertArrayEquals(expected(2_000, 200), buffer.openReader(end.offset).readFully(200))
     }
 
     @Test
@@ -197,13 +257,13 @@ class TimeshiftBufferTest {
     }
 
     @Test
-    fun `a deleted cache is a lost position`() {
-        val buffer = buffer()
+    fun `a cache emptied by Android changes nothing`() {
+        val buffer = buffer(segmentBytes = 250)
         buffer.appendSeconds(5)
-        directory.listFiles().orEmpty().forEach { it.delete() }
+        directory.deleteRecursively()
+        buffer.appendSeconds(5)
 
-        val error = assertThrows(TimeshiftException::class.java) { buffer.openReader(0).readFully(1) }
-        assertEquals(TimeshiftException.Reason.POSITION_LOST, error.reason)
+        assertArrayEquals(expected(0, 1_000), buffer.openReader(0).readFully(1_000))
     }
 
     @Test

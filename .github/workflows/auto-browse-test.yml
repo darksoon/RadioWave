@@ -6,6 +6,11 @@ name: Android Auto browse test
 
 on:
   workflow_dispatch:
+    inputs:
+      only_rewind:
+        description: "Only the rewind test"
+        type: boolean
+        default: false
   pull_request:
     branches: ["main"]
     paths:
@@ -22,6 +27,8 @@ on:
       - ".github/scripts/fgs-start-test.sh"
       - ".github/scripts/service-start-test.sh"
       - ".github/scripts/crash-report-test.sh"
+      - ".github/scripts/rewind-test.sh"
+      - ".github/scripts/rewind-test-server.py"
       - "app/src/debug/**"
 
 permissions:
@@ -105,6 +112,7 @@ jobs:
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
           API_LEVEL: ${{ matrix.api-level }}
+          ONLY_REWIND: ${{ inputs.only_rewind }}
         with:
           api-level: ${{ matrix.api-level }}
           target: google_apis
@@ -113,11 +121,13 @@ jobs:
           disk-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
+          # Every line runs on its own, so the condition is in each of them.
           script: |
-            bash .github/scripts/auto-browse-test.sh apks/app.apk apks/client.apk apks/client-test.apk results apks/mapping.txt
-            bash .github/scripts/fgs-start-test.sh apks/app-debug.apk results
-            bash .github/scripts/service-start-test.sh apks/app-debug.apk results
-            bash .github/scripts/crash-report-test.sh apks/app.apk apks/app-debug.apk results
+            [ "$ONLY_REWIND" = true ] || bash .github/scripts/auto-browse-test.sh apks/app.apk apks/client.apk apks/client-test.apk results apks/mapping.txt
+            [ "$ONLY_REWIND" = true ] || bash .github/scripts/fgs-start-test.sh apks/app-debug.apk results
+            [ "$ONLY_REWIND" = true ] || bash .github/scripts/service-start-test.sh apks/app-debug.apk results
+            [ "$ONLY_REWIND" = true ] || bash .github/scripts/crash-report-test.sh apks/app.apk apks/app-debug.apk results
+            bash .github/scripts/rewind-test.sh apks/app-debug.apk results
 
       - name: Upload results
         if: always()

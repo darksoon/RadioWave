@@ -1561,7 +1561,10 @@ class PlayerControllerImpl @Inject constructor(
 
         val station = _playerState.value.currentStation ?: return
         val player = exoPlayer ?: return
-        if (player.isPlaying) return
+        if (player.isPlaying) {
+            rewind.onNetworkReturned()
+            return
+        }
         if (!playbackWanted(player)) return
         if (isNetworkRetryExpired()) {
             giveUpNetworkRetry()
@@ -1997,12 +2000,14 @@ class PlayerControllerImpl @Inject constructor(
                     rewind.setWindowMinutes(windowMinutes)
                     return@collect
                 }
-                // Switched on or off: the running station changes to the other way right now.
+                // Switched on or off: the running station changes to the other way right now,
+                // unless it goes the direct way either way (radio alarm, other format).
                 val wasActive = rewind.isActive
                 rewind.end()
                 if (!enabled && !wasActive) return@collect
                 val player = exoPlayer ?: return@collect
                 val station = _playerState.value.currentStation ?: return@collect
+                if (enabled && (!rewindAllowed || !rewind.canStart(station))) return@collect
                 if (player.playWhenReady && player.playbackState != Player.STATE_IDLE) {
                     restartStream(player, station)
                 } else {
@@ -2016,7 +2021,21 @@ class PlayerControllerImpl @Inject constructor(
     private fun restartWithoutRewind() {
         val player = exoPlayer ?: return
         val station = _playerState.value.currentStation ?: return
-        if (playbackWanted(player)) restartStream(player, station) else player.stop()
+        when {
+            !playbackWanted(player) -> player.stop()
+            player.mediaItemCount == 0 -> restartStream(player, station)
+            blockPlaybackIfMobileDataForbidden(station) -> Unit
+            // Keeps the queue of Android Auto.
+            else -> reloadMediaItems(player)
+        }
+    }
+
+    /** The same media items again, so the player asks for new sources; no title flickers. */
+    private fun reloadMediaItems(player: Player) {
+        markInternalRestart()
+        val items = List(player.mediaItemCount, player::getMediaItemAt)
+        player.setMediaItems(items, player.currentMediaItemIndex, C.TIME_UNSET)
+        player.prepare()
     }
 
     override fun rewindBy(deltaMs: Long) = rewind.moveBy(deltaMs)
@@ -2068,12 +2087,8 @@ class PlayerControllerImpl @Inject constructor(
         override fun reloadPlayer() {
             val player = exoPlayer ?: return
             if (player.mediaItemCount == 0) return
-            markInternalRestart()
             clearSilenceNotice()
-            // All items: Android Auto keeps its queue. The same items, so no title flickers.
-            val items = List(player.mediaItemCount, player::getMediaItemAt)
-            player.setMediaItems(items, player.currentMediaItemIndex, C.TIME_UNSET)
-            player.prepare()
+            reloadMediaItems(player)
         }
 
         override fun onTitle(raw: String) {
@@ -2474,7 +2489,6 @@ class PlayerControllerImpl @Inject constructor(
         CrashRecorder.step(CrashStep.STATION_CHANGE)
         // Reset the spectrum and start the failover state afresh.
         visualizerTap.reset()
-        rewind.end()
         playbackGeneration++
         streamFailoverJob?.cancel()
         isPermanentPlaybackFailure = false
@@ -2516,6 +2530,8 @@ class PlayerControllerImpl @Inject constructor(
             }
             return
         }
+        // Not before: without audio focus the station that is still running goes on.
+        rewind.end()
         recreatePlayerForBufferProfileIfNeeded(station.uuid)
 
         lastPlaybackResumedAtElapsedMs = null

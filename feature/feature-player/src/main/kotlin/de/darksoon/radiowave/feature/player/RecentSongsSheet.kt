@@ -100,10 +100,13 @@ private fun RecentSongsSheet(
     LaunchedEffect(stationUuid) { viewModel.showStation(stationUuid) }
     val entries by viewModel.entries.collectAsStateWithLifecycle()
     val enabled by viewModel.historyEnabled.collectAsStateWithLifecycle()
-    val visibleEntries = mergeRecentSongs(
-        history = entries.filter { it.stationUuid == stationUuid },
-        rewindSongs = rewind.songs,
-    )
+    // The rewind state changes every second, its songs rarely do.
+    val visibleEntries = remember(entries, stationUuid, rewind.songs.map { it.artist to it.title }) {
+        mergeRecentSongs(
+            history = entries.filter { it.stationUuid == stationUuid },
+            rewindSongs = rewind.songs,
+        )
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {

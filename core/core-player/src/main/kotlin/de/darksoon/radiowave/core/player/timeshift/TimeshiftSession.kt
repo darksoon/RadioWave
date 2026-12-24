@@ -31,7 +31,7 @@ internal class TimeshiftSession(
     val buffer: TimeshiftBuffer,
     val titles: TitleTimeline,
     private val dataSourceFactory: DataSource.Factory,
-    private val clock: () -> Long,
+    val clock: () -> Long,
     /** Asked right before every connection (network thread). */
     private val mayConnect: () -> Boolean = { true },
 ) {
@@ -41,20 +41,42 @@ internal class TimeshiftSession(
     // Held while a worker touches the buffer, so a replaced one can never write after its successor.
     private val writeLock = Any()
 
-    /** Last audible position, used when the player reopens the stream by itself. */
+    /** The audible moment; the player starts there whenever it opens the stream. */
     @Volatile var heardUs: Long = 0L
+
+    /** What the player plays right now; null until it has opened the current source. */
+    @Volatile var playing: TimeshiftStream.Opening? = null
+        private set
+
+    /** Tells the current source of the player from those it is about to drop. */
+    @Volatile var generation = 0
+        private set
+
+    /** The player gets a new source: positions of the old one do not count any more. */
+    fun expectNewSource() = synchronized(this) {
+        generation++
+        playing = null
+    }
+
+    /** Loading thread. Other entries of the playlist may have the same address, but are never opened. */
+    fun onOpened(opening: TimeshiftStream.Opening, generation: Int) = synchronized(this) {
+        if (generation == this.generation) playing = opening
+    }
 
     /** Audio is arriving right now. */
     private val isReceiving: Boolean
         get() = worker?.let { it.isAlive && it.receiving && clock() - it.lastDataAt < STALLED_AFTER_MS } == true
+
+    private val isConnecting: Boolean
+        get() = worker?.let { it.isAlive && it.connecting && clock() - it.connectingSince < STALLED_AFTER_MS } == true
     val isRunning: Boolean get() = worker?.isAlive == true
 
     /** The current connection has delivered audio, so the end of the buffer is the live moment. */
     val hasLiveAudio: Boolean get() = worker?.let { it.isAlive && it.delivered } == true
 
-    /** Starts the connection; one that delivers is left alone, a stalled or waiting one is replaced. */
+    /** Starts the connection; one that delivers or has just begun is left alone, a stalled or waiting one replaced. */
     fun connect() {
-        if (closed || isReceiving) return
+        if (closed || isReceiving || isConnecting) return
         val previous = worker
         buffer.clearFailure()
         val next = Worker()
@@ -71,23 +93,28 @@ internal class TimeshiftSession(
         previous?.interrupt()
     }
 
-    /** Ends the session for good and deletes its files in the background. */
+    /** Forgets the audio (not while connected); the session goes on with the next [connect]. */
+    fun discard() {
+        val files = buffer.discard()
+        Thread({ files.close() }, "RewindCleanup").start()
+    }
+
+    /** Ends the session for good and frees its space in the background. */
     fun close() {
         closed = true
         disconnect()
         buffer.close()
-        Thread({ synchronized(writeLock) { deleteBuffer() } }, "RewindCleanup").start()
-    }
-
-    private fun deleteBuffer() {
-        buffer.releaseWriter()
-        buffer.deleteFiles()
+        Thread({ synchronized(writeLock) { buffer.deleteFiles() } }, "RewindCleanup").start()
     }
 
     private inner class Worker : Thread("RewindStream") {
         @Volatile var receiving = false
         @Volatile var delivered = false
         @Volatile var lastDataAt = 0L
+
+        // From the beginning, so a second connect() right after the first changes nothing.
+        @Volatile var connecting = true
+        @Volatile var connectingSince = clock()
         private var attempts = 0
         private var untitledFromUs: Long? = null
 
@@ -101,6 +128,8 @@ internal class TimeshiftSession(
             while (isCurrent) {
                 val error = try {
                     if (!mayConnect()) return
+                    connectingSince = clock()
+                    connecting = true
                     receive()
                     return
                 } catch (error: IOException) {
@@ -108,6 +137,7 @@ internal class TimeshiftSession(
                 } catch (error: RuntimeException) {
                     IOException(error)
                 } finally {
+                    connecting = false
                     receiving = false
                     delivered = false
                 }
@@ -147,6 +177,7 @@ internal class TimeshiftSession(
                 }
                 lastDataAt = clock()
                 receiving = true
+                connecting = false
                 copy(source)
             } finally {
                 runCatching { source.close() }

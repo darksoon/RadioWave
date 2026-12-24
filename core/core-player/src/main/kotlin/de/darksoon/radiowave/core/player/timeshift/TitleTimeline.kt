@@ -14,7 +14,10 @@ import de.darksoon.radiowave.core.player.SongHistoryRecorder
  * network thread, read by the main thread.
  */
 internal class TitleTimeline {
-    data class Entry(val us: Long, val raw: String)
+    data class Entry(val us: Long, val raw: String) {
+        /** What [songs] made of it, so it is worked out once and not every second. */
+        internal var song: Result<SongHistoryRecorder.SongChange?>? = null
+    }
 
     /** A song at [startUs]; [title]/[artist] split like in the player. */
     data class Song(val startUs: Long, val title: String, val artist: String?)
@@ -52,21 +55,24 @@ internal class TitleTimeline {
         snapshot.forEachIndexed { index, entry ->
             val until = snapshot.getOrNull(index + 1)?.us ?: Long.MAX_VALUE
             if (until <= startUs || entry.us > endUs || entry.raw.isEmpty()) return@forEachIndexed
-            val parts = StreamTitleParser.split(entry.raw)
-            val metadata = StreamMetadata(
-                title = parts?.title?.takeUnless { it.isBlank() } ?: entry.raw,
-                artist = parts?.artist,
-                rawTitle = entry.raw,
-            )
-            // Same rules as the song history.
-            val song = SongHistoryRecorder.songOf(
-                PlayerState(currentStation = station, isPlaying = true, metadata = metadata),
-            ) ?: return@forEachIndexed
+            val known = entry.song ?: Result.success(songOf(station, entry.raw)).also { entry.song = it }
+            val song = known.getOrNull() ?: return@forEachIndexed
             if (lastRaw?.let { TitleStabilizer.isSameTitle(it, entry.raw) } == true) return@forEachIndexed
             lastRaw = entry.raw
             songs += Song(maxOf(entry.us, startUs), song.title, song.artist)
         }
         return songs
+    }
+
+    /** Same rules as the song history. */
+    private fun songOf(station: Station, raw: String): SongHistoryRecorder.SongChange? {
+        val parts = StreamTitleParser.split(raw)
+        val metadata = StreamMetadata(
+            title = parts?.title?.takeUnless { it.isBlank() } ?: raw,
+            artist = parts?.artist,
+            rawTitle = raw,
+        )
+        return SongHistoryRecorder.songOf(PlayerState(currentStation = station, isPlaying = true, metadata = metadata))
     }
 
     private companion object {

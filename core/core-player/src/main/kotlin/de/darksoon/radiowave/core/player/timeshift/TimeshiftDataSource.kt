@@ -8,32 +8,31 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Lets the player read a [TimeshiftSession] from [start] on. To the player this is an endless
- * stream that begins at 0; [baseUs] is the media time of that 0.
+ * Lets the player read a [TimeshiftSession] from the audible moment on. To the player this is an
+ * endless stream that begins at 0; [Opening.baseUs] is the media time of that 0.
  *
- * When Media3 opens it again by itself (play after an error, "seek to live"), it goes on at the
- * last audible position instead of jumping back to [start].
+ * The moment is looked up when the stream is opened, not before: Media3 also opens it again by
+ * itself (play after an error, "seek to live") and then has to go on where the user is.
  */
 @UnstableApi
 internal class TimeshiftStream(
     val session: TimeshiftSession,
-    private val start: TimeshiftPosition,
+    private val generation: Int,
 ) : DataSource.Factory {
-    @Volatile var baseUs: Long = start.us
-        private set
-    @Volatile private var baseOffset = start.offset
-    private val opened = AtomicBoolean(false)
+    class Opening(val baseUs: Long, val baseOffset: Long, val atMs: Long)
+
+    @Volatile private var opening: Opening? = null
 
     fun offsetFor(position: Long): Long {
-        if (position == 0L && opened.getAndSet(true)) {
-            val next = session.buffer.positionAt(session.heardUs)
-            baseOffset = next.offset
-            baseUs = next.us
-        }
-        return baseOffset + position
+        val current = opening
+        if (position != 0L && current != null) return current.baseOffset + position
+        val start = session.buffer.positionAt(session.heardUs)
+        val next = Opening(start.us, start.offset, session.clock())
+        opening = next
+        session.onOpened(next, generation)
+        return next.baseOffset + position
     }
 
     override fun createDataSource(): DataSource = TimeshiftDataSource(this)
@@ -45,7 +44,10 @@ private class TimeshiftDataSource(private val stream: TimeshiftStream) : BaseDat
 
     override fun open(dataSpec: DataSpec): Long {
         transferInitializing(dataSpec)
-        reader = stream.session.buffer.openReader(stream.offsetFor(dataSpec.position))
+        reader = stream.session.buffer.openReader(
+            startOffset = stream.offsetFor(dataSpec.position),
+            heardUs = { stream.session.heardUs },
+        )
         transferStarted(dataSpec)
         return C.LENGTH_UNSET.toLong()
     }
@@ -56,10 +58,8 @@ private class TimeshiftDataSource(private val stream: TimeshiftStream) : BaseDat
     override fun getUri(): Uri? = reader?.let { Uri.parse(stream.session.streamUrl) }
 
     override fun close() {
-        reader?.let {
-            reader = null
-            it.close()
-            transferEnded()
-        }
+        if (reader == null) return
+        reader = null
+        transferEnded()
     }
 }

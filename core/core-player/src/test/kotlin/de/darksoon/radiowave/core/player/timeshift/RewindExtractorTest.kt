@@ -64,9 +64,11 @@ class RewindExtractorTest {
             clock = { 1_000_000L },
         )
         val start = buffer.positionAt(startUs)
-        val stream = TimeshiftStream(session, start)
-        val source = stream.createDataSource()
+        session.heardUs = startUs
+        val source = TimeshiftStream(session, session.generation).createDataSource()
         source.open(DataSpec(Uri.parse(session.streamUrl)))
+        // All of it heard: the error at the end counts.
+        session.heardUs = buffer.end().us
 
         val times = mutableListOf<Long>()
         extractor.init(object : ExtractorOutput {
@@ -90,7 +92,7 @@ class RewindExtractorTest {
             assertEquals(ended, error)
         }
         source.close()
-        assertEquals(start.us, stream.baseUs)
+        assertEquals(start.us, session.playing?.baseUs)
         return times to (buffer.end().us - start.us)
     }
 

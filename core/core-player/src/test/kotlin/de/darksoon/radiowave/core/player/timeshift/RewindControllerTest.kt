@@ -37,6 +37,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.lang.reflect.Proxy
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -58,7 +59,8 @@ class RewindControllerTest {
     private val connections = AtomicInteger()
     private val takes = AtomicInteger()
     private var sent = 0
-    private var openError: IOException? = null
+    @Volatile private var openError: IOException? = null
+    private var openGate = CountDownLatch(0)
     private var headers: Map<String, List<String>> = emptyMap()
 
     private val factory = DataSource.Factory {
@@ -67,6 +69,7 @@ class RewindControllerTest {
 
             override fun open(dataSpec: DataSpec): Long {
                 connections.incrementAndGet()
+                openGate.await()
                 openError?.let { throw it }
                 return C.LENGTH_UNSET.toLong()
             }
@@ -126,7 +129,7 @@ class RewindControllerTest {
         override fun reloadPlayer() {
             reloads++
             positionMs = 0L
-            assertNotNull(rewind.sourceFor(item))
+            openSource()
         }
 
         override fun onTitle(raw: String) {
@@ -186,8 +189,22 @@ class RewindControllerTest {
 
     private fun startStation() {
         rewind.start(station, allowed = true)
-        assertNotNull(rewind.sourceFor(item))
+        openSource()
     }
+
+    /** What Media3 does with the source: opens it at 0. */
+    private fun openSource() {
+        assertNotNull(rewind.sourceFor(item))
+        checkNotNull(rewind.streamFor(item)).openAtZero()
+    }
+
+    private fun TimeshiftStream.openAtZero() {
+        createDataSource().open(DataSpec(Uri.parse(station.streamUrl)))
+    }
+
+    private val session
+        get() = RewindController::class.java.getDeclaredField("session")
+            .apply { isAccessible = true }.get(rewind) as TimeshiftSession
 
     private fun tick() {
         testScope.advanceTimeBy(1_001L)
@@ -338,6 +355,114 @@ class RewindControllerTest {
     }
 
     @Test
+    fun `a long pause frees the space before the user comes back`() {
+        startStation()
+        receive(30)
+        tick()
+        playing = false
+        rewind.onPaused(mayBuffer = true)
+        now += 14 * 60_000L
+        testScope.advanceTimeBy(14 * 60_000L)
+        assertTrue(session.buffer.storedBytes > 0L)
+        now += 2 * 60_000L
+        testScope.advanceTimeBy(2 * 60_000L)
+        assertEquals(0L, session.buffer.storedBytes)
+
+        playing = true
+        rewind.onResumed()
+        assertEquals(1, host.reloads)
+        // The first connection was asking for a chunk as well when it was dropped.
+        waitFor("reconnected") { takes.get() > sent + 1 }
+        sent++
+        receive(2)
+        tick()
+        assertTrue(state.isLive)
+    }
+
+    @Test
+    fun `a dead station keeps no phone awake during a pause`() {
+        host.config = host.config.copy(bufferWhilePaused = true)
+        openError = HttpDataSource.InvalidResponseCodeException(
+            404, null, null, emptyMap(), DataSpec(Uri.parse(station.streamUrl)), ByteArray(0),
+        )
+        startStation()
+        waitForReaderError()
+        waitFor("given up") { !session.isRunning }
+        playing = false
+        rewind.onPaused(mayBuffer = true)
+
+        assertFalse(host.keepsAwake)
+    }
+
+    @Test
+    fun `another playlist entry with the same address does not move the position`() {
+        startStation()
+        receive(60)
+        tick()
+        // Android Auto's queue is laid around the running station.
+        assertNotNull(rewind.sourceFor(item))
+        receive(10)
+        tick()
+        assertTrue(state.isLive)
+        rewind.moveBy(-20_000L)
+
+        assertTrue("${state.behindLiveMs}", state.behindLiveMs in 19_000L..20_500L)
+    }
+
+    @Test
+    fun `reopening by Media3 goes on at the audible moment`() {
+        startStation()
+        val stream = checkNotNull(rewind.streamFor(item)).also { it.openAtZero() }
+        receive(60)
+        rewind.moveBy(-30_000L)
+        val reopened = checkNotNull(rewind.streamFor(item)).also { it.openAtZero() }
+        receive(20)
+        tick()
+        val heard = session.heardUs
+        // The player still tells the old position for a moment.
+        reopened.openAtZero()
+        tick()
+        assertEquals(heard, session.heardUs)
+        assertTrue("${state.behindLiveMs}", state.behindLiveMs in 29_000L..31_500L)
+        positionMs = 0L
+        receive(5)
+        tick()
+        assertTrue(session.heardUs - heard in 4_500_000L..5_500_000L)
+
+        // A source the player has dropped has no say any more.
+        val before = session.playing
+        stream.openAtZero()
+        assertSame(before, session.playing)
+    }
+
+    @Test
+    fun `starting twice connects once`() {
+        openGate = CountDownLatch(1)
+        startStation()
+        waitFor("first connection") { connections.get() == 1 }
+        rewind.start(station, allowed = true)
+        rewind.onResumed()
+        Thread.sleep(100)
+        openGate.countDown()
+
+        assertEquals(1, connections.get())
+    }
+
+    @Test
+    fun `a returning network ends the wait for the next attempt`() {
+        openError = IOException("no network")
+        startStation()
+        // Failed at once and after 1 s; the third attempt comes 2 s later.
+        waitFor("second attempt") { connections.get() == 2 }
+        openError = null
+        Thread.sleep(100)
+        rewind.onNetworkReturned()
+        Thread.sleep(700)
+
+        assertEquals(3, connections.get())
+    }
+
+    @Test
     fun `buffering during a pause needs the setting and an unmetered network`() {
         host.config = host.config.copy(bufferWhilePaused = true)
         startStation()
@@ -386,8 +511,6 @@ class RewindControllerTest {
     }
 
     private fun waitForReaderError(): IOException {
-        val session = RewindController::class.java.getDeclaredField("session")
-            .apply { isAccessible = true }.get(rewind) as TimeshiftSession
         return try {
             session.buffer.openReader(0).read(ByteArray(1), 0, 1)
             throw AssertionError("no error")
