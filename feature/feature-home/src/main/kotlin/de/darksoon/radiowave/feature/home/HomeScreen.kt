@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.darksoon.radiowave.core.data.repository.AppSettingsState
+import de.darksoon.radiowave.core.data.update.AvailableUpdate
 import de.darksoon.radiowave.core.model.PlayerState
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.model.duplicateKeyOrUuid
@@ -110,6 +111,10 @@ fun HomeScreen(
     playerState: PlayerState? = null,
     onTogglePlayPause: (() -> Unit)? = null,
     onOpenListeningStats: () -> Unit = {},
+    // Newer version of the app, or null.
+    updateHint: AvailableUpdate? = null,
+    onUpdate: () -> Unit = {},
+    onDismissUpdate: (AvailableUpdate) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
@@ -154,6 +159,9 @@ fun HomeScreen(
                 onTogglePlayPause = onTogglePlayPause ?: viewModel::togglePlayPause,
                 onRetry = { viewModel.refresh() },
                 onOpenListeningStats = onOpenListeningStats,
+                updateHint = updateHint,
+                onUpdate = onUpdate,
+                onDismissUpdate = onDismissUpdate,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -180,6 +188,9 @@ private fun HomeContent(
     onTogglePlayPause: () -> Unit,
     onRetry: () -> Unit,
     onOpenListeningStats: () -> Unit,
+    updateHint: AvailableUpdate?,
+    onUpdate: () -> Unit,
+    onDismissUpdate: (AvailableUpdate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showCustomize by rememberSaveable { mutableStateOf(false) }
@@ -204,6 +215,16 @@ private fun HomeContent(
         contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp),
     ) {
         item(key = "brand") { HomeHeader() }
+
+        if (updateHint != null) {
+            item(key = "update") {
+                UpdateHint(
+                    update = updateHint,
+                    onUpdate = onUpdate,
+                    onDismiss = { onDismissUpdate(updateHint) },
+                )
+            }
+        }
 
         if (continueStation != null) {
             item(key = "continue") {

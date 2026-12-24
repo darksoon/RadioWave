@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Replaces the general text of feature-settings: where this edition looks. -->
+    <string name="settings_update_hints_subtitle">Shows a bar on Home when there is a new version. For this, RadioWave asks the Play Store on your device.</string>
+</resources>

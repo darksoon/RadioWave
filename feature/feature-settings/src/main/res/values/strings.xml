@@ -1,9 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="settings_title">Settings</string>
-    <string name="settings_overview">Customize playback, notifications, updates, and important project info.</string>
     <string name="settings_home_welcome_title">Your setup, at a glance</string>
-    <string name="settings_home_welcome_subtitle">Quick access to updates, support, and the most important app controls.</string>
     <string name="settings_home_customize_title">Customize RadioWave</string>
     <string name="settings_home_support_title">Support &amp; thanks</string>
     <string name="settings_home_support_card_title">Supporters &amp; community</string>
@@ -22,8 +20,6 @@
     <string name="settings_language_system">System</string>
     <string name="settings_language_de">Deutsch</string>
     <string name="settings_language_en">English</string>
-    <string name="settings_updates_manual_checking">Checking…</string>
-    <string name="settings_updates_manual_release_page">Release page</string>
     <string name="settings_android_auto_fallback_toast">Android Auto has no launcher entry. Opened app details.</string>
     <string name="settings_android_auto_not_available">Android Auto not available</string>
     <string name="settings_unknown">unknown</string>
@@ -182,12 +178,8 @@
     <string name="settings_onboarding_subtitle">Start the quick app tour again whenever you want.</string>
     <string name="settings_onboarding_action">Start intro</string>
     <string name="settings_whats_new_action">What’s new?</string>
-    <string name="settings_release_notes_title">Latest release notes</string>
-    <string name="settings_release_notes_subtitle">Open the newest GitHub release notes directly from the app.</string>
-    <string name="settings_release_notes_empty">No release notes are available right now.</string>
     <string name="settings_made_by_label">Made by</string>
     <string name="settings_made_by_value">Sven Neurath</string>
-    <string name="settings_later">Later</string>
     <string name="settings_confirm_remove_favorite_title">Confirm removing favorites</string>
     <string name="settings_confirm_remove_favorite_subtitle">Show a confirmation dialog before removing a station from favorites.</string>
     <string name="settings_sound_section_android_auto">Android Auto</string>
@@ -348,4 +340,26 @@
     <string name="settings_privacy_policy_title">Privacy policy</string>
     <string name="settings_privacy_policy_subtitle">What data RadioWave handles and who receives any of it</string>
     <string name="settings_privacy_policy_url">https://radiowave.sven-neurath.de/en/privacy/</string>
+    <string name="settings_whats_new_subtitle">The most important changes in this version</string>
+    <string name="settings_update_hints_title">Tell me about new versions</string>
+    <string name="settings_update_hints_subtitle">Shows a bar on Home when there is a new version.</string>
+    <string name="whats_new_title">New in this version</string>
+    <string name="whats_new_close">Got it</string>
+    <string name="whats_new_again_hint">You can read this again anytime: Settings → About &amp; support.</string>
+    <string name="whats_new_search_title">Better search</string>
+    <string name="whats_new_search_text">Finds stations despite typos, stays calm while you type, and filters by country and genre.</string>
+    <string name="whats_new_reminders_title">Program reminders</string>
+    <string name="whats_new_reminders_text">“Remind me” in the player tells you when your show starts.</string>
+    <string name="whats_new_songs_title">Save songs faster</string>
+    <string name="whats_new_songs_text">With the bookmark in the notification and in Android Auto. You can open them in your own music app.</string>
+    <string name="whats_new_stats_title">Listening statistics</string>
+    <string name="whats_new_stats_text">Your top stations and songs. Off until you turn it on; stays on your device.</string>
+    <string name="whats_new_network_title">Steadier on the road</string>
+    <string name="whats_new_network_text">After a longer dead zone the radio carries on by itself.</string>
+    <string name="whats_new_podcasts_title">Podcasts</string>
+    <string name="whats_new_podcasts_text">Discover, follow and download podcasts in the new tab.</string>
+    <string name="whats_new_alarm_title">Radio alarm</string>
+    <string name="whats_new_alarm_text">Wake up with your station, with snooze and a gentle start.</string>
+    <string name="whats_new_voice_title">Voice search</string>
+    <string name="whats_new_voice_text">Say “Hey Google, play SWR3 on RadioWave”.</string>
 </resources>

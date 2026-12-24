@@ -1,9 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="settings_title">Einstellungen</string>
-    <string name="settings_overview">Passe Wiedergabe, Benachrichtigungen, Updates und alle wichtigen Projektinfos übersichtlich an.</string>
     <string name="settings_home_welcome_title">Dein Setup auf einen Blick</string>
-    <string name="settings_home_welcome_subtitle">Schneller Zugriff auf Updates, Support und die wichtigsten App-Bereiche.</string>
     <string name="settings_home_customize_title">RadioWave anpassen</string>
     <string name="settings_home_support_title">Support &amp; Danke</string>
     <string name="settings_home_support_card_title">Supporter &amp; Community</string>
@@ -22,8 +20,6 @@
     <string name="settings_language_system">System</string>
     <string name="settings_language_de">Deutsch</string>
     <string name="settings_language_en">Englisch</string>
-    <string name="settings_updates_manual_checking">Prüfe...</string>
-    <string name="settings_updates_manual_release_page">Versionsseite</string>
     <string name="settings_android_auto_fallback_toast">Android Auto hat keinen Launcher-Eintrag. Die App-Info wurde geöffnet.</string>
     <string name="settings_android_auto_not_available">Android Auto nicht verfügbar</string>
     <string name="settings_unknown">unbekannt</string>
@@ -182,12 +178,8 @@
     <string name="settings_onboarding_subtitle">Starte die kurze App-Tour jederzeit erneut.</string>
     <string name="settings_onboarding_action">Einführung starten</string>
     <string name="settings_whats_new_action">Was ist neu?</string>
-    <string name="settings_release_notes_title">Neueste Versionshinweise</string>
-    <string name="settings_release_notes_subtitle">Öffnet die neuesten GitHub-Release-Notes direkt in der App.</string>
-    <string name="settings_release_notes_empty">Gerade sind keine Versionshinweise verfügbar.</string>
     <string name="settings_made_by_label">Entwickelt von</string>
     <string name="settings_made_by_value">Sven Neurath</string>
-    <string name="settings_later">Später</string>
     <string name="settings_confirm_remove_favorite_title">Favoriten-Entfernen bestätigen</string>
     <string name="settings_confirm_remove_favorite_subtitle">Vor dem Entfernen eines Senders aus den Favoriten einen Bestätigungsdialog anzeigen.</string>
     <string name="settings_sound_section_android_auto">Android Auto</string>
@@ -348,4 +340,26 @@
     <string name="settings_privacy_policy_title">Datenschutzerklärung</string>
     <string name="settings_privacy_policy_subtitle">Welche Daten RadioWave verarbeitet und an wen etwas geht</string>
     <string name="settings_privacy_policy_url">https://radiowave.sven-neurath.de/datenschutz/</string>
+    <string name="settings_whats_new_subtitle">Die wichtigsten Neuerungen dieser Version</string>
+    <string name="settings_update_hints_title">Auf neue Versionen hinweisen</string>
+    <string name="settings_update_hints_subtitle">Zeigt auf der Startseite eine Leiste, wenn es eine neue Version gibt.</string>
+    <string name="whats_new_title">Neu in dieser Version</string>
+    <string name="whats_new_close">Alles klar</string>
+    <string name="whats_new_again_hint">Jederzeit wieder zu finden: Einstellungen → Über RadioWave &amp; Support.</string>
+    <string name="whats_new_search_title">Bessere Suche</string>
+    <string name="whats_new_search_text">Findet Sender auch bei Tippfehlern, bleibt beim Tippen ruhig und filtert nach Land und Genre.</string>
+    <string name="whats_new_reminders_title">Erinnerung an Sendungen</string>
+    <string name="whats_new_reminders_text">„Erinnern“ im Player meldet sich, wenn deine Sendung beginnt.</string>
+    <string name="whats_new_songs_title">Lieder schneller merken</string>
+    <string name="whats_new_songs_text">Mit dem Lesezeichen in der Benachrichtigung und in Android Auto. Öffnen kannst du sie in deiner Musik-App.</string>
+    <string name="whats_new_stats_title">Hörstatistik</string>
+    <string name="whats_new_stats_text">Deine meistgehörten Sender und Lieder. Aus, bis du sie einschaltest; bleibt auf deinem Gerät.</string>
+    <string name="whats_new_network_title">Stabiler unterwegs</string>
+    <string name="whats_new_network_text">Nach einem längeren Funkloch spielt das Radio von selbst weiter.</string>
+    <string name="whats_new_podcasts_title">Podcasts</string>
+    <string name="whats_new_podcasts_text">Im neuen Tab entdecken, abonnieren und herunterladen.</string>
+    <string name="whats_new_alarm_title">Radiowecker</string>
+    <string name="whats_new_alarm_text">Mit deinem Sender aufwachen, mit Schlummern und sanftem Start.</string>
+    <string name="whats_new_voice_title">Sprachsuche</string>
+    <string name="whats_new_voice_text">Sag „Hey Google, spiele SWR3 auf RadioWave“.</string>
 </resources>

@@ -18,8 +18,11 @@ All notable changes to this project will be documented in this file.
 - Voluntary crash reports: if RadioWave closed unexpectedly, it asks at the next start whether you want to send a report (at most once a day, never in Android Auto or during an alarm). “View report” shows exactly what would be sent: phone model, versions, technical trace and the last steps as fixed words, but no stations, searches or addresses. Nothing is sent without your tap, “Don’t send” deletes it. Settings → Privacy & data → “Ask after a crash” turns it off, and then nothing is stored.
 - Privacy policy: linked in the settings under “Privacy & data” and “About”.
 - Favorites: after removing one, “Undo” brings it back to its place and folder.
+- New versions: a bar on Home tells you when there is one, with “Update” and ✕ (not shown again for that version). Installed from Google Play, the update downloads in the background while the radio keeps playing and is installed when you tap “Restart now”; the APK from GitHub opens the release page in your browser and looks for a new release at most once a day. No notification, no pop-up. Turn it off under Settings → About & support, “Tell me about new versions”.
+- “New in this version”: a short overview once after an update, and anytime under Settings → About & support, “What's new?”.
 
 ### Changed
+- The APK on GitHub is the GitHub edition of the app again (since 1.0.2 it was the Play edition). It has the same signature and installs over the existing one.
 - Search with the locally stored directory: genre and country now cover the whole directory instead of a random part of it, popular stations and those of your country come first, and a cut off list says so (“Over 200 stations”).
 - Search: sorting by country uses the country names in the app language.
 - Search: rebuilt so that nothing jumps while you type. The search field stays at the top with the keyboard open, the previous results stay until new ones arrive, and compact lines show more stations above the keyboard with the matching part of the name marked.

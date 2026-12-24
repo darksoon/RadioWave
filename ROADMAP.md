@@ -39,10 +39,6 @@ This roadmap is intended for GitHub and keeps the public product status compact.
 - Android Auto low-load behavior applied automatically while connected
 - Android Auto quality limit is now configurable in settings for car sessions
 - First-run info dialog integrated
-- In-app update flow via GitHub Releases
-- Update settings page with popup toggle, auto-check toggle, manual check, and version state
-- Live download progress for updates
-- Stable/beta update channel toggle
 - Manual signed release workflow with version metadata in `gradle.properties`
 - Release/distribution split for GitHub APK (`github`) and Play Store App Bundle (`play`)
 - Android package/applicationId migrated to `de.darksoon.radiowave`
@@ -73,7 +69,8 @@ This roadmap is intended for GitHub and keeps the public product status compact.
 - Accessibility labels added to interactive icons across Browse and Favorites
 - Automotive mode now correctly takes priority over timeshift guard, reducing battery drain
 - Wi-Fi lock type downgraded from high-perf to standard mode for audio streaming
-- GitHub updater and What's New dialog removed — Play Store only going forward
+- First in-app updater (downloaded and installed APKs from GitHub, with beta channel) and its What's New dialog removed
+- "New version" bar on Home and "New in this version" after an update (1.0.25): Google Play in-app update in the Play edition; the GitHub edition only points to the release page and installs nothing itself
 - Visible player error banner with retry (network errors, broken streams, etc.)
 - Custom station URL validation with live inline error feedback
 - Android Auto auto-resume guarded against active phone calls and ringtones
