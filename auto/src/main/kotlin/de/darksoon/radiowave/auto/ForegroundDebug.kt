@@ -14,8 +14,13 @@ internal object ForegroundDebug {
     /** Media3's grace period after a pause in ms (normally ten minutes), at service start. */
     const val PROPERTY_TIMEOUT_MS = "debug.radiowave.fgs_timeout_ms"
 
-    /** "off" switches [ForegroundStartGuard] off, to see the failure it prevents. */
-    const val PROPERTY_GUARD = "debug.radiowave.fgs_guard"
+    /**
+     * Any value: provoke a notification update at the worst moment of a start, right after our
+     * own startForeground(). [PROVOKE_UNGUARDED] also leaves out [ForegroundStartGuard], to see
+     * the failure it prevents.
+     */
+    const val PROPERTY_PROVOKE = "debug.radiowave.fgs_provoke"
+    const val PROVOKE_UNGUARDED = "unguarded"
 
     /** `adb shell setprop <name> <value>` */
     fun property(name: String): String? = runCatching {

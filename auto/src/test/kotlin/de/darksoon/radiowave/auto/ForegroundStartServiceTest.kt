@@ -82,8 +82,8 @@ class ForegroundStartServiceTest {
         assertFalse(shadowOf(service).isForegroundStopped)
         assertEquals(OWN_ID, shadowOf(service).lastForegroundNotificationId)
 
-        idle(2 * ForegroundStartGuard.TICK_MS)
-        assertFalse(service.guard.holding)
+        // Media3's controller hears about the player with the next message and takes over.
+        idle()
         assertFalse(shadowOf(service).isForegroundStopped)
         assertEquals(
             DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID,
@@ -97,7 +97,6 @@ class ForegroundStartServiceTest {
         service.triggerNotificationUpdate()
         assertFalse(shadowOf(service).isForegroundStopped)
         idle(2 * ForegroundStartGuard.TICK_MS)
-        assertFalse(service.guard.holding)
         assertTrue(shadowOf(service).isForegroundStopped)
     }
 
@@ -109,9 +108,7 @@ class ForegroundStartServiceTest {
         val guard = ForegroundStartGuard(
             scope = scope,
             nowMs = SystemClock::elapsedRealtime,
-            startPending = { false },
-            playerActive = { player.playWhenReady },
-            playerEngaged = { player.playWhenReady },
+            starting = { player.playWhenReady },
             notificationShowing = { true },
             requestUpdate = { triggerNotificationUpdate() },
         )
@@ -119,7 +116,7 @@ class ForegroundStartServiceTest {
         override fun onCreate() {
             super.onCreate()
             player = TestPlayer()
-            setMediaNotificationProvider(GuardedNotificationProvider(DefaultMediaNotificationProvider(this), guard))
+            setMediaNotificationProvider(DefaultMediaNotificationProvider(this))
             // As if the last playback was more than ten minutes ago.
             setForegroundServiceTimeoutMs(0)
             session = MediaSession.Builder(this, player).build()

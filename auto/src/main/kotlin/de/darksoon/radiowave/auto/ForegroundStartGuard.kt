@@ -2,12 +2,6 @@
 
 package de.darksoon.radiowave.auto
 
-import android.os.Bundle
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.session.CommandButton
-import androidx.media3.session.MediaNotification
-import androidx.media3.session.MediaSession
-import com.google.common.collect.ImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -19,102 +13,54 @@ import kotlinx.coroutines.launch
  *
  * Media3 decides on every notification update whether the service belongs in the foreground, and
  * it asks its own media controller, which learns about the player one main-thread message late.
- * Any update in between (new title, artwork loaded, buttons, timeline, another player) counts as
- * "paused", and Media3 answers with `stopForeground()`. More than ten minutes after the last
- * playback nothing softens that. Android then refuses to let the service back in from the
- * background: the radio, or the alarm, plays without a foreground service and can be killed.
+ * An update in between counts as "paused", and Media3 answers with `stopForeground()`; more than
+ * ten minutes after the last playback nothing softens that. Android then refuses to let the
+ * service back in from the background, and the radio or the alarm plays without a foreground
+ * service. Changed media buttons did exactly this (see [MediaButtonsGate]); this is the net below
+ * for any other trigger.
  *
- * So while a start is running no update gets through, whatever triggered it. As soon as the
- * player has been buffering or playing for a whole [TICK_MS], one update is requested; Media3
- * then sees the running player, enters the foreground itself and the guard is done. If nothing
- * plays any more, or after [MAX_HOLD_MS], the guard also ends and lets Media3 decide, so a
- * failed start never keeps the service in the foreground. Main thread only.
+ * Only updates that would leave the foreground are held back, only while a start is running and
+ * only until Media3 has entered the foreground once. [MAX_HOLD_MS] is the limit for a start that
+ * hangs. Afterwards one update makes up for the ones held back. Main thread only.
  */
 internal class ForegroundStartGuard(
     private val scope: CoroutineScope,
     private val nowMs: () -> Long,
-    /** Whoever asked for the start is still working on it. */
-    private val startPending: () -> Boolean,
-    /** The radio or an episode is loading, buffering or playing. */
-    private val playerActive: () -> Boolean,
-    /** The session's player wants to play and is buffering or ready: what Media3 asks for. */
-    private val playerEngaged: () -> Boolean,
+    /** Whoever asked for the start is still working on it, or the player is loading. */
+    private val starting: () -> Boolean,
     private val notificationShowing: () -> Boolean,
     /** Makes Media3 update its notification now; comes back through [allowUpdate]. */
     private val requestUpdate: () -> Unit,
-    private val log: (String) -> Unit = {},
 ) {
-    /** True while Media3 must not touch the foreground state. */
-    var holding = false
-        private set
+    private var awaitingMedia3 = false
+    private var beganAtMs = 0L
+    private var catchUp: Job? = null
 
-    private var job: Job? = null
-    private var startedAtMs = 0L
-    private var engagedBefore = false
-    private var idleBefore = false
-    private var suppressed = false
-    private var handingOver = false
-    private var tookOver = false
-
-    /** Our own `startForeground()` succeeded. A newer start begins anew. */
+    /** Our own `startForeground()` succeeded. */
     fun begin() {
-        job?.cancel()
-        holding = true
-        startedAtMs = nowMs()
-        engagedBefore = false
-        idleBefore = false
-        suppressed = false
-        log("start guard: on")
-        job = scope.launch {
-            do {
-                delay(TICK_MS)
-            } while (!tick())
-        }
+        awaitingMedia3 = true
+        beganAtMs = nowMs()
     }
 
     /** Media3 wants to update the notification; false = not now. */
     fun allowUpdate(startInForegroundRequired: Boolean): Boolean {
-        if (!holding) return true
-        if (handingOver && startInForegroundRequired) {
-            tookOver = true
-            return true
+        if (startInForegroundRequired) awaitingMedia3 = false
+        if (!isHolding()) return true
+        if (catchUp?.isActive != true) {
+            catchUp = scope.launch {
+                while (isHolding()) delay(TICK_MS)
+                // Not after whoever started it has removed the notification: it would come back.
+                if (notificationShowing()) requestUpdate()
+            }
         }
-        suppressed = true
         return false
     }
 
-    /** True when the guard is done. */
-    private fun tick(): Boolean {
-        if (nowMs() - startedAtMs >= MAX_HOLD_MS) return finish("time limit")
-        val engaged = playerEngaged()
-        // Twice in a row: by now Media3's controller knows about it as well.
-        if (engaged && engagedBefore && handOver()) {
-            holding = false
-            log("start guard: off, Media3 took over")
-            return true
-        }
-        engagedBefore = engaged
-        val idle = !engaged && !startPending() && !playerActive()
-        // Also twice: a retry may follow an error right away.
-        if (idle && idleBefore) return finish("nothing plays")
-        idleBefore = idle
-        return false
-    }
-
-    private fun handOver(): Boolean {
-        tookOver = false
-        handingOver = true
-        requestUpdate()
-        handingOver = false
-        return tookOver
-    }
-
-    private fun finish(reason: String): Boolean {
-        holding = false
-        log("start guard: off, $reason")
-        // Not after whoever started it has removed the notification: it would come back.
-        if (suppressed && notificationShowing()) requestUpdate()
-        return true
+    private fun isHolding(): Boolean {
+        if (!awaitingMedia3) return false
+        val elapsedMs = nowMs() - beganAtMs
+        // The first moment always counts: the start itself follows right after begin().
+        return elapsedMs < TICK_MS || (elapsedMs < MAX_HOLD_MS && starting())
     }
 
     companion object {
@@ -123,33 +69,4 @@ internal class ForegroundStartGuard(
         /** Longer than the alarm waits for its station (30 s), the longest start there is. */
         const val MAX_HOLD_MS = 45_000L
     }
-}
-
-/**
- * Media3 also re-posts a notification once its artwork is loaded, without asking the service.
- * While [guard] holds that is dropped as well; the update at the end of the start has the artwork.
- */
-@UnstableApi
-internal class GuardedNotificationProvider(
-    private val provider: MediaNotification.Provider,
-    private val guard: ForegroundStartGuard,
-) : MediaNotification.Provider {
-
-    override fun createNotification(
-        mediaSession: MediaSession,
-        mediaButtonPreferences: ImmutableList<CommandButton>,
-        actionFactory: MediaNotification.ActionFactory,
-        onNotificationChangedCallback: MediaNotification.Provider.Callback,
-    ): MediaNotification =
-        provider.createNotification(mediaSession, mediaButtonPreferences, actionFactory) { notification ->
-            if (guard.allowUpdate(startInForegroundRequired = false)) {
-                onNotificationChangedCallback.onNotificationChanged(notification)
-            }
-        }
-
-    override fun handleCustomCommand(session: MediaSession, action: String, extras: Bundle): Boolean =
-        provider.handleCustomCommand(session, action, extras)
-
-    override fun getNotificationChannelInfo(): MediaNotification.Provider.NotificationChannelInfo =
-        provider.notificationChannelInfo
 }

@@ -117,6 +117,24 @@ class MediaButtonsGateTest {
     }
 
     @Test
+    fun `player stopped for its new stream in the middle of a start is no pause`() = runTest {
+        // Emulator, 24 Dec: the buttons went out right here, and with them the foreground.
+        car = true
+        observe()
+        show(playing)
+        show(paused)
+        refreshes.clear()
+        show(starting)
+        // PlayerControllerImpl.restartStream(): stop() reports IDLE before prepare() buffers.
+        show(starting.copy(isLoading = false, isBuffering = false))
+        show(starting)
+        settle()
+        assertEquals(emptyList<String>(), refreshes)
+        show(playing.copy(metadata = null))
+        assertEquals(listOf("playing: null"), refreshes)
+    }
+
+    @Test
     fun `not even a connected car or a visible notification opens the gate during a start`() = runTest {
         car = true
         observe()
@@ -221,6 +239,7 @@ class MediaButtonsGateTest {
 
         showing = false
         save("Waterloo", "ABBA")
+        settle()
         assertEquals(emptyList<String>(), refreshes)
         show(playing)
         assertEquals(listOf("playing: Waterloo saved"), refreshes)
@@ -234,16 +253,18 @@ class MediaButtonsGateTest {
         refreshes.clear()
 
         save("Waterloo", "ABBA")
+        settle()
         assertEquals(listOf("paused: Waterloo saved"), refreshes)
 
         showing = false
         car = true
         tracks.value = emptyList()
         runCurrent()
+        settle()
         assertEquals(listOf("paused: Waterloo saved", "paused: Waterloo"), refreshes)
     }
 
     private companion object {
-        const val SETTLE_MS = 1_000L
+        const val SETTLE_MS = 500L
     }
 }
