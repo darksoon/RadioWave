@@ -71,7 +71,7 @@ fields = {"schema", "id", "versionName", "versionCode", "edition", "android", "a
           "kind", "hour", "playing", "foreground", "trace", "steps"}
 assert set(report) == fields, set(report) ^ fields
 assert report["kind"] == sys.argv[2], report["kind"]
-assert report["edition"] == "play" and report["versionCode"] > 0
+assert report["edition"] == "github" and report["versionCode"] > 0
 assert all(re.fullmatch(r"-\d{1,6}s [A-Z][A-Z0-9_]{1,39}", s) for s in report["steps"]), report["steps"]
 text = "\n".join(report["trace"] + report["steps"])
 missing = [word for word in sys.argv[3:] if word not in text]

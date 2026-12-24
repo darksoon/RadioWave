@@ -82,7 +82,6 @@ class CrashReports internal constructor(
     private val dir: File get() = CrashRecorder.directoryOf(context)
     private val store by lazy { CrashReportStore(dir) }
     private val lock = Mutex()
-    private var edition = ""
     private var enabled = false
 
     private val mutablePrompt = MutableStateFlow<CrashPrompt?>(null)
@@ -98,9 +97,8 @@ class CrashReports internal constructor(
      */
     val pending: StateFlow<Boolean> = mutablePending.asStateFlow()
 
-    /** Once per process. [edition]: `play` or `github`. */
-    fun start(scope: CoroutineScope, edition: String) {
-        this.edition = edition
+    /** Once per process. */
+    fun start(scope: CoroutineScope) {
         scope.launch(Dispatchers.IO) {
             try {
                 settingsRepository.data.map { it.askAfterCrash }.distinctUntilChanged().collect { onSetting(it) }
@@ -277,8 +275,22 @@ class CrashReports internal constructor(
         return info.versionName.orEmpty() to PackageInfoCompat.getLongVersionCode(info)
     }
 
+    /**
+     * The release on GitHub is the same build as the one in the Play Store, so the build cannot
+     * tell where it came from; Android can.
+     */
+    private fun isFromPlayStore(): Boolean = runCatching {
+        val installer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.getInstallerPackageName(context.packageName)
+        }
+        installer == PLAY_STORE
+    }.getOrDefault(false)
+
     private fun environment() = CrashEnvironment(
-        edition = edition,
+        edition = if (isFromPlayStore()) "play" else "github",
         androidVersion = Build.VERSION.RELEASE.orEmpty(),
         androidApi = Build.VERSION.SDK_INT,
         manufacturer = Build.MANUFACTURER.orEmpty(),
@@ -288,6 +300,7 @@ class CrashReports internal constructor(
     private companion object {
         const val LOG_TAG = "CrashReports"
         const val URL = "https://radiowave.sven-neurath.de/crash"
+        const val PLAY_STORE = "com.android.vending"
         const val USER_AGENT = "RadioWave/1.0"
         const val SEND_TIMEOUT_S = 20L
         const val HTTP_TOO_MANY = 429

@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- Which build this is, for crash reports. -->
-    <string name="edition" translatable="false">play</string>
-</resources>

@@ -18,7 +18,7 @@ import java.util.UUID
 
 /** Device and app, the same for every report of this installation. */
 internal data class CrashEnvironment(
-    /** `play` or `github`. */
+    /** `play` (installed by the Play Store) or `github` (everything else). */
     val edition: String,
     val androidVersion: String,
     val androidApi: Int,
