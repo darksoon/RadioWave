@@ -108,6 +108,13 @@ class StationSearchTest {
         assertFalse(search.search(SearchRequest("hard base")).toList().last().limitReached)
     }
 
+    @Test fun `a cut off list from the device is reported`() = runTest {
+        repository.down = true
+        repository.cachedLimitReached = true
+        repository.cached += station("old", "Rock Radio", "DE", "rock")
+        assertTrue(search.search(SearchRequest(tag = "rock")).toList().last().limitReached)
+    }
+
     @Test fun `typo parts are the longer intact pieces`() {
         assertEquals(listOf("base", "har"), StationSearch.typoParts("harbase"))
         assertEquals(listOf("antene", "bayern", "ene"), StationSearch.typoParts("Antene Bayern"))
@@ -128,9 +135,11 @@ class StationSearchTest {
         private val directory = stations.toList()
         val requests = mutableListOf<DirectoryQuery>()
         val cached = mutableListOf<Station>()
+        var cachedLimitReached = false
         var down = false
 
-        override suspend fun findCached(query: DirectoryQuery) = cached.toList()
+        override suspend fun findCached(query: DirectoryQuery) =
+            DirectoryAnswer(cached.toList(), limitReached = cachedLimitReached)
 
         override suspend fun findInDirectory(query: DirectoryQuery, forceRefresh: Boolean): DirectoryAnswer {
             requests += query

@@ -47,6 +47,58 @@ class StationGroupsTest {
         assertEquals("HardBase.FM", groupStationVariants(listOf(hd, mp3)).single().displayName)
     }
 
+    // Real entries of the directory from here on.
+    @Test fun `KISS FM of two states stays two stations`() {
+        val groups = groups(
+            station("pa", "96.1 KISS FM", "https://stream.revma.ihrhls.com/zc2021", "https://961kiss.iheart.com/", country = "US"),
+            station("ne", "96.1 KISS FM", "https://stream.revma.ihrhls.com/zc1333", "https://961kissonline.iheart.com/", country = "US"),
+            // The same stream entered twice.
+            station("pa2", "96.1 KISS FM", "http://stream.revma.ihrhls.com/zc2021", country = "US"),
+        )
+        assertEquals(listOf(setOf("pa", "pa2"), setOf("ne")), groups.map { it.toSet() })
+    }
+
+    @Test fun `Radio Eins in Berlin, in Coburg and a Radio 1 are three stations`() {
+        val groups = groups(
+            station("berlin", "Radio Eins", "http://radioeins.de/stream", "http://www.radioeins.de/"),
+            station("coburg", "Radio EINS", "http://rs3.stream24.net/radio-eins.mp3", "http://www.radioeins.com/"),
+            station("one", "Radio 1", "https://stream.radio1.de/live", "https://radio1.de/"),
+            station("berlin2", "radioeins", "https://www.radioeins.de/livemp3", "https://www.radioeins.de/livestream"),
+        )
+        assertEquals(listOf(setOf("berlin", "berlin2"), setOf("coburg"), setOf("one")), groups.map { it.toSet() })
+    }
+
+    @Test fun `the streams of Antenne Bayern are one line, its other programmes are not`() {
+        val groups = groups(
+            station("a", "Antenne Bayern", "https://stream.antenne.de/antenne/stream/mp3", "https://www.antenne.de/programm/empfang/webradio"),
+            station("b", "Antenne Bayern", "http://mp3channels.webradio.antenne.de/antenne", "http://mp3channels.webradio.antenne.de/antenne"),
+            station("c", "antenne bayern", "http://stream.antenne.de/antenne", "https://www.antenne.de/webradio/"),
+            station("x", "Antenne Bayern - Chillout", "http://mp3channels.webradio.antenne.de/chillout", "https://www.antenne.de/"),
+        )
+        assertEquals(listOf(setOf("a", "b", "c"), setOf("x")), groups.map { it.toSet() })
+    }
+
+    @Test fun `customers of one hosting company stay apart`() {
+        for (host in listOf("zeno.fm", "laut.fm", "radioking.com", "wixsite.com")) {
+            assertEquals(
+                host,
+                2,
+                groups(
+                    station("a", "Radio Star", "https://stream.$host/abc123", "https://$host/"),
+                    station("b", "Radio Star", "https://stream.$host/xyz789", "https://$host/"),
+                ).size,
+            )
+        }
+        assertEquals(
+            "generic file names prove nothing",
+            2,
+            groups(
+                station("a", "Radio Star", "https://a.hoster.example/radio.mp3"),
+                station("b", "Radio Star", "https://b.hoster.example/radio.mp3"),
+            ).size,
+        )
+    }
+
     @Test fun `a favourite stays the preferred stream`() {
         assertEquals("mp3", groupStationVariants(listOf(hd, mp3, noHomepage), setOf("mp3")).single().preferred.uuid)
     }

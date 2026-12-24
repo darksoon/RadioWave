@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import de.darksoon.radiowave.core.ui.components.rememberCountryName
 import java.util.Locale
 
 internal class Genre(@param:StringRes val labelRes: Int, val tag: String, val icon: ImageVector? = null)
@@ -76,17 +77,6 @@ internal fun rememberCountryCodes(): List<String> {
 @Composable
 private fun currentLocale(): Locale = LocalConfiguration.current.locales[0]
 
-/** Country name in the app language; [fallback] (the directory's English name) for unknown codes. */
-@Composable
-internal fun countryName(code: String?, fallback: String? = null): String {
-    val locale = currentLocale()
-    return remember(code, fallback, locale) {
-        val region = code?.trim()?.takeIf { it.length == 2 && it.all { char -> char in 'A'..'Z' || char in 'a'..'z' } }
-        val name = region?.let { Locale.Builder().setRegion(it).build().getDisplayCountry(locale) }
-        name?.takeIf { it.isNotBlank() && !it.equals(region, ignoreCase = true) } ?: fallback?.trim() ?: region.orEmpty()
-    }
-}
-
 @Composable
 internal fun genreName(tag: String): String =
     genres.firstOrNull { it.tag == tag }?.let { stringResource(it.labelRes) }
@@ -116,9 +106,9 @@ internal fun FilterRow(
         val countries = rememberCountryCodes()
         MenuChip(
             label = stringResource(R.string.browse_filter_country),
-            selectedLabel = selectedCountry?.let { countryName(it) },
+            selectedLabel = selectedCountry?.let { rememberCountryName(it) },
             options = countries,
-            optionLabel = { "${flagEmoji(it)}  ${countryName(it)}" },
+            optionLabel = { "${flagEmoji(it)}  ${rememberCountryName(it).orEmpty()}" },
             onSelect = actions.onCountrySelected,
         )
         MenuChip(

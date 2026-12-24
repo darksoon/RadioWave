@@ -13,6 +13,7 @@ import de.darksoon.radiowave.core.model.SimilarStationsResult
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.network.RadioBrowserApi
 import de.darksoon.radiowave.core.model.search.hasTag
+import de.darksoon.radiowave.core.model.search.tagSpellings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -29,6 +30,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -78,7 +80,7 @@ class OfflineFirstStationRepository @Inject constructor(
         // "TechnoBase") and diacritic variants the SQL LIKE above can't see. With the
         // full mirror enabled this covers the whole directory; without it, whatever
         // the station cache has accumulated.
-        val fuzzyLocal = attempt { fuzzySearchLocal(normalizedQuery) }.getOrDefault(emptyList())
+        val fuzzyLocal = attempt { fuzzySearchLocal(normalizedQuery, fuzzyResultLimit) }.getOrDefault(emptyList())
         val local = mergeByUuid(primary = exactLocal, secondary = fuzzyLocal)
         if (local.isNotEmpty()) {
             emit(local)
@@ -115,40 +117,44 @@ class OfflineFirstStationRepository @Inject constructor(
         }
     }
 
-    override suspend fun findCached(query: DirectoryQuery): List<Station> {
+    override suspend fun findCached(query: DirectoryQuery): DirectoryAnswer {
         val name = query.name.trim().lowercase()
-        val filtered = query.countryCode != null || query.tag != null
-        val found = attempt {
-            when {
-                name.isNotEmpty() -> {
-                    val exact = stationDao.getStationsByExactName(query.name.trim())
-                    // Filters apply after the limit, so look at more rows then.
-                    val containing = stationDao.searchStations(
-                        name,
-                        limit = if (filtered) filteredSearchLimit else searchResultLimit,
-                    )
-                    (exact + containing).map { it.toDomain() } + fuzzySearchLocal(name)
-                }
-                query.tag != null -> stationDao.getStationsByTag(
-                    tag = query.tag.trim().lowercase(),
-                    limit = if (query.countryCode != null) filteredSearchLimit else tagStationsLimit,
-                ).map { it.toDomain() }
-                query.countryCode != null -> stationDao.getStationsByCountryCode(
-                    countryCode = query.countryCode,
-                    limit = countryStationsLimit,
-                ).map { it.toDomain() }
-                else -> emptyList()
-            }
+        if (name.isEmpty() && query.countryCode == null && query.tag == null) return DirectoryAnswer(emptyList())
+        val popularIds = attempt { topStationsStore.read().take(topStationsLimit) }.getOrDefault(emptyList())
+        val tags = query.tag?.let(::tagSpellings).orEmpty().map { it.replace(tagSeparators, ",") }
+        // One more than shown tells whether there are more.
+        val rows = attempt {
+            stationDao.findStations(
+                name = name,
+                countryCode = query.countryCode,
+                tag = tags.getOrNull(0),
+                secondTag = tags.getOrNull(1),
+                thirdTag = tags.getOrNull(2),
+                popularIds = popularIds,
+                homeCountryCode = Locale.getDefault().country,
+                limit = cachedSearchLimit + 1,
+            )
         }.getOrDefault(emptyList())
-        return found
-            .scrubbed()
-            .filter { station ->
-                station.uuid.isNotBlank() &&
-                    (query.countryCode == null || station.countryCode.equals(query.countryCode, ignoreCase = true)) &&
-                    (query.tag == null || station.hasTag(query.tag))
-            }
-            .distinctBy { it.uuid }
+        val similarNames = if (name.isEmpty() || !query.typoTolerant) {
+            emptyList()
+        } else {
+            // Filters can only be checked afterwards here, so look at more names then.
+            val limit = if (query.countryCode != null || query.tag != null) filteredFuzzyLimit else fuzzyResultLimit
+            attempt { fuzzySearchLocal(name, limit) }.getOrDefault(emptyList())
+        }
+        return DirectoryAnswer(
+            stations = (rows.take(cachedSearchLimit).map { it.toDomain() } + similarNames)
+                .scrubbed()
+                .filter { it.uuid.isNotBlank() && it.fits(query) }
+                .distinctBy { it.uuid },
+            limitReached = rows.size > cachedSearchLimit,
+            popularIds = popularIds.toSet(),
+        )
     }
+
+    private fun Station.fits(query: DirectoryQuery): Boolean =
+        (query.countryCode == null || countryCode.equals(query.countryCode, ignoreCase = true)) &&
+            (query.tag == null || hasTag(query.tag))
 
     override suspend fun findInDirectory(query: DirectoryQuery, forceRefresh: Boolean): DirectoryAnswer {
         val name = query.name.trim()
@@ -163,12 +169,14 @@ class OfflineFirstStationRepository @Inject constructor(
                 name = name.ifEmpty { null },
                 countryCode = query.countryCode,
                 tag = query.tag,
+                // The directory looks for parts of words: "ska" would mostly bring "polska".
+                tagExact = query.tag?.let { it.length <= shortTagLength },
                 limit = query.limit,
             )
         }.fold(
             onSuccess = { answer ->
                 _directoryAvailable.value = true
-                val stations = answer.map { it.toDomain() }.scrubbed().filter { it.uuid.isNotBlank() }
+                val stations = answer.map { it.toDomain() }.scrubbed().filter { it.uuid.isNotBlank() && it.fits(query) }
                 val limitReached = answer.size >= query.limit
                 searchCache[cacheKey] = SearchCacheEntry(timestampMs = now, stations = stations, limitReached = limitReached)
                 cacheStations(stations)
@@ -484,15 +492,11 @@ class OfflineFirstStationRepository @Inject constructor(
             if (answers.isEmpty()) null else answers.flatten().map { it.toDomain() }
         }
 
-    /** Null on failure; a cancelled lookup stays cancelled. */
-    private suspend fun <T> attemptOrNull(block: suspend () -> T): T? = try {
-        block()
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (error: Exception) {
-        android.util.Log.w("RadioWave", "similar stations lookup failed: ${error.message}")
-        null
-    }
+    /** [attempt] for the similar stations: a failure is only logged and gives null. */
+    private suspend inline fun <T> attemptOrNull(block: () -> T): T? =
+        attempt(block)
+            .onFailure { android.util.Log.w("RadioWave", "similar stations lookup failed: ${it.message}") }
+            .getOrNull()
 
     // Tags and countries are quasi-static for hours — cache them in memory
     // with a 6h TTL to avoid re-fetching on every Browse navigation.
@@ -545,11 +549,8 @@ class OfflineFirstStationRepository @Inject constructor(
     }
 
     override suspend fun registerClick(stationUuid: String) {
-        try {
-            api.registerClick(stationUuid)
-        } catch (e: Exception) {
-            // Silently fail - not critical
-        }
+        // A failure is not critical and stays silent.
+        attempt { api.registerClick(stationUuid) }
     }
 
 
@@ -669,7 +670,7 @@ class OfflineFirstStationRepository @Inject constructor(
      * up to 1 edit for 4–5 letter queries and 2 edits from 6 letters. Queries under
      * 4 letters skip fuzzy entirely — too ambiguous.
      */
-    private suspend fun fuzzySearchLocal(normalizedQuery: String): List<Station> = withContext(Dispatchers.Default) {
+    private suspend fun fuzzySearchLocal(normalizedQuery: String, limit: Int): List<Station> = withContext(Dispatchers.Default) {
         val query = normalizeForFuzzy(normalizedQuery)
         if (query.length < fuzzyMinQueryLength) return@withContext emptyList()
         // Spaces don't matter: "hard base" finds "HardBase.FM".
@@ -700,7 +701,7 @@ class OfflineFirstStationRepository @Inject constructor(
 
         val topUuids = scored
             .sortedBy { it.second }
-            .take(fuzzyResultLimit)
+            .take(limit)
             .map { it.first.uuid }
         val byUuid = stationDao.getStationsByUuids(topUuids)
             .associateBy { it.uuid }
@@ -766,13 +767,16 @@ class OfflineFirstStationRepository @Inject constructor(
         const val forceRefreshMinIntervalMs: Long = 10 * 1000L
         const val nameIndexTtlMs: Long = 15 * 60 * 1000L
         const val searchResultLimit = 120
-        const val filteredSearchLimit = 500
+        const val cachedSearchLimit = 200
         const val topStationsLimit = 100
         const val countryStationsLimit = 160
         const val tagStationsLimit = 160
         const val mergeResultLimit = 180
         const val fuzzyMinQueryLength = 4
         const val fuzzyResultLimit = 30
+        const val filteredFuzzyLimit = 500
+        const val shortTagLength = 3
+        val tagSeparators = Regex("[-/; ]+")
         const val similarCacheTtlMs: Long = 10 * 60 * 1000L
         const val similarRemoteLimit = 80
         const val similarBriefTags = 2

@@ -38,7 +38,9 @@ object StationSearchRanker {
 
     /**
      * The stations of [stations] that fit [query], best first. A blank query keeps all of
-     * them, ordered by popularity and the user's country and language.
+     * them, ordered by popularity and the user's country and language. [popularIds] are
+     * stations known to be popular although their own click count is missing (stored ones).
+     * [checkCancelled] is called for every station and may throw.
      */
     fun rank(
         query: String,
@@ -46,14 +48,19 @@ object StationSearchRanker {
         category: SearchCategory? = null,
         user: UserContext = UserContext.NONE,
         recentIds: Set<String> = emptySet(),
+        popularIds: Set<String> = emptySet(),
+        checkCancelled: () -> Unit = {},
     ): List<Match> {
         val prepared = PreparedQuery(query)
         val matches = stations
             .distinctBy { it.uuid }
-            .mapNotNull { prepared.match(it, category) }
+            .mapNotNull {
+                checkCancelled()
+                prepared.match(it, category)
+            }
         val fitting = matches.filter { it.tier != Tier.SIMILAR }
         return fitting.ifEmpty { matches }
-            .map { it to relevance(it.station, user, recentIds) }
+            .map { it to relevance(it.station, user, recentIds, popularIds) }
             .sortedWith(
                 compareBy<Pair<Match, Double>> { it.first.tier }
                     .thenBy { it.first.typos }
@@ -64,14 +71,13 @@ object StationSearchRanker {
             .map { it.first }
     }
 
-    /** Best tier [stations] reach for [query], or null when none fits. */
-    fun bestTier(query: String, stations: Collection<Station>, category: SearchCategory? = null): Tier? {
-        val prepared = PreparedQuery(query)
-        return stations.mapNotNull { prepared.match(it, category)?.tier }.minOrNull()
-    }
-
-    private fun relevance(station: Station, user: UserContext, recentIds: Set<String>): Double =
-        0.6 * VoiceStationRanker.popularity(station) +
+    private fun relevance(
+        station: Station,
+        user: UserContext,
+        recentIds: Set<String>,
+        popularIds: Set<String>,
+    ): Double =
+        0.6 * maxOf(VoiceStationRanker.popularity(station), if (station.uuid in popularIds) TOP_POPULARITY else 0.0) +
             0.2 * VoiceStationRanker.countryMatch(station, user) +
             0.1 * VoiceStationRanker.languageMatch(station, user) +
             if (station.uuid in recentIds) 0.1 else 0.0
@@ -168,4 +174,7 @@ object StationSearchRanker {
     private const val MIN_TYPO_PREFIX_LENGTH = 6
     private const val MIN_SIMILARITY = 0.75
     private const val LOOSE_TYPOS = 3
+
+    /** About 1,000 clicks a day, the lower end of the directory's top list. */
+    private const val TOP_POPULARITY = 0.6
 }

@@ -5,10 +5,12 @@ package de.darksoon.radiowave.feature.browse
 import android.util.Log
 import de.darksoon.radiowave.core.data.search.SearchCandidates
 import de.darksoon.radiowave.core.data.search.SearchRequest
+import de.darksoon.radiowave.core.model.Station
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,6 +19,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -31,13 +36,19 @@ internal class SearchController(
     private val worker: CoroutineDispatcher,
     private val showInsecure: StateFlow<Boolean>,
     private val rankingContext: suspend () -> RankingContext,
+    private val findSimilar: suspend (Station) -> List<Station>,
+    initialSort: SortOption = SortOption.POPULARITY,
     private val search: (request: SearchRequest, forceRefresh: Boolean) -> Flow<SearchCandidates>,
 ) {
     private data class Command(val request: SearchRequest, val immediate: Boolean = true, val refreshes: Int = 0)
-    private class Answer(val request: SearchRequest, val candidates: SearchCandidates)
+    private class Answer(
+        val request: SearchRequest,
+        val candidates: SearchCandidates,
+        val similar: List<Station> = emptyList(),
+    )
 
     private val commands = MutableStateFlow(Command(SearchRequest()))
-    private val _state = MutableStateFlow(SearchState())
+    private val _state = MutableStateFlow(SearchState(sortOption = initialSort))
     val state: StateFlow<SearchState> = _state.asStateFlow()
 
     private var lastAnswer: Answer? = null
@@ -68,6 +79,17 @@ internal class SearchController(
         commands.update { it.copy(immediate = true, refreshes = it.refreshes + 1) }
     }
 
+    /** The search key: also asks again for the same text when the last answer was incomplete. */
+    fun submit(request: SearchRequest, retry: Boolean) {
+        request(request, immediate = true)
+        if (retry) refresh()
+    }
+
+    /** The country names changed their language. */
+    fun onLocaleChanged() {
+        if (_state.value.sortOption == SortOption.COUNTRY) scope.launch { rebuild(keepOrder = false) }
+    }
+
     fun sortBy(option: SortOption) {
         if (option == _state.value.sortOption) return
         _state.update { it.copy(sortOption = option) }
@@ -85,11 +107,13 @@ internal class SearchController(
         }
         _state.update { it.copy(isLoading = true, isRefreshing = forceRefresh) }
         if (_state.value.results?.request != request) generation++
+        // Suggestions of a refreshed search stay until there are new ones.
+        val similar = lastAnswer?.takeIf { it.request == request }?.similar.orEmpty()
         try {
             search(request, forceRefresh).collectLatest { candidates ->
                 // Usually the directory answers within this time and the list is built only once.
                 if (!candidates.isFinal) delay(DIRECTORY_GRACE_MS)
-                publish(Answer(request, candidates), keepOrder = true)
+                publish(Answer(request, candidates, similar), keepOrder = true)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -97,6 +121,33 @@ internal class SearchController(
             Log.w("RadioWave", "Station search failed: ${error.message}")
         }
         _state.update { it.copy(isLoading = false, isRefreshing = false) }
+        addSimilar(request)
+    }
+
+    /** Extends a short, finished result list at its end once the text has not changed for a while. */
+    private suspend fun addSimilar(request: SearchRequest) {
+        if (lastAnswer?.takeIf { it.request == request && it.candidates.isFinal } == null) return
+        if (_state.value.results?.similarTo == null) return
+        // Typing goes on before [commands] is debounced, so watch the text itself.
+        commands
+            .map { it.request }
+            .distinctUntilChanged()
+            .mapLatest { current ->
+                delay(SIMILAR_REST_MS)
+                current
+            }
+            .first { it == request }
+        val station = _state.value.results?.similarTo ?: return
+        val similar = try {
+            findSimilar(station)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w("RadioWave", "Similar stations failed: ${error.message}")
+            return
+        }
+        val answer = lastAnswer?.takeIf { it.request == request } ?: return
+        publish(Answer(request, answer.candidates, similar), keepOrder = true)
     }
 
     private suspend fun publish(answer: Answer, keepOrder: Boolean) {
@@ -125,6 +176,7 @@ internal class SearchController(
         val insecureAllowed = showInsecure.value
         val currentGeneration = generation
         return withContext(worker) {
+            val building = this
             buildSearchResults(
                 request = answer.request,
                 candidates = answer.candidates,
@@ -133,6 +185,8 @@ internal class SearchController(
                 context = context,
                 generation = currentGeneration,
                 previous = previous,
+                similar = answer.similar,
+                checkCancelled = { building.ensureActive() },
             )
         }
     }
@@ -140,6 +194,9 @@ internal class SearchController(
     companion object {
         const val TYPING_PAUSE_MS = 300L
         const val DIRECTORY_GRACE_MS = 500L
+
+        /** How long the text must rest before similar stations are looked up. */
+        const val SIMILAR_REST_MS = 1_000L
 
         /** Shorter texts match thousands of stations; they are not searched at all. */
         const val MIN_QUERY_LENGTH = 2

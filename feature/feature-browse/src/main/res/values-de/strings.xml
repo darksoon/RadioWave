@@ -35,7 +35,8 @@
         <item quantity="one">%1$d Sender</item>
         <item quantity="other">%1$d Sender</item>
     </plurals>
-    <string name="browse_station_count_more">Mehr als %1$d Sender</string>
+    <string name="browse_station_count_more">Über %1$d Sender</string>
+    <string name="browse_similar_title">Ähnliche Sender</string>
     <plurals name="browse_qualities">
         <item quantity="one">%1$d Qualität</item>
         <item quantity="other">%1$d Qualitäten</item>

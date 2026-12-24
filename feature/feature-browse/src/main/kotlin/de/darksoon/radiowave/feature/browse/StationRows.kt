@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.ui.components.StationLogoImage
 import de.darksoon.radiowave.core.ui.components.formatStreamQualityLabel
+import de.darksoon.radiowave.core.ui.components.rememberCountryName
 
 /** Compact line: logo, name with the matched part marked, country and quality, heart. */
 @Composable
@@ -109,7 +110,7 @@ internal fun StationListRow(
                 ) {
                     if (station.isInsecure()) InsecureIcon()
                     val details = listOfNotNull(
-                        countryName(station.countryCode, station.country).takeIf { it.isNotBlank() },
+                        rememberCountryName(station.countryCode, station.country),
                         formatStreamQualityLabel(station.codec, station.bitrate),
                         if (hasVariants) {
                             pluralStringResource(R.plurals.browse_qualities, row.variants.size, row.variants.size)

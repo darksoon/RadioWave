@@ -58,7 +58,7 @@ internal fun Station.isPreferredOver(other: Station, favoriteIds: Set<String>): 
     return if (thisBitrate == otherBitrate) clickCount > other.clickCount else thisBitrate > otherBitrate
 }
 
-private fun urlKey(raw: String): String? {
+internal fun urlKey(raw: String): String? {
     val uri = parseLenient(raw) ?: return null
     val host = hostKey(uri) ?: return null
     val path = (uri.path ?: "").trimEnd('/')
