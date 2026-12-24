@@ -8,6 +8,7 @@ import de.darksoon.radiowave.core.database.dao.CustomStationDao
 import de.darksoon.radiowave.core.database.dao.FavoriteDao
 import de.darksoon.radiowave.core.database.dao.FavoriteFolderDao
 import de.darksoon.radiowave.core.database.dao.ListeningStatsDao
+import de.darksoon.radiowave.core.database.dao.RadioBackupDao
 import de.darksoon.radiowave.core.database.dao.RecentDao
 import de.darksoon.radiowave.core.database.dao.SongHistoryDao
 import de.darksoon.radiowave.core.database.dao.StationDao
@@ -45,5 +46,6 @@ abstract class RadioWaveDatabase : RoomDatabase() {
     abstract fun favoriteFolderDao(): FavoriteFolderDao
     abstract fun songHistoryDao(): SongHistoryDao
     abstract fun listeningStatsDao(): ListeningStatsDao
+    abstract fun radioBackupDao(): RadioBackupDao
 }
 

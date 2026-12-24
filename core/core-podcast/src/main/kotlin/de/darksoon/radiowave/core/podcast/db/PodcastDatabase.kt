@@ -26,6 +26,7 @@ import androidx.room.RoomDatabase
 )
 abstract class PodcastDatabase : RoomDatabase() {
     abstract fun podcastDao(): PodcastDao
+    abstract fun podcastBackupDao(): PodcastBackupDao
 
     companion object {
         const val NAME = "radiowave_podcasts.db"

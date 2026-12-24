@@ -48,6 +48,12 @@ class ProgramReminders @Inject constructor(
         armed
     }
 
+    /** Changes the whole list in one step (restoring a backup) and plans it. */
+    suspend fun edit(transform: (List<ProgramReminder>) -> List<ProgramReminder>) = mutex.withLock {
+        store.update(transform)
+        syncLocked()
+    }
+
     suspend fun setEnabled(id: String, enabled: Boolean) = mutex.withLock {
         val now = now()
         store.update { list ->

@@ -11,6 +11,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import de.darksoon.radiowave.core.podcast.data.EpisodeQueue
 import de.darksoon.radiowave.core.podcast.data.PodcastRepository
+import de.darksoon.radiowave.core.podcast.db.PodcastBackupDao
 import de.darksoon.radiowave.core.podcast.db.PodcastDao
 import de.darksoon.radiowave.core.podcast.db.PodcastDatabase
 import de.darksoon.radiowave.core.podcast.db.PodcastMigrations
@@ -60,6 +61,9 @@ object PodcastModule {
 
     @Provides
     fun providePodcastDao(database: PodcastDatabase): PodcastDao = database.podcastDao()
+
+    @Provides
+    fun providePodcastBackupDao(database: PodcastDatabase): PodcastBackupDao = database.podcastBackupDao()
 
     /**
      * Client for feeds, the iTunes directory and episode audio: the app-wide client plus the
