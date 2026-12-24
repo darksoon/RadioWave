@@ -4,7 +4,7 @@
     <string name="saved_tracks_save">Titel merken</string>
     <string name="saved_tracks_saved">Titel gemerkt</string>
     <string name="saved_tracks_error">Titel konnten nicht gelesen oder gespeichert werden. Bitte erneut versuchen.</string>
-    <string name="saved_tracks_explanation">Bis zu %1$d Titel werden nur auf diesem Gerät gemerkt. Es wird kein Audio aufgenommen.</string>
+    <string name="saved_tracks_explanation">Bis zu %1$d gemerkte Titel. RadioWave schickt diese Liste nicht ins Internet. Es wird kein Audio aufgenommen.</string>
     <string name="saved_tracks_full">Die Liste ist voll (%1$d Titel). Lösche Titel, um neue zu merken.</string>
     <string name="saved_tracks_empty">Merke dir einen Song im Player, sobald sein Titel verfügbar ist.</string>
     <string name="saved_tracks_copy">Interpret und Titel kopieren</string>

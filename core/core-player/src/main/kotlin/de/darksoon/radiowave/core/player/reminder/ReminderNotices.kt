@@ -56,11 +56,12 @@ object ReminderNotices {
             .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-    fun show(context: Context, reminder: ProgramReminder) {
+    /** False when Android did not let it through. */
+    fun show(context: Context, reminder: ProgramReminder): Boolean {
         if (!canShow(context)) {
             // The overview in the settings tells the user that notifications are off.
             Log.w(LOG_TAG, "Notifications are off, reminder not shown")
-            return
+            return false
         }
         val manager = NotificationManagerCompat.from(context)
         manager.createNotificationChannel(
@@ -90,10 +91,12 @@ object ReminderNotices {
             .setContentIntent(openAppIntent(context))
             .addAction(0, context.getString(R.string.program_reminder_listen), listenIntent(context, reminder))
             .build()
-        try {
+        return try {
             manager.notify(reminder.id, NOTIFICATION_ID, notification)
+            true
         } catch (e: SecurityException) {
             Log.w(LOG_TAG, "Could not show the reminder", e)
+            false
         }
     }
 

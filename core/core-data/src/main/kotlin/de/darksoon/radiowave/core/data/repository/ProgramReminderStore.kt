@@ -5,6 +5,7 @@ package de.darksoon.radiowave.core.data.repository
 import android.content.Context
 import android.util.Log
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -12,9 +13,12 @@ import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import de.darksoon.radiowave.core.model.ProgramReminder
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
-import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.jsonArray
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -22,7 +26,13 @@ import javax.inject.Singleton
 interface ProgramReminderStore {
     val reminders: Flow<List<ProgramReminder>>
 
-    /** Replaces the list in one step. */
+    /** Something is stored that this version can't read. It is kept, but does not remind. */
+    val hasUnreadable: Flow<Boolean>
+
+    /** Removes what [hasUnreadable] is about; only when the user asks for it. */
+    suspend fun discardUnreadable()
+
+    /** Replaces the readable reminders in one step; unreadable ones stay stored. */
     suspend fun update(transform: (List<ProgramReminder>) -> List<ProgramReminder>)
 }
 
@@ -38,26 +48,71 @@ class DataStoreProgramReminderStore internal constructor(
     constructor(@ApplicationContext context: Context) : this(context.programReminderDataStore)
 
     private val key = stringPreferencesKey("reminders_v1")
-    private val json = Json { ignoreUnknownKeys = true }
-    private val serializer = ListSerializer(ProgramReminder.serializer())
 
-    override val reminders: Flow<List<ProgramReminder>> = dataStore.data.map { prefs -> decode(prefs[key]) }
+    /** The whole text, if it was no list at all when new reminders had to be written. */
+    private val unreadableKey = stringPreferencesKey("reminders_unreadable")
+    private val json = Json { ignoreUnknownKeys = true }
+
+    /** The stored text: each entry on its own, so one bad entry does not take the others along. */
+    private class Stored(
+        val reminders: List<ProgramReminder>,
+        val unreadableEntries: List<JsonElement> = emptyList(),
+        val isBroken: Boolean = false,
+    )
+
+    override val reminders: Flow<List<ProgramReminder>> = dataStore.data
+        .map { prefs -> decode(prefs[key]).reminders }
+        .catch { error -> emit(emptyList<ProgramReminder>().also { logUnreadable(error) }) }
+
+    override val hasUnreadable: Flow<Boolean> = dataStore.data
+        .map { prefs ->
+            val stored = decode(prefs[key])
+            stored.isBroken || stored.unreadableEntries.isNotEmpty() || prefs[unreadableKey] != null
+        }
+        .catch { emit(true) }
 
     override suspend fun update(transform: (List<ProgramReminder>) -> List<ProgramReminder>) {
         dataStore.edit { prefs ->
-            val current = decode(prefs[key])
-            val updated = transform(current)
-            when {
-                updated.isEmpty() -> prefs.remove(key)
-                updated != current -> prefs[key] = json.encodeToString(serializer, updated)
-            }
+            val stored = decode(prefs[key])
+            val updated = transform(stored.reminders)
+            if (updated == stored.reminders) return@edit
+            if (stored.isBroken) prefs[unreadableKey] = prefs[key].orEmpty()
+            write(prefs, updated, stored.unreadableEntries)
         }
     }
 
-    private fun decode(raw: String?): List<ProgramReminder> {
-        raw ?: return emptyList()
-        return runCatching { json.decodeFromString(serializer, raw) }
-            .onFailure { Log.w("RadioWaveReminder", "Stored reminders are unreadable", it) }
-            .getOrDefault(emptyList())
+    override suspend fun discardUnreadable() {
+        dataStore.edit { prefs ->
+            prefs.remove(unreadableKey)
+            write(prefs, decode(prefs[key]).reminders, emptyList())
+        }
+    }
+
+    private fun write(prefs: MutablePreferences, reminders: List<ProgramReminder>, unreadable: List<JsonElement>) {
+        val entries = reminders.map { json.encodeToJsonElement(ProgramReminder.serializer(), it) } + unreadable
+        if (entries.isEmpty()) prefs.remove(key) else prefs[key] = JsonArray(entries).toString()
+    }
+
+    private fun decode(raw: String?): Stored {
+        raw ?: return Stored(emptyList())
+        val entries = runCatching { json.parseToJsonElement(raw).jsonArray }
+            .onFailure(::logUnreadable)
+            .getOrElse { return Stored(emptyList(), isBroken = true) }
+        val reminders = mutableListOf<ProgramReminder>()
+        val unreadable = mutableListOf<JsonElement>()
+        for (entry in entries) {
+            runCatching { json.decodeFromJsonElement(ProgramReminder.serializer(), entry) }
+                .onSuccess { reminders += it }
+                .onFailure {
+                    logUnreadable(it)
+                    unreadable += entry
+                }
+        }
+        return Stored(reminders, unreadable)
+    }
+
+    // Only the kind of error: the message may quote the stored text.
+    private fun logUnreadable(error: Throwable) {
+        Log.w("RadioWaveReminder", "Stored reminders are unreadable (${error.javaClass.simpleName})")
     }
 }

@@ -166,6 +166,7 @@ class ProgramRemindersTest {
         reminders.sync()
         assertEquals(1, notifications.activeNotifications.size)
         assertFalse(store.reminders.value.single().enabled)
+        assertNull(store.reminders.value.single().missedAtMs)
         assertTrue(alarms.isEmpty())
     }
 
@@ -217,7 +218,21 @@ class ProgramRemindersTest {
         )
     }
 
+    @Test fun `a one-time reminder that could not be shown is marked as missed`() = runTest {
+        shadowOf(notifications).setNotificationsEnabled(false)
+        reminders.save(reminder(days = AlarmSchedule.DAYS_NONE))
+        now = fridayAtEight.minusDays(1)
+        reminders.sync()
+        assertFalse(store.reminders.value.single().enabled)
+        assertEquals(ms(now), store.reminders.value.single().missedAtMs)
+
+        reminders.setEnabled("r", true)
+        assertNull(store.reminders.value.single().missedAtMs)
+    }
+
     private class FakeStore : ProgramReminderStore {
+        override val hasUnreadable = MutableStateFlow(false)
+        override suspend fun discardUnreadable() = Unit
         override val reminders = MutableStateFlow<List<ProgramReminder>>(emptyList())
         override suspend fun update(transform: (List<ProgramReminder>) -> List<ProgramReminder>) {
             reminders.value = transform(reminders.value)

@@ -5,6 +5,7 @@
     <string name="home_section_recent">Recently played</string>
     <string name="home_listening_stats">Statistics</string>
     <string name="home_section_discover">Discover</string>
+    <string name="home_section_similar_because_earlier">Because you listened to %1$s</string>
     <string name="home_section_similar_because">Because you\'re listening to %1$s</string>
     <string name="home_error_no_connection">No internet connection or DNS problem.</string>
     <string name="home_error_timeout">Request timed out. Please try again.</string>

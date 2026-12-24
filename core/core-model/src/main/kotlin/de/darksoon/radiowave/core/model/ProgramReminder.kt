@@ -9,7 +9,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * "Remind me of this programme": a plain notification at [hour]:[minute] on [days]
- * ([AlarmSchedule] mask; empty = once on [onceDate]). Carries its own copy of the station, so
+ * ([AlarmSchedule] mask; empty = once). Carries its own copy of the station, so
  * it also works for stations that are not favourites (any more).
  */
 @Serializable
@@ -20,11 +20,13 @@ data class ProgramReminder(
     val hour: Int,
     val minute: Int,
     val days: Int = AlarmSchedule.DAYS_NONE,
-    /** ISO date of a one-time reminder. */
-    val onceDate: String? = null,
+    /** ISO local date [plannedAtMs] was planned for. */
+    val plannedDate: String? = null,
     val enabled: Boolean = true,
     /** The moment last planned (epoch millis); still set in the past = not delivered yet. */
     val plannedAtMs: Long? = null,
+    /** When a one-time reminder should have come but could not be shown; until used again. */
+    val missedAtMs: Long? = null,
     val stationUuid: String,
     val stationName: String,
     val streamUrl: String,
@@ -78,13 +80,18 @@ object ProgramReminderPlanner {
         val next = AlarmSchedule.nextTrigger(now, reminder.hour, reminder.minute, reminder.days)
         return reminder.copy(
             enabled = true,
-            onceDate = if (reminder.isRepeating) null else next.toLocalDate().toString(),
+            plannedDate = next.toLocalDate().toString(),
             plannedAtMs = next.toInstant().toEpochMilli(),
+            missedAtMs = null,
         )
     }
 
     fun disarm(reminder: ProgramReminder): ProgramReminder =
-        reminder.copy(enabled = false, onceDate = null, plannedAtMs = null)
+        reminder.copy(enabled = false, plannedDate = null, plannedAtMs = null, missedAtMs = null)
+
+    /** Off after a moment the user heard nothing of; the overview says so. */
+    fun missed(reminder: ProgramReminder, plannedAtMs: Long?): ProgramReminder =
+        disarm(reminder).copy(missedAtMs = plannedAtMs)
 
     /**
      * Run whenever an alarm fires, the app starts, the phone booted or the clock or time zone
@@ -98,12 +105,15 @@ object ProgramReminderPlanner {
             if (!reminder.enabled) return@map reminder
             val plannedAt = reminder.plannedAtMs
             if (plannedAt != null && plannedAt <= nowMs) {
-                if (nowMs - plannedAt <= LATE_WINDOW_MS) due += reminder
-                if (reminder.isRepeating) arm(reminder, now) else disarm(reminder)
-            } else if (reminder.isRepeating) {
-                arm(reminder, now)
+                val inTime = nowMs - plannedAt <= LATE_WINDOW_MS
+                if (inTime) due += reminder
+                when {
+                    reminder.isRepeating -> arm(reminder, now)
+                    inTime -> disarm(reminder)
+                    else -> missed(reminder, plannedAt)
+                }
             } else {
-                planOnce(reminder, now, nowMs)
+                replan(reminder, now, nowMs)
             }
         }
         return Plan(
@@ -113,17 +123,20 @@ object ProgramReminderPlanner {
         )
     }
 
-    /** A one-time reminder keeps its date and wall-clock time, also in another time zone. */
-    private fun planOnce(reminder: ProgramReminder, now: ZonedDateTime, nowMs: Long): ProgramReminder {
-        val date = reminder.onceDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-            ?: return arm(reminder, now)
+    /**
+     * A moment still ahead, looked at with the current clock and time zone. The wall-clock time
+     * counts. Only when travelling east skipped it (planned for 20:00, it is suddenly 20:30)
+     * the original moment stays, so the reminder comes instead of being lost.
+     */
+    private fun replan(reminder: ProgramReminder, now: ZonedDateTime, nowMs: Long): ProgramReminder {
+        val date = reminder.plannedDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        if (reminder.plannedAtMs == null || date == null) return arm(reminder, now)
         val time = LocalTime.of(reminder.hour.coerceIn(0, 23), reminder.minute.coerceIn(0, 59))
         val at = date.atTime(time).atZone(now.zone).toInstant().toEpochMilli()
         return when {
-            at > nowMs -> reminder.copy(plannedAtMs = at)
-            // Skipped by travelling east: keep the original moment instead of losing it.
-            reminder.plannedAtMs != null -> reminder
-            else -> disarm(reminder)
+            at <= nowMs -> reminder
+            reminder.isRepeating -> arm(reminder, now)
+            else -> reminder.copy(plannedAtMs = at)
         }
     }
 }

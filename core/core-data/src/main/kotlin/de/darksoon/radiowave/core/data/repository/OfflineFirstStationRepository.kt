@@ -320,8 +320,12 @@ class OfflineFirstStationRepository @Inject constructor(
             .ifEmpty { listOf(station) }
     }
 
+    /**
+     * For Home, which asks without a tap of the user: as few requests as possible (usually
+     * one). A list the player already loaded for the station is reused.
+     */
     override suspend fun getSimilarStations(station: Station): List<Station> =
-        (findSimilarStations(station) as? SimilarStationsResult.Found)
+        (similarStations(station, SimilarScope.BRIEF) as? SimilarStationsResult.Found)
             ?.items.orEmpty()
             .map { it.station }
 
@@ -336,7 +340,11 @@ class OfflineFirstStationRepository @Inject constructor(
         val tags: List<String>,
         val insecureAllowed: Boolean,
         val localDirectory: Boolean,
+        val scope: SimilarScope,
     )
+
+    /** How much may be asked of Radio Browser, a community service. */
+    private enum class SimilarScope { BRIEF, FULL }
 
     private data class SimilarCacheEntry(val timestampMs: Long, val result: SimilarStationsResult)
 
@@ -346,6 +354,9 @@ class OfflineFirstStationRepository @Inject constructor(
      * apply. Results are kept for [similarCacheTtlMs]; failures are not.
      */
     override suspend fun findSimilarStations(station: Station): SimilarStationsResult =
+        similarStations(station, SimilarScope.FULL)
+
+    private suspend fun similarStations(station: Station, scope: SimilarScope): SimilarStationsResult =
         withContext(Dispatchers.Default) {
             val settings = settingsRepository.data.first()
             val key = SimilarCacheKey(
@@ -353,14 +364,17 @@ class OfflineFirstStationRepository @Inject constructor(
                 tags = station.tags,
                 insecureAllowed = settings.showInsecureStreams,
                 localDirectory = settings.stationMirrorEnabled && settings.stationMirrorStationCount > 0,
+                scope = scope,
             )
             similarMutex.withLock {
                 val now = nowMs()
-                val cached = synchronized(similarCache) { similarCache[key] }
-                if (cached != null && now - cached.timestampMs in 0..similarCacheTtlMs) {
-                    return@withLock cached.result
+                val cached = synchronized(similarCache) {
+                    listOf(key.copy(scope = SimilarScope.FULL), key).firstNotNullOfOrNull { candidate ->
+                        similarCache[candidate]?.takeIf { now - it.timestampMs in 0..similarCacheTtlMs }
+                    }
                 }
-                val result = lookUpSimilarStations(station, key.localDirectory, key.insecureAllowed)
+                if (cached != null) return@withLock cached.result
+                val result = lookUpSimilarStations(station, key)
                 if (result != SimilarStationsResult.Unavailable) {
                     synchronized(similarCache) { similarCache[key] = SimilarCacheEntry(now, result) }
                 }
@@ -370,22 +384,24 @@ class OfflineFirstStationRepository @Inject constructor(
 
     private suspend fun lookUpSimilarStations(
         station: Station,
-        localDirectory: Boolean,
-        insecureAllowed: Boolean,
+        key: SimilarCacheKey,
     ): SimilarStationsResult {
-        val source = withDirectoryDetails(station)
+        val source = withDirectoryDetails(station, askDirectory = key.scope == SimilarScope.FULL)
         val tags = SimilarStationRanker.queryTags(source)
         val countryCode = source.countryCode?.trim()?.takeIf { it.isNotEmpty() }
         if (tags.isEmpty() && countryCode == null) return SimilarStationsResult.NotEnoughInfo
 
-        val local = if (localDirectory) similarFromLocalDirectory(tags, countryCode) else emptyList()
+        val local = if (key.localDirectory) similarFromLocalDirectory(tags, countryCode) else emptyList()
         val found = local.ifEmpty {
-            similarFromRadioBrowser(tags, countryCode) ?: return SimilarStationsResult.Unavailable
+            when (key.scope) {
+                SimilarScope.BRIEF -> similarBriefly(tags, countryCode)
+                SimilarScope.FULL -> similarFromRadioBrowser(tags, countryCode)
+            } ?: return SimilarStationsResult.Unavailable
         }
         val candidates = found
             .distinctBy { it.uuid }
             .scrubbed()
-            .filter { insecureAllowed || !it.streamUrl.startsWith("http://", ignoreCase = true) }
+            .filter { key.insecureAllowed || !it.streamUrl.startsWith("http://", ignoreCase = true) }
         val topStations = attemptOrNull { topStationsStore.read().toSet() }.orEmpty()
 
         val byTags = SimilarStationRanker.rankByTags(source, candidates, topStations)
@@ -401,6 +417,7 @@ class OfflineFirstStationRepository @Inject constructor(
         return SimilarStationsResult.Found(
             items = byCountry,
             matchedCountry = source.country?.trim()?.takeIf { it.isNotEmpty() } ?: countryCode,
+            matchedCountryCode = countryCode,
         )
     }
 
@@ -408,11 +425,12 @@ class OfflineFirstStationRepository @Inject constructor(
      * A station started from a shortcut or restored after a restart carries only name and
      * stream: take tags, country and language from its directory entry.
      */
-    private suspend fun withDirectoryDetails(station: Station): Station {
+    private suspend fun withDirectoryDetails(station: Station, askDirectory: Boolean): Station {
         if (station.isCustom || station.uuid.startsWith("custom-")) return station
         if (station.tags.isNotEmpty() && !station.countryCode.isNullOrBlank()) return station
         val entry = attemptOrNull { stationDao.getStationByUuid(station.uuid)?.toDomain() }
             ?: attemptOrNull {
+                if (!askDirectory) return@attemptOrNull null
                 api.searchByNameExact(station.name.trim()).map { it.toDomain() }
                     .firstOrNull { it.uuid == station.uuid }
             }
@@ -431,6 +449,26 @@ class OfflineFirstStationRepository @Inject constructor(
                 countryCode?.let { stationDao.getStationsByCountryCode(it, similarLocalLimit) }.orEmpty()
             rows.distinctBy { it.uuid }.map { it.toDomain() }
         }.orEmpty()
+
+    /** One tag, a second only for a short list, the country only if there is nothing else. */
+    private suspend fun similarBriefly(tags: List<String>, countryCode: String?): List<Station>? {
+        val candidates = mutableListOf<Station>()
+        var answered = false
+        for (tag in tags.take(similarBriefTags)) {
+            val answer = attemptOrNull { api.searchByTag(tag, limit = similarBriefLimit) } ?: continue
+            answered = true
+            candidates += answer.map { it.toDomain() }
+            if (candidates.size >= similarBriefEnough) break
+        }
+        if (candidates.isEmpty() && countryCode != null) {
+            val answer = attemptOrNull { api.searchByCountry(countryCode, limit = similarBriefLimit) }
+            if (answer != null) {
+                answered = true
+                candidates += answer.map { it.toDomain() }
+            }
+        }
+        return candidates.takeIf { answered }
+    }
 
     /**
      * The most played stations per tag, plus those of the country: they add nearby stations
@@ -737,6 +775,9 @@ class OfflineFirstStationRepository @Inject constructor(
         const val fuzzyResultLimit = 30
         const val similarCacheTtlMs: Long = 10 * 60 * 1000L
         const val similarRemoteLimit = 80
+        const val similarBriefTags = 2
+        const val similarBriefLimit = 30
+        const val similarBriefEnough = 20
         // Common tags and large countries have several thousand entries in the full directory.
         const val similarLocalLimit = 6_000
     }

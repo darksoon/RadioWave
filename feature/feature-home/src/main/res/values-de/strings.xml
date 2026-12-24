@@ -5,6 +5,7 @@
     <string name="home_section_recent">Zuletzt gehört</string>
     <string name="home_listening_stats">Statistik</string>
     <string name="home_section_discover">Entdecken</string>
+    <string name="home_section_similar_because_earlier">Weil du %1$s gehört hast</string>
     <string name="home_section_similar_because">Weil du %1$s hörst</string>
     <string name="home_error_no_connection">Keine Internetverbindung oder DNS-Problem.</string>
     <string name="home_error_timeout">Zeitüberschreitung. Bitte versuche es erneut.</string>

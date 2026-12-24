@@ -52,6 +52,7 @@ fun RemindersOverview(viewModel: RemindersViewModel = hiltViewModel()) {
     val context = LocalContext.current
     val activity = LocalActivity.current
     val reminders by viewModel.reminders.collectAsStateWithLifecycle()
+    val hasUnreadable by viewModel.hasUnreadable.collectAsStateWithLifecycle()
     var canNotify by remember { mutableStateOf(viewModel.canNotify()) }
     var onTime by remember { mutableStateOf(viewModel.isOnTime()) }
     // Both are changed in system settings: check again when the user comes back.
@@ -76,6 +77,14 @@ fun RemindersOverview(viewModel: RemindersViewModel = hiltViewModel()) {
     var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val list = reminders ?: return
+    if (hasUnreadable) {
+        AccessHint(
+            text = stringResource(R.string.reminders_unreadable),
+            action = stringResource(R.string.reminders_unreadable_discard),
+            color = MaterialTheme.colorScheme.error,
+            onClick = { viewModel.discardUnreadable() },
+        )
+    }
     if (list.isEmpty()) {
         HintText(stringResource(R.string.reminders_empty))
         return
@@ -175,7 +184,7 @@ private fun ReminderRow(
             Text(
                 text = reminderWhenText(reminder),
                 style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
+                color = if (reminder.missedAtMs != null) colors.error else colors.onSurfaceVariant,
             )
             if (name != reminder.stationName) {
                 Text(

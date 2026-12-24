@@ -121,12 +121,9 @@ fun HomeScreen(
     val effectivePlayerState = playerState ?: ownPlayerState
     val currentStation = effectivePlayerState.currentStation
 
-    LaunchedEffect(currentStation?.uuid) {
-        if (currentStation != null) {
-            viewModel.loadSimilarStationsFor(currentStation)
-        } else {
-            viewModel.clearSimilarStations()
-        }
+    // Only for the section that shows them; most station changes ask nobody (HomeSimilarController).
+    LaunchedEffect(currentStation?.uuid, appSettings.homeShowDiscover) {
+        if (currentStation != null && appSettings.homeShowDiscover) viewModel.loadSimilarStationsFor(currentStation)
     }
 
     val hasData = uiState.recentStations.isNotEmpty() ||
@@ -176,7 +173,7 @@ private fun HomeContent(
     currentStation: Station?,
     isPlaying: Boolean,
     isConnecting: Boolean,
-    similarStations: List<Station>,
+    similarStations: HomeSimilar,
     onStationClick: (Station) -> Unit,
     onViewAllFavorites: () -> Unit,
     onNavigateToBrowse: (String) -> Unit,
@@ -323,15 +320,18 @@ private fun HomeContent(
         }
 
         if (settings.homeShowDiscover) {
-            val showSimilar = currentStation != null && similarStations.isNotEmpty()
-            val stations = if (showSimilar) similarStations else discoverStations
+            // The list may stem from an earlier station and then contain the current one.
+            val suggestions = similarStations.stations.filter { it.uuid != currentStation?.uuid }
+            val source = similarStations.source.takeIf { currentStation != null && suggestions.isNotEmpty() }
+            val stations = if (source != null) suggestions else discoverStations
             if (stations.isNotEmpty()) {
                 item(key = "discover_title") {
                     SectionTitle(
-                        title = if (showSimilar) {
-                            stringResource(R.string.home_section_similar_because, currentStation.name)
-                        } else {
-                            stringResource(R.string.home_section_discover)
+                        title = when {
+                            source == null -> stringResource(R.string.home_section_discover)
+                            source.uuid == currentStation?.uuid ->
+                                stringResource(R.string.home_section_similar_because, source.name)
+                            else -> stringResource(R.string.home_section_similar_because_earlier, source.name)
                         },
                     )
                 }
