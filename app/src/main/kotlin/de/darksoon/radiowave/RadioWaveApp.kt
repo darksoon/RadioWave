@@ -176,8 +176,8 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
-        // Read before anything below leaves its own traces on the device.
-        InstalledApp.read(this)?.let { app -> applicationScope.launch { whatsNew.onAppStart(app) } }
+        // Read before anything below leaves its own traces on the device; used further down.
+        val installedApp = InstalledApp.read(this)
         // Here and not later in the background: must be done before an alarm that started
         // this process sets its own volume.
         AlarmVolumeStore.restoreLeftover(this)
@@ -189,6 +189,8 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
         // cache. Must stay after applyPersistedLanguage(): the first DataStore access
         // runs the SharedPreferences migration, which deletes the legacy file it reads.
         applicationScope.launch { settingsRepository.warmUpInitialSnapshot() }
+        // Reads the settings as well, so not before applyPersistedLanguage() either.
+        installedApp?.let { app -> applicationScope.launch { whatsNew.onAppStart(app) } }
         // What an earlier process left behind after a crash; the app asks before sending it.
         crashReports.start(applicationScope)
         // Homepage logos switched off: forget the results and drop the cached logos.

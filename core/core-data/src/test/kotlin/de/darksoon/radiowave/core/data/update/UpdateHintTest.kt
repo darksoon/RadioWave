@@ -8,8 +8,12 @@ import de.darksoon.radiowave.core.data.repository.AppSettingsState
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -35,7 +39,7 @@ class UpdateHintTest {
     )
 
     @Test fun `closed for this version, back for the next one`() = runTest {
-        val updates = AppUpdates(source, store(), settings)
+        val updates = AppUpdates(source, store(), settings, backgroundScope)
         val first = AvailableUpdate("1.0.26")
         assertNull(updates.hint.first())
         source.update.value = first
@@ -51,8 +55,43 @@ class UpdateHintTest {
         assertEquals("1.0.27", updates.hint.first()?.id)
     }
 
+    @Test fun `closed while loading or ready - back when the app is opened again`() = runTest {
+        val updates = AppUpdates(source, store(), settings, backgroundScope)
+        for (phase in listOf(AvailableUpdate.Phase.LOADING, AvailableUpdate.Phase.READY)) {
+            val update = AvailableUpdate("42", phase)
+            source.update.value = update
+            assertEquals(update, updates.hint.first())
+            updates.dismiss(update)
+            assertNull(updates.hint.first())
+            // Looking again, e.g. after turning the device, does not bring it back.
+            updates.refresh()
+            assertNull(updates.hint.first())
+            updates.onAppLeft()
+            assertEquals(update, updates.hint.first())
+        }
+    }
+
+    @Test fun `leaving the app does not bring back a version the user does not want`() = runTest {
+        val updates = AppUpdates(source, store(), settings, backgroundScope)
+        source.update.value = AvailableUpdate("42")
+        updates.dismiss(AvailableUpdate("42"))
+        updates.onAppLeft()
+        assertNull(updates.hint.first())
+    }
+
+    @Test fun `an answer that arrives after leaving the app is kept`() = runTest {
+        val updates = AppUpdates(source, store(), settings, backgroundScope)
+        val answer = CompletableDeferred<AvailableUpdate>()
+        source.answer = answer
+        val caller = launch { updates.refresh() }
+        source.asked.await()
+        caller.cancelAndJoin()
+        answer.complete(AvailableUpdate("1.0.26"))
+        assertEquals("1.0.26", updates.hint.filterNotNull().first().id)
+    }
+
     @Test fun `turned off - no hint and nobody is asked`() = runTest {
-        val updates = AppUpdates(source, store(), settings)
+        val updates = AppUpdates(source, store(), settings, backgroundScope)
         source.update.value = AvailableUpdate("1.0.26")
         settings.data.value = AppSettingsState(updateHints = false)
         updates.refresh()
@@ -67,7 +106,7 @@ class UpdateHintTest {
 
     @Test fun `a failing source stays silent`() = runTest {
         source.error = IOException("no Play Store")
-        AppUpdates(source, store(), settings).refresh()
+        AppUpdates(source, store(), settings, backgroundScope).refresh()
         assertEquals(1, source.refreshes)
     }
 
@@ -85,10 +124,14 @@ internal class FakeSource : UpdateSource {
     override val update = MutableStateFlow<AvailableUpdate?>(null)
     var refreshes = 0
     var error: Exception? = null
+    val asked = CompletableDeferred<Unit>()
+    var answer: CompletableDeferred<AvailableUpdate>? = null
 
     override suspend fun refresh() {
         refreshes++
         error?.let { throw it }
+        asked.complete(Unit)
+        answer?.let { update.value = it.await() }
     }
 
     override suspend fun start(activity: Activity) = Unit
