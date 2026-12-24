@@ -5,8 +5,6 @@
          PlaybackForegroundService — DefaultMediaNotificationProvider renders the
          button labels and status text from the session/player itself. -->
     <string name="notification_channel_name">Radio playback</string>
-    <string name="player_error_unknown">Unknown error</string>
-    <string name="player_error_audio_focus_unavailable">Audio focus not available</string>
     <!-- Radio alarm that did not ring (MissedAlarms). -->
     <string name="alarm_missed_channel_name">Missed alarm</string>
     <string name="alarm_missed_title">Radio alarm did not ring</string>
@@ -17,9 +15,9 @@
     <string name="alarm_missed_device_off">Your alarm at %1$s did not ring because the phone was off or restarting.</string>
     <!-- Name of the notification listener in the system list of apps with notification access. -->
     <string name="now_playing_listener_label">RadioWave song recognition (Pixel “Now Playing”)</string>
-    <!-- Programme reminders (ReminderNotices). -->
-    <string name="program_reminder_channel_name">Programme reminders</string>
-    <string name="program_reminder_channel_description">Reminders you set for programmes</string>
+    <!-- Program reminders (ReminderNotices). -->
+    <string name="program_reminder_channel_name">Program reminders</string>
+    <string name="program_reminder_channel_description">Reminders you set for programs</string>
     <!-- %1$s time, %2$s station -->
     <string name="program_reminder_text">%1$s · %2$s</string>
     <string name="program_reminder_text_plain">Your reminder for %1$s</string>

@@ -9,12 +9,14 @@ All notable changes to this project will be documented in this file.
 - Search: country, genre and sort order are chips below the search field; they combine freely with the search text and can be removed one by one.
 - Search: a station listed in several qualities is one line; the arrow (or a long press) lets you choose the quality. The chosen stream plays exactly as picked, whatever the quality setting, and stays the choice for that station until the app is closed; another stream is only used if it fails. A choice made on Wi-Fi does not raise your mobile data use later.
 - Search: when a search finds only a few stations, similar ones are suggested below the results.
-- Programme reminders: “Remind me” in the player and in the ⋮ menu of a favourite sets a reminder for a station with a name, a time and weekdays (or once), e.g. Friday 8 pm. At that time an ordinary notification appears; “Listen now” starts the station, also when the app is closed, and follows the usual rules (Wi-Fi only, stream quality). Nothing rings or plays by itself. Settings → “Programme reminders” lists all of them to switch on or off, edit and delete. They survive restarts, updates and clock, time zone and daylight saving changes, and RadioWave sends none of them over the internet. A one-time reminder that could not be shown is marked as missed. If you allowed “Alarms & reminders” for the radio alarm they come on time; otherwise Android may deliver them a little late, and the app says so.
+- Program reminders: “Remind me” in the player and in the ⋮ menu of a favourite sets a reminder for a station with a name, a time and weekdays (or once), e.g. Friday 8 pm. At that time an ordinary notification appears; “Listen now” starts the station, also when the app is closed, and follows the usual rules (Wi-Fi only, stream quality). Nothing rings or plays by itself. Settings → “Program reminders” lists all of them to switch on or off, edit and delete. They survive restarts, updates and clock, time zone and daylight saving changes, and RadioWave sends none of them over the internet. A one-time reminder that could not be shown is marked as missed. If you allowed “Alarms & reminders” for the radio alarm they come on time; otherwise Android may deliver them a little late, and the app says so.
 - Listening statistics (Settings → Privacy & data, or “Statistics” next to “Recently played” on Home; off by default): how long you listened this week, month, year and in total, your top stations, the songs and artists you heard most, and your listening time per weekday. Only time with sound counts, also in the background, in Android Auto and with the radio alarm; podcasts and casting are not included. RadioWave never sends it anywhere, and it is not part of the favourites backup. “Share summary” creates a text only when you tap it, turning it off stops counting at once, and “Delete all” removes everything. After about 13 months songs are deleted and listening times are merged per month and weekday.
 - Bookmark button to save the current song without opening the app: in the media notification, on the lock screen and in Android Auto. Filled when the song is already saved; another tap removes it. Only shown for a real song, not for podcasts or a bare station name; previous, play and next keep their places. You can turn it off for the notification (Settings → Appearance & controls, “Save song” button); Android Auto always shows it together with previous and next, and while a car is connected so does the notification.
 - Choose your music app for the song search (Settings → Appearance & controls): Spotify (default, as before), YouTube Music, Deezer, Apple Music or Amazon Music. The button in the player and next to saved and recently played songs opens the search there; nothing is sent before you tap.
 - Saved songs: save the list as a CSV file for transfer services like TuneMyMusic or Soundiiz, or share it as text. The file is written on the device to the place you pick.
 - The favorites backup now includes your saved songs. Importing adds them to the ones you have; older backups and older app versions keep working with each other's files.
+- Privacy policy: linked in the settings under “Privacy & data” and “About”.
+- Favorites: after removing one, “Undo” brings it back to its place and folder.
 
 ### Changed
 - Search with the locally stored directory: genre and country now cover the whole directory instead of a random part of it, popular stations and those of your country come first, and a cut off list says so (“Over 200 stations”).
@@ -26,6 +28,9 @@ All notable changes to this project will be documented in this file.
 - “Similar stations” in the player is now a button that opens a list; the player looks nothing up before you tap it. Suggestions are ranked by shared genres (meaningless tags such as “radio” or “music” are ignored), then language, country and popularity; other entries of the same station are left out, and your setting for insecure streams applies. With the offline directory enabled the list comes from the device. You can add suggestions to your favourites right in the list; own stations without a genre get an explanation instead of an empty space. Country names appear in the app language.
 - “Because you're listening to …” on Home keeps its suggestions for half an hour instead of asking the station directory at every station change.
 - Saved songs: up to 2,000 instead of 100. When the list is full, RadioWave tells you and does not save the new song; before, the oldest one was dropped silently.
+- Player: the playback buttons stay completely visible in landscape and with large text; the rest scrolls. “Share” and “Add to home screen” moved to the ⋮ menu.
+- Podcast charts and search: the country comes only from the region in your system language settings, no longer from the mobile network or SIM.
+- Clearer messages instead of technical ones when a station or the home screen can't be loaded, and consistent words throughout the app.
 
 ### Fixed
 - Quality setting and fallback streams: of two different stations with the same name in one country (“KISS FM”), the app could play the other one. It now only switches between streams that provably belong to the same station, and otherwise keeps the stored one.
@@ -33,6 +38,9 @@ All notable changes to this project will be documented in this file.
 - Backups: exporting favorites or the podcast list over an existing, longer file could leave its old end in the file and make the backup unreadable.
 - Saved songs: a list that can no longer be read can be deleted, after which saving works again.
 - Podcast downloads: a download queued right after the app started could lose its partial file to the cleanup of the download folder that runs at start.
+- Light theme: unreadable white text in the sleep timer, the empty Favorites tab and other places.
+- Introduction: usable in landscape and with large text, and the back key works.
+- Accessibility: the heart on favorite cards has a description, and the Cast button is large enough to hit.
 
 ## [1.0.24] - 2026-12-21
 

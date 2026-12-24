@@ -52,11 +52,16 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -118,8 +123,8 @@ fun FavoritesScreen(
 
     when {
         uiState.isLoading -> FavoritesSkeletonLoader(modifier = modifier)
-        uiState.error != null -> ErrorState(
-            message = uiState.error ?: stringResource(R.string.favorites_unknown_error),
+        uiState.hasError -> ErrorState(
+            message = stringResource(R.string.favorites_error_load),
             onRetry = { viewModel.retry() },
             modifier = modifier,
         )
@@ -151,7 +156,8 @@ fun FavoritesScreen(
                 if (confirmRemove || carLayout) {
                     pendingUnfavoriteUuid = station.uuid
                 } else {
-                    viewModel.toggleFavorite(station)
+                    // Without a question first: at least a way back.
+                    viewModel.removeFavorite(station)
                 }
             },
             onMoveFavoriteUp = viewModel::moveFavoriteUp,
@@ -162,6 +168,13 @@ fun FavoritesScreen(
             modifier = modifier,
         )
     }
+
+    val removed by viewModel.removedFavorite.collectAsStateWithLifecycle()
+    UndoRemoveSnackbar(
+        removed = removed,
+        onUndo = viewModel::undoRemove,
+        onDone = viewModel::forgetRemoved,
+    )
 
     val stationToUnfavorite = uiState.stations.firstOrNull { it.uuid == pendingUnfavoriteUuid }
     if (stationToUnfavorite != null) {
@@ -176,7 +189,7 @@ fun FavoritesScreen(
                     viewModel.toggleFavorite(stationToUnfavorite)
                     pendingUnfavoriteUuid = null
                 }) {
-                    Text(stringResource(R.string.favorites_confirm_remove_yes), color = Color(0xFFFF5A7A))
+                    Text(stringResource(R.string.favorites_confirm_remove_yes), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
@@ -200,7 +213,7 @@ fun FavoritesScreen(
                     viewModel.deleteCustomStation(stationToDelete)
                     pendingDeleteCustomUuid = null
                 }) {
-                    Text(stringResource(R.string.favorites_confirm_delete_custom_yes), color = Color(0xFFFF5A7A))
+                    Text(stringResource(R.string.favorites_confirm_delete_custom_yes), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
@@ -262,6 +275,22 @@ fun FavoritesScreen(
         },
         onDismissAssign = { assignFolderUuid = null },
     )
+}
+
+/** "… removed from favorites – Undo", above the mini player. */
+@Composable
+private fun UndoRemoveSnackbar(removed: RemovedFavorite?, onUndo: (RemovedFavorite) -> Unit, onDone: (RemovedFavorite) -> Unit) {
+    val hostState = remember { SnackbarHostState() }
+    val message = removed?.let { stringResource(R.string.favorites_removed, it.station.name) }
+    val undoLabel = stringResource(R.string.favorites_undo)
+    LaunchedEffect(removed) {
+        if (removed == null || message == null) return@LaunchedEffect
+        val result = hostState.showSnackbar(message, actionLabel = undoLabel, duration = SnackbarDuration.Long)
+        if (result == SnackbarResult.ActionPerformed) onUndo(removed) else onDone(removed)
+    }
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        SnackbarHost(hostState = hostState, modifier = Modifier.padding(bottom = 104.dp))
+    }
 }
 
 @Composable
@@ -442,7 +471,7 @@ private fun FavoritesContent(
                 Text(
                     text = stringResource(R.string.favorites_custom_section_title),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White.copy(alpha = 0.85f),
+                    color = MaterialTheme.colorScheme.onBackground,
                 )
                 Surface(
                     onClick = onAddCustomStation,
@@ -457,13 +486,12 @@ private fun FavoritesContent(
                         Icon(
                             imageVector = Icons.Filled.Add,
                             contentDescription = null,
-                            tint = RadioAccent,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(14.dp),
                         )
                         Text(
                             text = stringResource(R.string.favorites_add_custom_station),
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            // Text primary, Icon bleibt RadioAccent.
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(start = 4.dp),
                         )
@@ -752,7 +780,7 @@ private fun FavoriteStationCard(
                                 if (isActive && isAudioPlaying) R.string.favorites_cd_pause
                                 else R.string.favorites_cd_play,
                             ),
-                            tint = RadioAccent,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.fillMaxSize().padding(7.dp),
                         )
                     }
@@ -767,7 +795,9 @@ private fun FavoriteStationCard(
                         Icon(
                             imageVector = if (isCustom) Icons.Filled.Delete else Icons.Filled.Favorite,
                             contentDescription = if (isCustom)
-                                stringResource(R.string.favorites_delete_custom_station) else null,
+                                stringResource(R.string.favorites_cd_delete, station.name)
+                            else
+                                stringResource(R.string.favorites_cd_remove, station.name),
                             // Tint colorScheme.primary statt 0xFFFF5A7A.
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.fillMaxSize().padding(6.dp),
@@ -786,7 +816,7 @@ private fun FavoriteStationCard(
                     Text(
                         text = "▶",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
                     )
                 }
@@ -876,7 +906,7 @@ private fun EmptyFavorites(onAddCustom: () -> Unit, modifier: Modifier = Modifie
                     Icon(
                         imageVector = Icons.Outlined.FavoriteBorder,
                         contentDescription = null,
-                        tint = RadioAccent,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(32.dp),
                     )
                 }
@@ -885,14 +915,14 @@ private fun EmptyFavorites(onAddCustom: () -> Unit, modifier: Modifier = Modifie
             Text(
                 text = stringResource(R.string.favorites_empty_title),
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onBackground,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = stringResource(R.string.favorites_empty_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.55f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(24.dp))
@@ -909,13 +939,12 @@ private fun EmptyFavorites(onAddCustom: () -> Unit, modifier: Modifier = Modifie
                     Icon(
                         Icons.Filled.Add,
                         contentDescription = stringResource(R.string.favorites_cd_add),
-                        tint = RadioAccent,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
                         text = stringResource(R.string.favorites_add_custom_station),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        // Text primary, Icon bleibt RadioAccent.
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(start = 8.dp),
                     )
@@ -942,7 +971,7 @@ private fun EmptyFolderHint(modifier: Modifier = Modifier) {
             Icon(
                 imageVector = Icons.Outlined.FolderOpen,
                 contentDescription = null,
-                tint = RadioAccent,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(28.dp),
             )
         }

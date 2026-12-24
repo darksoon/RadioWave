@@ -28,7 +28,7 @@
     <string name="podcasts_refresh_result">Updated %1$d podcasts, %2$d failed.</string>
 
     <string name="podcasts_search_hint">Podcast name or topic</string>
-    <string name="podcasts_search_note">The search uses Apple’s public podcast directory (iTunes). Your search term and your country are sent.</string>
+    <string name="podcasts_search_note">The search uses Apple’s public podcast directory (iTunes). Your search term and the country from your Android settings are sent.</string>
     <string name="podcasts_search_error">Search failed. Check your internet connection.</string>
     <string name="podcasts_search_no_results">No podcasts found.</string>
     <string name="podcasts_subscribe">Follow</string>

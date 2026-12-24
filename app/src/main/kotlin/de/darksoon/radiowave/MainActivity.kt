@@ -30,7 +30,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +42,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -107,6 +110,7 @@ import de.darksoon.radiowave.core.model.AppSettings
 import de.darksoon.radiowave.core.model.PlayerState
 import de.darksoon.radiowave.core.player.MissedAlarms
 import de.darksoon.radiowave.core.ui.components.AmbientBackground
+import de.darksoon.radiowave.core.ui.theme.AlwaysDarkTheme
 import de.darksoon.radiowave.core.ui.theme.DarkBackground
 import de.darksoon.radiowave.core.ui.theme.RadioWaveTheme
 import de.darksoon.radiowave.feature.browse.BROWSE_ROUTE
@@ -360,9 +364,10 @@ private fun OnboardingDialog(
     val isLast = safeStep >= steps.lastIndex
 
     Dialog(
-        onDismissRequest = { },
+        // Back key: one step back; on the first step like "Skip".
+        onDismissRequest = { if (safeStep > 0) onStepChange(safeStep - 1) else onSkip() },
         properties = DialogProperties(
-            dismissOnBackPress = false,
+            dismissOnBackPress = true,
             dismissOnClickOutside = false,
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
@@ -401,7 +406,17 @@ private fun OnboardingDialog(
                     .padding(horizontal = 32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Spacer(modifier = Modifier.weight(1f))
+                // Everything but the buttons scrolls, so they stay reachable in landscape and with
+                // large text.
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
 
                 // Icon with glowing circle
                 Box(contentAlignment = Alignment.Center) {
@@ -503,8 +518,7 @@ private fun OnboardingDialog(
                         )
                     }
                 }
-
-                Spacer(modifier = Modifier.weight(1f))
+                }
 
                 // Page dots
                 Row(
@@ -524,14 +538,14 @@ private fun OnboardingDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(32.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 // Primary button
                 Button(
                     onClick = { if (isLast) onFinish() else onStepChange(safeStep + 1) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp),
+                        .heightIn(min = 56.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                         containerColor = content.accentColor,
@@ -548,7 +562,7 @@ private fun OnboardingDialog(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 // Skip / Back row
                 Row(
@@ -576,7 +590,7 @@ private fun OnboardingDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(8.dp))
             }
             }
         }
@@ -906,13 +920,15 @@ fun RadioWaveMainScreen(
                     }
                     podcastsGraph(navController)
                     composable(CAR_MODE_ROUTE) {
-                        CarModeScreen(
-                            homeViewModel = homeViewModel,
-                            playerState = effectivePlayerState,
-                            onPlayPauseClick = handlePlayPause,
-                            onStationClick = { station -> homeViewModel.playStation(station) },
-                            onClose = { navController.popBackStack() },
-                        )
+                        AlwaysDarkTheme {
+                            CarModeScreen(
+                                homeViewModel = homeViewModel,
+                                playerState = effectivePlayerState,
+                                onPlayPauseClick = handlePlayPause,
+                                onStationClick = { station -> homeViewModel.playStation(station) },
+                                onClose = { navController.popBackStack() },
+                            )
+                        }
                     }
                 }
             }
@@ -970,76 +986,80 @@ fun RadioWaveMainScreen(
                         decorFitsSystemWindows = false,
                     ),
                 ) {
-                    PlayerScreen(
-                        playerState = effectivePlayerState,
-                        isFavorite = isCurrentFavorite,
-                        isCasting = isCasting,
-                        onFavoriteClick = {
-                            currentStation.let { station ->
-                                val willBeFavorite = !isCurrentFavorite
-                                homeViewModel.toggleFavorite(station)
-                                if (showQuickToasts) {
-                                    val message = if (willBeFavorite) favoriteAddedText else favoriteRemovedText
-                                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    AlwaysDarkTheme {
+                        PlayerScreen(
+                            playerState = effectivePlayerState,
+                            isFavorite = isCurrentFavorite,
+                            isCasting = isCasting,
+                            onFavoriteClick = {
+                                currentStation.let { station ->
+                                    val willBeFavorite = !isCurrentFavorite
+                                    homeViewModel.toggleFavorite(station)
+                                    if (showQuickToasts) {
+                                        val message = if (willBeFavorite) favoriteAddedText else favoriteRemovedText
+                                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                    }
                                 }
-                            }
-                        },
-                        onPlayPauseClick = handlePlayPause,
-                        onPreviousStationClick = { homeViewModel.playPreviousStation() },
-                        onVolumeToggle = { homeViewModel.toggleMute() },
-                        onRandomStationClick = { homeViewModel.playRandomStation() },
-                        onSimilarStationClick = { station -> homeViewModel.playStation(station) },
-                        favoriteStationIds = favoriteStationIds,
-                        onSimilarFavoriteClick = { station -> homeViewModel.toggleFavorite(station) },
-                        onPreviousFavoriteClick = if (isCurrentFavorite && favoriteStationIds.size > 1) {
-                            { homeViewModel.playAdjacentFavorite(-1) }
-                        } else {
-                            null
-                        },
-                        // Hidden when the only favorite is already playing — nothing to skip to.
-                        onNextFavoriteClick = if (favoriteStationIds.size > (if (isCurrentFavorite) 1 else 0)) {
-                            { homeViewModel.playAdjacentFavorite(+1) }
-                        } else {
-                            null
-                        },
-                        onSleepTimerClick = { minutes ->
-                            homeViewModel.setSleepTimer(minutes)
-                        },
-                        onSleepTimerExtend = { homeViewModel.extendSleepTimer(15) },
-                        sleepTimerEndsAtElapsedMs = sleepTimerEndsAtElapsedMs,
-                        sleepTimerMode = sleepTimerMode,
-                        onSleepTimerUntilTrackEnd = {
-                            if (!homeViewModel.setSleepTimerUntilTrackEnd()) {
-                                Toast.makeText(context, sleepTrackEndUnavailableText, Toast.LENGTH_LONG).show()
-                            }
-                        },
-                        onDismiss = { showFullscreenPlayer = false },
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                            },
+                            onPlayPauseClick = handlePlayPause,
+                            onPreviousStationClick = { homeViewModel.playPreviousStation() },
+                            onVolumeToggle = { homeViewModel.toggleMute() },
+                            onRandomStationClick = { homeViewModel.playRandomStation() },
+                            onSimilarStationClick = { station -> homeViewModel.playStation(station) },
+                            favoriteStationIds = favoriteStationIds,
+                            onSimilarFavoriteClick = { station -> homeViewModel.toggleFavorite(station) },
+                            onPreviousFavoriteClick = if (isCurrentFavorite && favoriteStationIds.size > 1) {
+                                { homeViewModel.playAdjacentFavorite(-1) }
+                            } else {
+                                null
+                            },
+                            // Hidden when the only favorite is already playing — nothing to skip to.
+                            onNextFavoriteClick = if (favoriteStationIds.size > (if (isCurrentFavorite) 1 else 0)) {
+                                { homeViewModel.playAdjacentFavorite(+1) }
+                            } else {
+                                null
+                            },
+                            onSleepTimerClick = { minutes ->
+                                homeViewModel.setSleepTimer(minutes)
+                            },
+                            onSleepTimerExtend = { homeViewModel.extendSleepTimer(15) },
+                            sleepTimerEndsAtElapsedMs = sleepTimerEndsAtElapsedMs,
+                            sleepTimerMode = sleepTimerMode,
+                            onSleepTimerUntilTrackEnd = {
+                                if (!homeViewModel.setSleepTimerUntilTrackEnd()) {
+                                    Toast.makeText(context, sleepTrackEndUnavailableText, Toast.LENGTH_LONG).show()
+                                }
+                            },
+                            onDismiss = { showFullscreenPlayer = false },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
 
             if (showOnboarding) {
                 var onboardingMirrorOptIn by remember { mutableStateOf(false) }
-                OnboardingDialog(
-                    step = onboardingStep,
-                    onStepChange = { onboardingStep = it },
-                    onSkip = {
-                        homeViewModel.setFirstRunOnboardingDone()
-                        showOnboarding = false
-                        onboardingStep = 0
-                    },
-                    onFinish = {
-                        if (onboardingMirrorOptIn) {
-                            homeViewModel.enableStationMirror()
-                        }
-                        homeViewModel.setFirstRunOnboardingDone()
-                        showOnboarding = false
-                        onboardingStep = 0
-                    },
-                    mirrorOptIn = onboardingMirrorOptIn,
-                    onMirrorOptInChange = { onboardingMirrorOptIn = it },
-                )
+                AlwaysDarkTheme {
+                    OnboardingDialog(
+                        step = onboardingStep,
+                        onStepChange = { onboardingStep = it },
+                        onSkip = {
+                            homeViewModel.setFirstRunOnboardingDone()
+                            showOnboarding = false
+                            onboardingStep = 0
+                        },
+                        onFinish = {
+                            if (onboardingMirrorOptIn) {
+                                homeViewModel.enableStationMirror()
+                            }
+                            homeViewModel.setFirstRunOnboardingDone()
+                            showOnboarding = false
+                            onboardingStep = 0
+                        },
+                        mirrorOptIn = onboardingMirrorOptIn,
+                        onMirrorOptInChange = { onboardingMirrorOptIn = it },
+                    )
+                }
             }
         }
     }

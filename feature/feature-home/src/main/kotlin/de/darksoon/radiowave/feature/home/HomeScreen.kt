@@ -341,11 +341,11 @@ private fun HomeContent(
             }
         }
 
-        if (uiState.error != null) {
+        if (uiState.hasError) {
             item(key = "load_error") {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Text(
-                        text = uiState.error,
+                        text = stringResource(R.string.home_error_load),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     TextButton(onClick = onRetry) {
@@ -796,7 +796,7 @@ private fun FavoriteStationTile(
                 .clip(RoundedCornerShape(16.dp))
                 .border(
                     width = if (isActive) 1.5.dp else 1.dp,
-                    color = if (isActive) RadioAccent.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.18f),
+                    color = if (isActive) RadioAccent.copy(alpha = 0.75f) else MaterialTheme.colorScheme.outlineVariant,
                     shape = RoundedCornerShape(16.dp),
                 ),
         ) {

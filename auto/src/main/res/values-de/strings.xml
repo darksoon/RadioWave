@@ -5,20 +5,20 @@
     <string name="auto_quick_access">Schnellzugriff</string>
     <string name="auto_discover">Entdecken</string>
     <string name="auto_genres">Genres</string>
-    <string name="auto_no_results_for">Keine Treffer fuer "%1$s"</string>
-    <string name="auto_no_stations_available">Keine Sender verfuegbar</string>
-    <string name="auto_no_genres_available">Keine Genres verfuegbar</string>
-    <string name="auto_network_error">Laden fehlgeschlagen — Verbindung pruefen</string>
+    <string name="auto_no_results_for">Keine Treffer für "%1$s"</string>
+    <string name="auto_no_stations_available">Keine Sender verfügbar</string>
+    <string name="auto_no_genres_available">Keine Genres verfügbar</string>
+    <string name="auto_network_error">Laden fehlgeschlagen — Verbindung prüfen</string>
     <string name="auto_live_stream">Live-Stream</string>
     <string name="auto_last_station">Letzter Sender</string>
     <string name="auto_previous">Vorheriger Sender</string>
-    <string name="auto_next">Naechster Sender</string>
+    <string name="auto_next">Nächster Sender</string>
     <!-- Bookmark button in the notification and Android Auto; %1$s = "Artist – Title" -->
     <string name="auto_song_save">„%1$s“ merken</string>
     <string name="auto_song_remove">„%1$s“ aus den gemerkten Titeln entfernen</string>
     <string name="auto_saved_songs_full">Deine Liste der gemerkten Titel ist voll (%1$d). Lösche zuerst Titel in RadioWave.</string>
-    <string name="auto_continue_listening">▶ Weiter hoeren: %1$s</string>
-    <string name="auto_surprise_me">🎲 Ueberrasch mich: %1$s</string>
+    <string name="auto_continue_listening">▶ Weiterhören: %1$s</string>
+    <string name="auto_surprise_me">🎲 Überrasch mich: %1$s</string>
     <!-- Home-screen widget start requests (WidgetPlaybackRequests) -->
     <string name="auto_widget_starting">Sender wird gestartet…</string>
     <string name="auto_widget_wifi_only">Nur WLAN – mobile Daten sind aus. Verbinde dich mit einem WLAN oder erlaube mobile Daten in den Einstellungen.</string>

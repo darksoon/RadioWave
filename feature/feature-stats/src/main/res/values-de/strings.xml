@@ -2,7 +2,7 @@
 <resources>
     <string name="stats_title">Hörstatistik</string>
     <string name="stats_back">Zurück</string>
-    <string name="stats_intro">Sieh, wie lange du Radio hörst, welche Sender du am liebsten magst und welche Lieder du oft hörst.</string>
+    <string name="stats_intro">Sieh, wie lange du Radio hörst, welche Sender du am liebsten magst und welche Titel du oft hörst.</string>
     <string name="stats_local_only">RadioWave schickt nichts davon ins Internet.</string>
     <string name="stats_enable">Einschalten</string>
     <string name="stats_switch">Hörzeit zählen</string>
@@ -14,7 +14,7 @@
     <string name="stats_weekdays">Nach Wochentag</string>
     <string name="stats_weekday_value">%1$s: %2$s</string>
     <string name="stats_top_stations">Top-Sender</string>
-    <string name="stats_top_songs">Meistgehörte Lieder</string>
+    <string name="stats_top_songs">Meistgehörte Titel</string>
     <string name="stats_top_artists">Meistgehörte Interpreten</string>
     <plurals name="stats_plays">
         <item quantity="one">%1$d-mal</item>
@@ -25,10 +25,10 @@
     <string name="stats_under_a_minute">unter 1 Min.</string>
     <string name="stats_empty">Hier ist noch nichts. Deine Hörzeit erscheint ein paar Minuten, nachdem du einen Sender gestartet hast.</string>
     <string name="stats_empty_off">In diesem Zeitraum wurde nichts gezählt.</string>
-    <string name="stats_footer">Gezählt wird Radio, das auf diesem Gerät läuft, auch im Auto und beim Wecker. Podcasts und Streamen auf andere Geräte zählen nicht. Lieder stammen aus den Titeln, die die Sender mitschicken, und werden nach etwa 13 Monaten gelöscht.</string>
+    <string name="stats_footer">Gezählt wird Radio, das auf diesem Gerät läuft, auch im Auto und beim Wecker. Podcasts und Streamen auf andere Geräte zählen nicht. Die Titel schicken die Sender mit; sie werden nach etwa 13 Monaten gelöscht.</string>
     <string name="stats_clear">Alles löschen</string>
     <string name="stats_clear_title">Hörstatistik löschen?</string>
-    <string name="stats_clear_body">Alle Hörzeiten, Lieder und Interpreten der Statistik werden gelöscht. Das lässt sich nicht rückgängig machen.</string>
+    <string name="stats_clear_body">Alle Hörzeiten, Titel und Interpreten der Statistik werden gelöscht. Das lässt sich nicht rückgängig machen.</string>
     <string name="stats_cancel">Abbrechen</string>
     <string name="stats_share">Zusammenfassung teilen</string>
     <string name="stats_share_week">Meine Radiozeit diese Woche: %1$s</string>

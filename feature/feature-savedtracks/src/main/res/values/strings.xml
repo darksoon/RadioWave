@@ -11,7 +11,7 @@
     <string name="saved_tracks_save_cd">Save %1$s</string>
     <string name="saved_tracks_remove">Remove %1$s</string>
     <string name="saved_tracks_clear">Clear saved songs</string>
-    <string name="saved_tracks_clear_confirm">Delete all song bookmarks? Your station favourites stay unchanged.</string>
+    <string name="saved_tracks_clear_confirm">Delete all song bookmarks? Your station favorites stay unchanged.</string>
     <string name="saved_tracks_close">Close</string>
     <!-- Export (CSV file for playlist transfer services) and share as text -->
     <string name="saved_tracks_export">Save as file</string>
