@@ -47,6 +47,7 @@ All notable changes to this project will be documented in this file.
 - Radio alarm on Android 17: with the app closed and the screen locked, Android refused the station and only the alarm tone rang. The station now plays as an alarm sound there, at the phone's alarm volume instead of the media volume, until you pause it or open the app. Older Android versions work as before.
 - Radio alarm: the message above the alarm tone gives the real reason; “could not be reached” only appears when that is true. A volume the alarm had set comes back even if Android ended the app during the alarm.
 - Widget, tile, shortcuts and “Listen now” of a reminder say so when a station can't be started, instead of doing nothing.
+- Opening the app in different ways (icon, shortcut, voice search, notification) could stack several copies of it and use more and more memory; there is only one now. Turning the phone or opening the app from the recent apps no longer repeats a shortcut or voice request.
 - Player: the Cast button was black on the dark player when the phone uses light mode.
 - Station logos and podcast covers are loaded at the size they are shown, which saves a lot of memory in lists.
 - A damaged settings file no longer keeps the app from starting: settings start over with their defaults. Damaged saved songs or reminders are reported in the app instead of vanishing silently.
