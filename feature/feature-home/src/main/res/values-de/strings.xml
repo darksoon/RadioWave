@@ -7,10 +7,6 @@
     <string name="home_section_discover">Entdecken</string>
     <string name="home_section_similar_because_earlier">Weil du %1$s gehört hast</string>
     <string name="home_section_similar_because">Weil du %1$s hörst</string>
-    <string name="home_error_no_connection">Keine Internetverbindung oder DNS-Problem.</string>
-    <string name="home_error_timeout">Zeitüberschreitung. Bitte versuche es erneut.</string>
-    <string name="home_error_api">API-Fehler: %1$s</string>
-    <string name="home_error_unknown">Unbekannter Fehler</string>
     <string name="home_favorite_now_playing">Läuft gerade</string>
     <plurals name="home_favorites_show_all">
         <item quantity="one">Alle %1$d Favoriten anzeigen</item>
@@ -33,4 +29,5 @@
     <string name="home_save">Speichern</string>
     <string name="home_search_hint">Sender und Genres suchen</string>
     <string name="home_your_genres">Deine Genres</string>
+    <string name="home_error_load">Die Sender konnten nicht geladen werden. Prüfe deine Internetverbindung.</string>
 </resources>

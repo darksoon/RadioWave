@@ -1547,7 +1547,7 @@ class PlayerControllerImpl @Inject constructor(
         playbackLostRecoveryJob?.cancel()
         bufferingWatchdogJob?.cancel()
         exoPlayer?.playWhenReady = false
-        val mapped = mapPlayerError(error)
+        val mapped = PlayerErrors.map(error)
         _playerState.update {
             it.copy(
                 error = mapped,
@@ -1833,23 +1833,6 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
-    private fun mapPlayerError(error: PlaybackException): PlayerError {
-        return when (error.errorCode) {
-            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
-            PlaybackException.ERROR_CODE_IO_NO_PERMISSION,
-            PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
-            -> PlayerError.NetworkError
-
-            PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
-            PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE,
-            PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
-            -> PlayerError.StreamBroken
-
-            else -> PlayerError.Unknown(error.message ?: context.getString(R.string.player_error_unknown))
-        }
-    }
-
     private suspend fun handleAudioFocusChange(focusChange: Int) {
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS -> {
@@ -1904,7 +1887,7 @@ class PlayerControllerImpl @Inject constructor(
                 shouldResumeAfterAudioFocusGain = false
                 _playerState.update {
                     it.copy(
-                        error = PlayerError.Unknown(context.getString(R.string.player_error_audio_focus_unavailable)),
+                        error = PlayerError.AudioBusy,
                         isPlaying = false,
                         isLoading = false,
                         isBuffering = false,
@@ -2166,7 +2149,7 @@ class PlayerControllerImpl @Inject constructor(
             _playerState.update {
                 it.copy(
                     currentStation = station,
-                    error = PlayerError.Unknown(context.getString(R.string.player_error_audio_focus_unavailable)),
+                    error = PlayerError.AudioBusy,
                     isPlaying = false,
                     isLoading = false,
                     isBuffering = false,
@@ -2241,7 +2224,7 @@ class PlayerControllerImpl @Inject constructor(
                 if (focus == AudioFocusResult.FAILED) {
                     _playerState.update {
                         it.copy(
-                            error = PlayerError.Unknown(context.getString(R.string.player_error_audio_focus_unavailable)),
+                            error = PlayerError.AudioBusy,
                             isPlaying = false,
                             isLoading = false,
                             isBuffering = false,

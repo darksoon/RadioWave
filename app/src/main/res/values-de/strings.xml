@@ -6,32 +6,32 @@
     <string name="nav_favorites">Favoriten</string>
     <string name="nav_podcasts">Podcasts</string>
     <string name="nav_settings">Einstellungen</string>
-    <string name="toast_favorite_added">Zu Favoriten hinzugefuegt</string>
+    <string name="toast_favorite_added">Zu Favoriten hinzugefügt</string>
     <string name="toast_favorite_removed">Aus Favoriten entfernt</string>
     <string name="onboarding_step_welcome_title">Werbefreies Radio für jeden Tag</string>
     <string name="onboarding_step_welcome_body">RadioWave bringt dir schnelles Internetradio ohne Werbung, Konten oder Werbe-Tracker.</string>
     <string name="onboarding_step_search_title">Sender schnell finden</string>
     <string name="onboarding_step_search_body">Nutze die Suche, filtere nach Land oder Genre und speichere deine Favoriten für später.</string>
     <string name="onboarding_step_player_title">Wiedergabe läuft auch außerhalb der App</string>
-    <string name="onboarding_step_player_body">Nutze Miniplayer, Fullscreen-Player, Benachrichtigung und Lockscreen-Steuerung, um entspannt weiterzuhören.</string>
+    <string name="onboarding_step_player_body">Nutze Miniplayer, Vollbild-Player, Benachrichtigung und Sperrbildschirm, um entspannt weiterzuhören.</string>
     <string name="onboarding_step_auto_title">Android Auto bleibt unter deiner Kontrolle</string>
-    <string name="onboarding_step_auto_body">RadioWave unterstützt Android Auto, echte Sendernavigation mit Vor/Weiter und eine optionale sparsame Auto-Qualität in den Einstellungen.</string>
+    <string name="onboarding_step_auto_body">RadioWave unterstützt Android Auto, echte Sendernavigation mit Vor/Weiter und eine optionale sparsamere Qualität fürs Auto in den Einstellungen.</string>
     <string name="onboarding_skip">Überspringen</string>
     <string name="onboarding_back">Zurück</string>
     <string name="onboarding_next">Weiter</string>
     <string name="onboarding_finish">Fertig</string>
     <string name="shortcut_search_short">Suche</string>
-    <string name="shortcut_search_long">Sender-Suche oeffnen</string>
+    <string name="shortcut_search_long">Sendersuche öffnen</string>
     <string name="shortcut_favorites_short">Favoriten</string>
-    <string name="shortcut_favorites_long">Favoriten oeffnen</string>
+    <string name="shortcut_favorites_long">Favoriten öffnen</string>
     <string name="shortcut_player_short">Wiedergabe</string>
-    <string name="shortcut_player_long">Aktuelle Wiedergabe oeffnen</string>
+    <string name="shortcut_player_long">Aktuelle Wiedergabe öffnen</string>
     <string name="shortcut_settings_short">Einstellungen</string>
-    <string name="shortcut_settings_long">Einstellungen oeffnen</string>
-    <string name="shortcut_player_unavailable">Aktuell laeuft kein Stream</string>
+    <string name="shortcut_settings_long">Einstellungen öffnen</string>
+    <string name="shortcut_player_unavailable">Gerade läuft kein Sender</string>
     <string name="cast_load_failed">Das Cast-Gerät konnte diesen Sender nicht abspielen. Wiedergabe läuft auf dem Handy weiter – Sender erneut starten, um es noch einmal zu versuchen.</string>
     <string name="onboarding_step_mirror_title">Schnellere Suche, auch offline</string>
-    <string name="onboarding_step_mirror_body">RadioWave kann das komplette Senderverzeichnis (~15 MB, wöchentlich über WLAN aktualisiert) auf deinem Gerät speichern. Die Suche wird sofortig und tippfehlertolerant — und funktioniert auch, wenn der Verzeichnis-Server ausfällt. Jederzeit in den Einstellungen änderbar.</string>
+    <string name="onboarding_step_mirror_body">RadioWave kann das komplette Senderverzeichnis (~15 MB, wöchentlich über WLAN aktualisiert) auf deinem Gerät speichern. Die Suche reagiert sofort und verzeiht Tippfehler — und funktioniert auch, wenn der Verzeichnis-Server ausfällt. Jederzeit in den Einstellungen änderbar.</string>
     <string name="onboarding_mirror_opt_in_label">Verzeichnis lokal speichern</string>
 
     <!-- In-app car mode -->
@@ -48,7 +48,7 @@
     <string name="car_mode_title">Auto-Modus</string>
     <string name="car_mode_wifi_required">WLAN erforderlich</string>
     <string name="car_recent">Zuletzt gehört</string>
-    <string name="sleep_timer_track_end_unavailable">Der Sender liefert gerade keine Titel, deshalb kann der Sleep Timer nicht auf das Titelende warten.</string>
+    <string name="sleep_timer_track_end_unavailable">Der Sender liefert gerade keine Titel, deshalb kann der Einschlaftimer nicht auf das Titelende warten.</string>
     <!-- Voice search: "Hey Google, spiele … auf RadioWave" (MEDIA_PLAY_FROM_SEARCH) -->
     <string name="voice_no_station_for">Kein Sender für „%1$s“ gefunden</string>
     <string name="voice_nothing_to_resume">Noch kein Sender gehört – wähle einen Sender aus</string>

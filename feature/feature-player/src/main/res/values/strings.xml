@@ -14,18 +14,18 @@
     <string name="player_share_with_title">Now playing \"%1$s\" on %2$s — via RadioWave</string>
     <string name="player_share_with_track">Now playing \"%1$s – %2$s\" on %3$s — via RadioWave</string>
     <string name="player_sleep_timer">Sleep timer</string>
-    <string name="player_sleep_timer_active">Sleep in %1$s</string>
+    <string name="player_sleep_timer_active">Off in %1$s</string>
     <string name="player_sleep_timer_15m">15 minutes</string>
     <string name="player_sleep_timer_30m">30 minutes</string>
     <string name="player_sleep_timer_60m">60 minutes</string>
     <string name="player_sleep_timer_90m">90 minutes</string>
     <string name="player_sleep_timer_off">Turn off sleep timer</string>
-    <string name="player_sleep_timer_track_end">Until the end of the track (max. 20 min)</string>
-    <string name="player_sleep_timer_active_track_end">Sleep at the end of the track</string>
+    <string name="player_sleep_timer_track_end">Until the end of the song (max. 20 min)</string>
+    <string name="player_sleep_timer_active_track_end">Off at the end of the song</string>
     <string name="player_similar_stations">Similar Stations</string>
-    <string name="player_casting_to_tv">Playing on TV</string>
-    <string name="player_error_network">Connection lost — check your network</string>
-    <string name="player_error_stream_broken">Stream unavailable — try another station</string>
+    <string name="player_casting_to_tv">Playing on the Cast device</string>
+    <string name="player_error_network">No connection. Check your internet.</string>
+    <string name="player_error_stream_broken">This station is not available right now. Try again later or pick another one.</string>
     <string name="player_notice_silent_stream">This station is only sending silence right now. Try again later or pick another station.</string>
     <string name="player_error_retry">Retry</string>
     <string name="player_error_wifi_required_hint">Streaming over mobile data is turned off in Settings. Connect to Wi-Fi or allow mobile data, then tap Retry.</string>
@@ -42,8 +42,8 @@
     <string name="player_similar_no_info">Too little is known about this station to find similar ones.</string>
     <string name="player_similar_no_info_own">This is one of your own stations without a genre. RadioWave needs a genre to find similar ones.</string>
     <string name="player_similar_error">Similar stations could not be loaded. Check your connection.</string>
-    <string name="player_similar_favorite_add">Add %1$s to favourites</string>
-    <string name="player_similar_favorite_remove">Remove %1$s from favourites</string>
+    <string name="player_similar_favorite_add">Add %1$s to favorites</string>
+    <string name="player_similar_favorite_remove">Remove %1$s from favorites</string>
     <string name="player_cd_favorite_add">Add to favorites</string>
     <string name="player_cd_favorite_remove">Remove from favorites</string>
     <string name="player_cd_skip_previous">Previous station</string>
@@ -70,7 +70,7 @@
         <item quantity="one">%1$d minute</item>
         <item quantity="other">%1$d minutes</item>
     </plurals>
-    <string name="player_recent_songs">Recently played</string>
+    <string name="player_recent_songs">Recent songs</string>
     <string name="player_recent_songs_empty">No songs yet. Songs this station plays while you listen appear here.</string>
     <string name="player_recent_songs_disabled">Song history is turned off (Settings → Privacy &amp; data).</string>
     <string name="player_recent_songs_local_hint">Stored on your device, never sent anywhere: up to 200 songs per station for 30 days.</string>
@@ -78,4 +78,6 @@
     <string name="player_title_recognized">Recognized by Pixel “Now Playing”</string>
     <!-- Share text when the song was recognized by the phone (Pixel "Now Playing"), not sent by the station. -->
     <string name="player_share_recognized_track">I\'m listening to %3$s on RadioWave — my phone recognized \"%1$s – %2$s\"</string>
+    <string name="player_error_audio_busy">The audio is in use right now, for example by a call or another app. Try again in a moment.</string>
+    <string name="player_more_actions">More actions</string>
 </resources>

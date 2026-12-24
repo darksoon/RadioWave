@@ -7,10 +7,6 @@
     <string name="home_section_discover">Discover</string>
     <string name="home_section_similar_because_earlier">Because you listened to %1$s</string>
     <string name="home_section_similar_because">Because you\'re listening to %1$s</string>
-    <string name="home_error_no_connection">No internet connection or DNS problem.</string>
-    <string name="home_error_timeout">Request timed out. Please try again.</string>
-    <string name="home_error_api">API error: %1$s</string>
-    <string name="home_error_unknown">Unknown error</string>
     <string name="home_favorite_now_playing">Now playing</string>
     <plurals name="home_favorites_show_all">
         <item quantity="one">Show all %1$d favorite</item>
@@ -24,7 +20,7 @@
     <string name="home_continue_play">Play</string>
     <string name="home_continue_playing">Playing now</string>
     <string name="home_customize">Customize Home</string>
-    <string name="home_customize_help">Choose at least one genre. Move your favourites up. Your last selected genre is remembered on this device.</string>
+    <string name="home_customize_help">Choose at least one genre. Move your favorites up. Your last selected genre is remembered on this device.</string>
     <string name="home_genre_empty">No stations found for this genre.</string>
     <string name="home_genre_error">Could not load this genre.</string>
     <string name="home_genre_retry">Try again</string>
@@ -33,4 +29,5 @@
     <string name="home_save">Save</string>
     <string name="home_search_hint">Search stations and genres</string>
     <string name="home_your_genres">Your genres</string>
+    <string name="home_error_load">The stations could not be loaded. Check your internet connection.</string>
 </resources>

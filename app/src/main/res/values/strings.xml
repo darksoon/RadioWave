@@ -38,7 +38,7 @@
     <string name="car_favorites">Favorites</string>
     <string name="car_mode_close">Close car mode</string>
     <string name="car_mode_connecting">Connecting…</string>
-    <string name="car_mode_empty">Play a station first — your favourites and recents will appear here.</string>
+    <string name="car_mode_empty">Play a station first — your favorites and recently played stations will appear here.</string>
     <string name="car_mode_error">Playback failed — tap to retry</string>
     <string name="car_mode_now_playing">Now playing</string>
     <string name="car_mode_pause">Pause</string>
@@ -48,7 +48,7 @@
     <string name="car_mode_title">Car mode</string>
     <string name="car_mode_wifi_required">Wi-Fi required</string>
     <string name="car_recent">Recently played</string>
-    <string name="sleep_timer_track_end_unavailable">The station sends no track titles right now, so the sleep timer can\'t wait for the end of the track.</string>
+    <string name="sleep_timer_track_end_unavailable">The station sends no song titles right now, so the sleep timer can\'t wait for the end of the song.</string>
     <!-- Voice search: "Hey Google, spiele … auf RadioWave" (MEDIA_PLAY_FROM_SEARCH) -->
     <string name="voice_no_station_for">No station found for “%1$s”</string>
     <string name="voice_nothing_to_resume">No station played yet – pick a station first</string>

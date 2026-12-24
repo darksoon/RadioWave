@@ -23,16 +23,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-
-private val skeletonBase = Color.White.copy(alpha = 0.06f)
 
 /**
  * Single shared shimmer brush — one InfiniteTransition per skeleton root,
@@ -49,12 +47,14 @@ private fun rememberShimmerBrush(): Brush {
             repeatMode = RepeatMode.Reverse,
         ),
     )
-    return remember(alpha) {
+    val color = MaterialTheme.colorScheme.onSurface
+    val base = color.copy(alpha = 0.06f)
+    return remember(alpha, color) {
         Brush.linearGradient(
             colors = listOf(
-                skeletonBase,
-                Color.White.copy(alpha = 0.06f + 0.08f * alpha),
-                skeletonBase,
+                base,
+                color.copy(alpha = 0.06f + 0.08f * alpha),
+                base,
             ),
         )
     }
