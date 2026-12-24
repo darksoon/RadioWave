@@ -8,16 +8,25 @@ import de.darksoon.radiowave.core.data.policy.StationDirectoryBlocklist
 import de.darksoon.radiowave.core.database.dao.StationDao
 import de.darksoon.radiowave.core.model.Country
 import de.darksoon.radiowave.core.model.Genre
+import de.darksoon.radiowave.core.model.SimilarStationRanker
+import de.darksoon.radiowave.core.model.SimilarStationsResult
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.network.RadioBrowserApi
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -28,6 +37,7 @@ class OfflineFirstStationRepository @Inject constructor(
     private val stationDao: StationDao,
     mirrorRepository: StationMirrorRepository,
     private val topStationsStore: TopStationsStore,
+    private val settingsRepository: SettingsRepository,
 ) : StationRepository {
 
     // ─── Directory availability (drives the "Senderverzeichnis nicht erreichbar"
@@ -242,26 +252,140 @@ class OfflineFirstStationRepository @Inject constructor(
             .ifEmpty { listOf(station) }
     }
 
-    override suspend fun getSimilarStations(station: Station): List<Station> {
-        val tags = station.tags.filter { it.isNotBlank() }.take(2)
-        val candidates = mutableListOf<Station>()
-        for (tag in tags) {
-            val results = runCatching {
-                api.searchByTag(tag, limit = 30).map { it.toDomain() }
-            }.getOrDefault(emptyList())
-            candidates += results
-            if (candidates.size >= 20) break
+    override suspend fun getSimilarStations(station: Station): List<Station> =
+        (findSimilarStations(station) as? SimilarStationsResult.Found)
+            ?.items.orEmpty()
+            .map { it.station }
+
+    // One lookup at a time: Home and the player asking for the same station share the result.
+    private val similarMutex = Mutex()
+    private val similarCache = object : java.util.LinkedHashMap<SimilarCacheKey, SimilarCacheEntry>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: Map.Entry<SimilarCacheKey, SimilarCacheEntry>?) = size > 16
+    }
+
+    private data class SimilarCacheKey(
+        val uuid: String,
+        val tags: List<String>,
+        val insecureAllowed: Boolean,
+        val localDirectory: Boolean,
+    )
+
+    private data class SimilarCacheEntry(val timestampMs: Long, val result: SimilarStationsResult)
+
+    /**
+     * Ranked by [SimilarStationRanker] from the local directory if the user enabled it,
+     * otherwise from Radio Browser. The blocklist and the "show insecure streams" setting
+     * apply. Results are kept for [similarCacheTtlMs]; failures are not.
+     */
+    override suspend fun findSimilarStations(station: Station): SimilarStationsResult =
+        withContext(Dispatchers.Default) {
+            val settings = settingsRepository.data.first()
+            val key = SimilarCacheKey(
+                uuid = station.uuid,
+                tags = station.tags,
+                insecureAllowed = settings.showInsecureStreams,
+                localDirectory = settings.stationMirrorEnabled && settings.stationMirrorStationCount > 0,
+            )
+            similarMutex.withLock {
+                val now = nowMs()
+                val cached = synchronized(similarCache) { similarCache[key] }
+                if (cached != null && now - cached.timestampMs in 0..similarCacheTtlMs) {
+                    return@withLock cached.result
+                }
+                val result = lookUpSimilarStations(station, key.localDirectory, key.insecureAllowed)
+                if (result != SimilarStationsResult.Unavailable) {
+                    synchronized(similarCache) { similarCache[key] = SimilarCacheEntry(now, result) }
+                }
+                result
+            }
         }
-        if (candidates.isEmpty() && !station.countryCode.isNullOrBlank()) {
-            candidates += runCatching {
-                api.searchByCountry(station.countryCode!!, limit = 30).map { it.toDomain() }
-            }.getOrDefault(emptyList())
+
+    private suspend fun lookUpSimilarStations(
+        station: Station,
+        localDirectory: Boolean,
+        insecureAllowed: Boolean,
+    ): SimilarStationsResult {
+        val source = withDirectoryDetails(station)
+        val tags = SimilarStationRanker.queryTags(source)
+        val countryCode = source.countryCode?.trim()?.takeIf { it.isNotEmpty() }
+        if (tags.isEmpty() && countryCode == null) return SimilarStationsResult.NotEnoughInfo
+
+        val local = if (localDirectory) similarFromLocalDirectory(tags, countryCode) else emptyList()
+        val found = local.ifEmpty {
+            similarFromRadioBrowser(tags, countryCode) ?: return SimilarStationsResult.Unavailable
         }
-        return candidates
-            .scrubbed()
-            .filter { it.uuid != station.uuid }
+        val candidates = found
             .distinctBy { it.uuid }
-            .take(15)
+            .scrubbed()
+            .filter { insecureAllowed || !it.streamUrl.startsWith("http://", ignoreCase = true) }
+        val topStations = attempt { topStationsStore.read().toSet() }.orEmpty()
+
+        val byTags = SimilarStationRanker.rankByTags(source, candidates, topStations)
+        if (byTags.isNotEmpty()) {
+            val used = byTags.flatMap { it.sharedTags }.toSet()
+            return SimilarStationsResult.Found(
+                items = byTags,
+                matchedTags = SimilarStationRanker.meaningfulTags(source).filter { it in used },
+            )
+        }
+        val byCountry = SimilarStationRanker.rankByCountry(source, candidates, topStations)
+        if (byCountry.isEmpty()) return SimilarStationsResult.NoMatch
+        return SimilarStationsResult.Found(
+            items = byCountry,
+            matchedCountry = source.country?.trim()?.takeIf { it.isNotEmpty() } ?: countryCode,
+        )
+    }
+
+    /**
+     * A station started from a shortcut or restored after a restart carries only name and
+     * stream: take tags, country and language from its directory entry.
+     */
+    private suspend fun withDirectoryDetails(station: Station): Station {
+        if (station.isCustom || station.uuid.startsWith("custom-")) return station
+        if (station.tags.isNotEmpty() && !station.countryCode.isNullOrBlank()) return station
+        val entry = attempt { stationDao.getStationByUuid(station.uuid)?.toDomain() }
+            ?: attempt {
+                api.searchByNameExact(station.name.trim()).map { it.toDomain() }
+                    .firstOrNull { it.uuid == station.uuid }
+            }
+            ?: return station
+        return station.copy(
+            tags = station.tags.ifEmpty { entry.tags },
+            country = station.country ?: entry.country,
+            countryCode = station.countryCode?.takeIf { it.isNotBlank() } ?: entry.countryCode,
+            language = station.language ?: entry.language,
+        )
+    }
+
+    private suspend fun similarFromLocalDirectory(tags: List<String>, countryCode: String?): List<Station> =
+        attempt {
+            val rows = tags.flatMap { stationDao.getStationsByTag(it, similarLocalLimit) } +
+                countryCode?.let { stationDao.getStationsByCountryCode(it, similarLocalLimit) }.orEmpty()
+            rows.distinctBy { it.uuid }.map { it.toDomain() }
+        }.orEmpty()
+
+    /**
+     * The most played stations per tag, plus those of the country: they add nearby stations
+     * a worldwide tag list is too short for. Null when no request succeeded.
+     */
+    private suspend fun similarFromRadioBrowser(tags: List<String>, countryCode: String?): List<Station>? =
+        coroutineScope {
+            val requests = tags.map { tag -> async { attempt { api.searchByTag(tag, limit = similarRemoteLimit) } } } +
+                listOfNotNull(
+                    countryCode?.let { async { attempt { api.searchByCountry(it, limit = similarRemoteLimit) } } },
+                )
+            val answers = requests.awaitAll().filterNotNull()
+            if (answers.isEmpty()) null else answers.flatten().map { it.toDomain() }
+        }
+
+    /** Null on failure; a cancelled lookup stays cancelled. */
+    private suspend fun <T> attempt(block: suspend () -> T): T? = try {
+        block()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        android.util.Log.w("RadioWave", "similar stations lookup failed: ${error.message}")
+        null
     }
 
     // Tags and countries are quasi-static for hours — cache them in memory
@@ -378,6 +502,7 @@ class OfflineFirstStationRepository @Inject constructor(
     fun clearSearchCache() {
         searchCache.clear()
         listCache.clear()
+        synchronized(similarCache) { similarCache.clear() }
         invalidateNameIndex()
     }
 
@@ -519,5 +644,9 @@ class OfflineFirstStationRepository @Inject constructor(
         const val mergeResultLimit = 180
         const val fuzzyMinQueryLength = 4
         const val fuzzyResultLimit = 30
+        const val similarCacheTtlMs: Long = 10 * 60 * 1000L
+        const val similarRemoteLimit = 80
+        // Common tags and large countries have several thousand entries in the full directory.
+        const val similarLocalLimit = 6_000
     }
 }

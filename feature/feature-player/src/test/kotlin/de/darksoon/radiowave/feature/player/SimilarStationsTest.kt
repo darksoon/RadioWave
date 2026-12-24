@@ -5,7 +5,10 @@ import de.darksoon.radiowave.core.data.repository.CoverArtRepository
 import de.darksoon.radiowave.core.data.repository.StationRepository
 import de.darksoon.radiowave.core.model.Country
 import de.darksoon.radiowave.core.model.Genre
+import de.darksoon.radiowave.core.model.SimilarStation
+import de.darksoon.radiowave.core.model.SimilarStationsResult
 import de.darksoon.radiowave.core.model.Station
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -16,7 +19,6 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -36,54 +38,66 @@ class SimilarStationsTest {
         Dispatchers.resetMain()
     }
 
+    // Ranking, duplicates and the country fallback: SimilarStationRankerTest (core-model) and
+    // SimilarStationsLookupTest (core-data).
+
     @Test
-    fun `drops the source, its re-uploads, streamless entries and name duplicates`() {
-        val result = buildSimilarStations(
-            source,
-            listOf(
-                station("src", "Jazz FM", tags = listOf("jazz")),
-                station("copy", " jazz fm ", tags = listOf("jazz")),
-                station("nostream", "Blue Radio", tags = listOf("jazz"), streamUrl = ""),
-                station("a", "Smooth Jazz 24", tags = listOf("smooth jazz")),
-                station("b", "Smooth Jazz 24", tags = listOf("jazz")),
-                station("c", "Swing Radio", tags = listOf("swing")),
-            ),
-        )
-        assertEquals(listOf("a", "c"), result.stations.map { it.uuid })
-        assertEquals(listOf("jazz", "smooth"), result.matchedTags)
-        assertNull(result.matchedCountry)
+    fun `nothing is looked up before the sheet opens`() {
+        val viewModel = PlayerViewModel(NoCoverArt, repository)
+        assertEquals(0, repository.calls)
+        assertNull(viewModel.similarStations.value.result)
     }
 
     @Test
-    fun `falls back to the country as reason when no tag matches`() {
-        val result = buildSimilarStations(
-            source,
-            listOf(station("a", "Radio Eins", tags = listOf("news"), country = "Germany")),
-        )
-        assertTrue(result.matchedTags.isEmpty())
-        assertEquals("Germany", result.matchedCountry)
-    }
-
-    @Test
-    fun `loads once per station and retries after an empty result`() {
+    fun `retries without suggestions and keeps a list it has`() {
         val viewModel = PlayerViewModel(NoCoverArt, repository)
 
-        repository.result = emptyList()
-        viewModel.loadSimilarStations(source)
-        assertEquals(1, repository.calls)
-        assertTrue(viewModel.similarStations.value.stations.isEmpty())
-
-        repository.result = listOf(station("a", "Smooth Jazz 24", tags = listOf("jazz")))
-        viewModel.loadSimilarStations(source)
+        for (nothing in listOf(SimilarStationsResult.NoMatch, SimilarStationsResult.Unavailable)) {
+            repository.result = nothing
+            viewModel.loadSimilarStations(source)
+            assertEquals(nothing, viewModel.similarStations.value.result)
+        }
         assertEquals(2, repository.calls)
-        assertEquals(listOf("a"), viewModel.similarStations.value.stations.map { it.uuid })
 
+        val found = SimilarStationsResult.Found(listOf(SimilarStation(station("a", "Smooth Jazz 24"), listOf("jazz"))))
+        repository.result = found
         viewModel.loadSimilarStations(source)
-        assertEquals(2, repository.calls)
+        assertEquals(3, repository.calls)
+        assertEquals(found, viewModel.similarStations.value.result)
+
+        // Opened again: the list stays while the repository is asked, also if that fails.
+        repository.gate = CompletableDeferred()
+        repository.result = SimilarStationsResult.Unavailable
+        viewModel.loadSimilarStations(source)
+        assertEquals(found, viewModel.similarStations.value.result)
+        repository.gate?.complete(Unit)
+        assertEquals(found, viewModel.similarStations.value.result)
+
+        // Settings changed meanwhile: the new answer counts.
+        repository.gate = null
+        repository.result = SimilarStationsResult.NoMatch
+        viewModel.loadSimilarStations(source)
+        assertEquals(SimilarStationsResult.NoMatch, viewModel.similarStations.value.result)
 
         viewModel.loadSimilarStations(station("other", "Other"))
-        assertEquals(3, repository.calls)
         assertEquals("other", viewModel.similarStations.value.sourceStationUuid)
+    }
+
+    @Test
+    fun `a new station replaces a running lookup and hides the old list`() {
+        val viewModel = PlayerViewModel(NoCoverArt, repository)
+        repository.gate = CompletableDeferred()
+        viewModel.loadSimilarStations(source)
+        viewModel.loadSimilarStations(source)
+        assertEquals(1, repository.calls)
+        assertNull(viewModel.similarStations.value.result)
+
+        val slow = repository.gate
+        repository.gate = null
+        viewModel.loadSimilarStations(station("other", "Other"))
+        slow?.complete(Unit)
+        assertEquals("other", viewModel.similarStations.value.sourceStationUuid)
+        assertEquals(SimilarStationsResult.NoMatch, viewModel.similarStations.value.result)
     }
 
     private fun station(
@@ -100,13 +114,17 @@ class SimilarStationsTest {
     }
 
     private class FakeStationRepository : StationRepository {
-        var result: List<Station> = emptyList()
+        var result: SimilarStationsResult = SimilarStationsResult.NoMatch
+        var gate: CompletableDeferred<Unit>? = null
         var calls = 0
 
-        override suspend fun getSimilarStations(station: Station): List<Station> {
+        override suspend fun findSimilarStations(station: Station): SimilarStationsResult {
             calls++
+            gate?.await()
             return result
         }
+
+        override suspend fun getSimilarStations(station: Station): List<Station> = emptyList()
 
         override fun searchStations(query: String): Flow<List<Station>> = emptyFlow()
         override fun getTopStations(): Flow<List<Station>> = emptyFlow()

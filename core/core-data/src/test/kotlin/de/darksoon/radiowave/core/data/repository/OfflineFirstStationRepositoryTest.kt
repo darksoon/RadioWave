@@ -67,6 +67,7 @@ class OfflineFirstStationRepositoryTest {
         dao,
         StationMirrorRepository(api, dao, IdleSettings(), context),
         TopStationsStore(storeFile),
+        IdleSettings(),
     ).also { it.nowMs = { nowMs } }
 
     private suspend fun OfflineFirstStationRepository.top(force: Boolean = false): List<String> =

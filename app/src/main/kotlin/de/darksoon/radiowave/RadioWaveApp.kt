@@ -19,6 +19,7 @@ import de.darksoon.radiowave.core.data.update.LocalIssueReporter
 import de.darksoon.radiowave.core.player.AlarmScheduler
 import de.darksoon.radiowave.core.player.RadioPlayerManager
 import de.darksoon.radiowave.core.player.SongHistoryRecorder
+import de.darksoon.radiowave.core.player.reminder.ProgramReminders
 import de.darksoon.radiowave.core.ui.logo.HomepageLogoLoader
 import de.darksoon.radiowave.core.ui.logo.HomepageLogos
 import de.darksoon.radiowave.core.ui.shortcut.StationShortcuts
@@ -71,6 +72,9 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
 
     @Inject
     lateinit var radioPlayerManager: RadioPlayerManager
+
+    @Inject
+    lateinit var programReminders: ProgramReminders
 
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -178,6 +182,11 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
                 .map { listOf(it.alarmEnabled, it.alarmHour, it.alarmMinute, it.alarmDays) }
                 .distinctUntilChanged()
                 .collect { AlarmScheduler.update(this@RadioWaveApp, settingsRepository.data.first()) }
+        }
+        // Programme reminders: Android forgets alarms when an app is force-stopped.
+        applicationScope.launch {
+            runCatching { programReminders.sync() }
+                .onFailure { error -> Log.w("RadioWaveApp", "Could not plan the programme reminders", error) }
         }
         // Refresh the local station-directory mirror when it's enabled and due
         // (interval + Wi-Fi-only constraints checked inside; cheap no-op otherwise).

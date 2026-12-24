@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Programme reminders: “Remind me” in the player and in the ⋮ menu of a favourite sets a reminder for a station with a name, a time and weekdays (or once), e.g. Friday 8 pm. At that time an ordinary notification appears; “Listen now” starts the station, also when the app is closed, and follows the usual rules (Wi-Fi only, stream quality). Nothing rings or plays by itself. Settings → “Programme reminders” lists all of them to switch on or off, edit and delete. They survive restarts, updates and clock, time zone and daylight saving changes and stay on the device. If you allowed “Alarms & reminders” for the radio alarm they come on time; otherwise Android may deliver them a little late, and the app says so.
+
+### Changed
+- “Similar stations” in the player is now a button that opens a list; the player looks nothing up before you tap it. Suggestions are ranked by shared genres (meaningless tags such as “radio” or “music” are ignored), then language, country and popularity; other entries of the same station are left out, and your setting for insecure streams applies. With the offline directory enabled the list comes from the device. You can add suggestions to your favourites right in the list; own stations without a genre get an explanation instead of an empty space.
+
 ### Fixed
 - Podcast downloads: a download queued right after the app started could lose its partial file to the cleanup of the download folder that runs at start.
 

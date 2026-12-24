@@ -22,6 +22,7 @@ import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.player.PlaybackServiceIntents
 import de.darksoon.radiowave.core.player.PlayerController
 import de.darksoon.radiowave.core.player.RadioPlayerManager
+import de.darksoon.radiowave.core.player.reminder.ReminderNotices
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -67,6 +68,8 @@ internal class WidgetPlaybackRequests(
             intent?.action == PlaybackServiceIntents.ACTION_RESUME
 
     fun handle(intent: Intent, startId: Int) {
+        // "Listen now" of a programme reminder: a button does not remove its notification.
+        intent.getStringExtra(PlaybackServiceIntents.EXTRA_REMINDER_ID)?.let { ReminderNotices.dismiss(service, it) }
         val fromBluetooth = intent.getStringExtra(PlaybackServiceIntents.EXTRA_ORIGIN) ==
             PlaybackServiceIntents.ORIGIN_BLUETOOTH
         if (!enterForeground()) {
