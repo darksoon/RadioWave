@@ -2140,8 +2140,7 @@ class PlayerControllerImpl @Inject constructor(
         // Started again while the app is visible, the service may play media sound from now
         // on, also after the app is left.
         if (isForegroundServiceRunning) {
-            val service = android.content.ComponentName(context.packageName, UNIFIED_PLAYBACK_SERVICE_CLASS)
-            runCatching { context.startService(android.content.Intent().setComponent(service)) }
+            runCatching { context.startService(PlaybackServiceIntents.appStart(context)) }
                 .onFailure { logWarning("Unable to refresh the playback service: ${it.message}") }
         }
     }
@@ -2685,16 +2684,17 @@ class PlayerControllerImpl @Inject constructor(
     /**
      * Boot the unified Media3 playback service (the same service that serves Android Auto).
      *
-     * Just calling [ContextCompat.startForegroundService] is NOT enough for Media3:
-     * `MediaSessionService` only promotes itself to foreground (and posts the
-     * [DefaultMediaNotificationProvider] notification) once a [MediaController]
-     * actually binds to the session. Without a bound controller the service is
-     * started but stays in the background — no notification — and on Android 12+
-     * we'd hit `ForegroundServiceDidNotStartInTimeException` after ~5s.
+     * `MediaSessionService` only goes to the foreground (with the media notification) while a
+     * [MediaController] is bound and the player buffers or plays. So bind an in-process
+     * controller as soon as playback starts; it is otherwise unused.
      *
-     * Solution: bind an in-process [MediaController] to the service's session as
-     * soon as phone playback starts. The bind triggers Media3's full foreground
-     * lifecycle; the controller itself is otherwise unused.
+     * Deliberately NOT startForegroundService(): that is a promise to Android to call
+     * startForeground() within seconds, and nobody can keep it here. A quick pause, a stop, an
+     * unusable stream address or audio focus delayed by a phone call mean that Media3 never goes
+     * to the foreground, and Android then kills the app ("did not then call
+     * Service.startForeground()", crash reports of 1.0.19/1.0.20). A plain start makes no
+     * promise. Media3 starts the service as a foreground service itself, together with its
+     * startForeground(), once the player really runs.
      */
     private var phoneNotificationController: androidx.media3.session.MediaController? = null
     private var phoneNotificationControllerFuture:
@@ -2708,13 +2708,12 @@ class PlayerControllerImpl @Inject constructor(
                 context.packageName,
                 UNIFIED_PLAYBACK_SERVICE_CLASS,
             )
-            // 1) Promote the service to "started" so it survives the app being
-            //    backgrounded (display off). A bind-only controller would let
-            //    the system reclaim the service after a few seconds idle.
-            //    Media3 has 5s after startForegroundService to call startForeground;
-            //    the controller bind below triggers that flow.
-            val intent = android.content.Intent().setComponent(componentName)
-            androidx.core.content.ContextCompat.startForegroundService(context, intent)
+            // 1) "Started", so the service survives the app being backgrounded (display off).
+            //    A bind-only controller would let the system reclaim it after a few seconds
+            //    idle. Refused when the app is in the background: then the service that
+            //    asked for this start runs already, or Media3 starts it with the playback.
+            runCatching { context.startService(PlaybackServiceIntents.appStart(context)) }
+                .onFailure { logWarning("Playback service not started from here: ${it.message}") }
 
             // 2) Bind a MediaController so Media3 sees a live controller and
             //    publishes the foreground notification via the
@@ -2757,8 +2756,8 @@ class PlayerControllerImpl @Inject constructor(
         try {
             // Release the controller first — Media3 sees "no controllers remain"
             // and demotes the service out of foreground, tearing the notification
-            // down. Then explicitly stop the service we started via
-            // startForegroundService so the "started" state is also cleared.
+            // down. Then explicitly stop the service so the "started" state is also
+            // cleared.
             phoneNotificationControllerFuture?.let { future ->
                 androidx.media3.session.MediaController.releaseFuture(future)
             }

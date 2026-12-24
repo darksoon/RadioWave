@@ -2,8 +2,15 @@
 
 package de.darksoon.radiowave.core.podcast.playback
 
+import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.util.Log
+import androidx.core.app.NotificationChannelCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CommandButton
@@ -12,11 +19,13 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.core.app.ServiceCompat
 import dagger.hilt.android.AndroidEntryPoint
+import de.darksoon.radiowave.core.player.ForegroundObligation
 import de.darksoon.radiowave.core.podcast.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -99,6 +108,54 @@ class PodcastPlaybackService : MediaSessionService() {
         stopSelf()
     }
 
+    /**
+     * "Play" in the notification (up to Android 12) is a foreground start: Android wants
+     * startForeground() even if playback is refused (audio focus, Wi-Fi only). Media3 only calls
+     * it once the episode runs, so go to the foreground here and let Media3 decide a moment later.
+     */
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent != null && ForegroundObligation.isPlayKey(intent) && !ForegroundObligation.isInForeground(this)) {
+            enterForeground()
+            serviceScope.launch {
+                delay(MEDIA3_DECIDES_AFTER_MS)
+                triggerNotificationUpdate()
+            }
+        }
+        return super.onStartCommand(intent, flags, startId)
+    }
+
+    private fun enterForeground() {
+        // The paused episode's notification is there: the button is in it.
+        val shown = getSystemService(NotificationManager::class.java)
+            ?.activeNotifications
+            ?.firstOrNull { it.id == NOTIFICATION_ID }
+            ?.notification
+        try {
+            ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                shown ?: placeholderNotification(),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+            )
+        } catch (error: RuntimeException) {
+            // ForegroundServiceStartNotAllowedException and friends.
+            Log.w(LOG_TAG, "Could not enter the foreground", error)
+        }
+    }
+
+    private fun placeholderNotification(): Notification {
+        NotificationManagerCompat.from(this).createNotificationChannel(
+            NotificationChannelCompat.Builder(NOTIFICATION_CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_LOW)
+                .setName(getString(R.string.podcast_notification_channel_name))
+                .build(),
+        )
+        return NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
+            .setSmallIcon(androidx.media3.session.R.drawable.media3_notification_small_icon)
+            .setSilent(true)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
+            .build()
+    }
+
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -118,6 +175,8 @@ class PodcastPlaybackService : MediaSessionService() {
     }
 
     private companion object {
+        const val LOG_TAG = "PodcastService"
+        const val MEDIA3_DECIDES_AFTER_MS = 1_000L
         const val SESSION_ID = "radiowave_podcast"
         const val NOTIFICATION_CHANNEL_ID = "radiowave_podcast_playback"
         // 42 = radio (Media3), 43 = radio alarm (AlarmToneService).

@@ -54,6 +54,12 @@ object PlaybackServiceIntents {
     /** Radio alarm fired (AlarmManager.setAlarmClock, see [AlarmScheduler]). */
     const val ACTION_ALARM = "de.darksoon.radiowave.action.ALARM"
 
+    /**
+     * The app's own player starts the service with a plain startService(): no foreground needed
+     * yet, Media3 takes care of that once something plays.
+     */
+    const val ACTION_APP_START = "de.darksoon.radiowave.action.APP_START"
+
     const val EXTRA_STATION_UUID = StationShortcutIds.EXTRA_STATION_UUID
     const val EXTRA_STATION_NAME = StationShortcutIds.EXTRA_STATION_NAME
     const val EXTRA_STREAM_URL = StationShortcutIds.EXTRA_STREAM_URL
@@ -111,6 +117,9 @@ object PlaybackServiceIntents {
 
     fun serviceComponent(context: Context): ComponentName =
         ComponentName(context.packageName, SERVICE_CLASS)
+
+    /** See [ACTION_APP_START]. For startService() only, never startForegroundService(). */
+    fun appStart(context: Context): Intent = Intent(ACTION_APP_START).setComponent(serviceComponent(context))
 
     fun playFavorite(context: Context, stationUuid: String, origin: String? = null): Intent =
         Intent(ACTION_PLAY_FAVORITE)

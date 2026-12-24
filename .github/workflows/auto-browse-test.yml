@@ -20,6 +20,8 @@ on:
       - ".github/workflows/auto-browse-test.yml"
       - ".github/scripts/auto-browse-test.sh"
       - ".github/scripts/fgs-start-test.sh"
+      - ".github/scripts/service-start-test.sh"
+      - "app/src/debug/**"
 
 permissions:
   contents: read
@@ -77,7 +79,7 @@ jobs:
   emulator:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -113,6 +115,7 @@ jobs:
           script: |
             bash .github/scripts/auto-browse-test.sh apks/app.apk apks/client.apk apks/client-test.apk results apks/mapping.txt
             bash .github/scripts/fgs-start-test.sh apks/app-debug.apk results
+            bash .github/scripts/service-start-test.sh apks/app-debug.apk results
 
       - name: Upload results
         if: always()
