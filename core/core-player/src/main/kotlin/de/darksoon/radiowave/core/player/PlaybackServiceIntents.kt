@@ -70,6 +70,9 @@ object PlaybackServiceIntents {
     const val ORIGIN_TILE = "tile"
     const val ORIGIN_BLUETOOTH = "bluetooth"
 
+    /** On [ACTION_PLAY_STATION]: the programme reminder whose notification started it. */
+    const val EXTRA_REMINDER_ID = "de.darksoon.radiowave.extra.REMINDER_ID"
+
     /** On [ACTION_ALARM]: this is a snoozed alarm ringing again, not the regular one. */
     const val EXTRA_SNOOZE = "de.darksoon.radiowave.extra.ALARM_SNOOZE"
 

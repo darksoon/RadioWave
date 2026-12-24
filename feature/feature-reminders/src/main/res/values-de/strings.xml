@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reminders_add">Erinnern</string>
+    <string name="reminders_new_title">Erinnerung an Sendung</string>
+    <string name="reminders_edit_title">Erinnerung bearbeiten</string>
+    <string name="reminders_name_label">Name der Sendung (optional)</string>
+    <string name="reminders_next_weekly">Jede Woche an den gewählten Tagen. Nächstes Mal: %1$s</string>
+    <string name="reminders_next_once">Kein Tag gewählt: einmalig, %1$s</string>
+    <string name="reminders_inexact_hint">Android kann die Erinnerung ein paar Minuten später zustellen, in seltenen Fällen bis zu einer Stunde. Pünktlich kommt sie mit dem Zugriff „Wecker und Erinnerungen“.</string>
+    <string name="reminders_exact_action">Pünktlich erlauben</string>
+    <string name="reminders_save">Speichern</string>
+    <string name="reminders_cancel">Abbrechen</string>
+    <string name="reminders_saved">Erinnerung gespeichert</string>
+    <string name="reminders_saved_no_notifications">Gespeichert, aber Benachrichtigungen sind aus. RadioWave kann dich erst erinnern, wenn du sie erlaubst.</string>
+    <string name="reminders_empty">Noch keine Erinnerungen. Lege eine im Player über „Erinnern“ oder im ⋮-Menü eines Favoriten an. RadioWave meldet sich dann, wenn deine Sendung beginnt.</string>
+    <string name="reminders_notifications_off">Benachrichtigungen sind aus. RadioWave kann dich erst erinnern, wenn du sie erlaubst.</string>
+    <string name="reminders_allow">Benachrichtigungen erlauben</string>
+    <!-- %1$s Tage ("Fr", "Täglich"), %2$s Uhrzeit -->
+    <string name="reminders_when">%1$s · %2$s</string>
+    <string name="reminders_daily">Täglich</string>
+    <string name="reminders_once">Einmalig</string>
+    <string name="reminders_delete">Löschen</string>
+    <string name="reminders_delete_named">Erinnerung %1$s löschen</string>
+    <string name="reminders_delete_title">Erinnerung löschen?</string>
+    <string name="reminders_delete_text">„%1$s“ wird entfernt.</string>
+</resources>

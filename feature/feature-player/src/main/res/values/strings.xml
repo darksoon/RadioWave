@@ -37,6 +37,13 @@
     <string name="player_status_disconnected">Not connected</string>
     <string name="player_similar_based_on_tags">Based on %1$s</string>
     <string name="player_similar_based_on_country">Also from %1$s</string>
+    <string name="player_similar_loading">Looking for similar stations</string>
+    <string name="player_similar_empty">No similar stations found.</string>
+    <string name="player_similar_no_info">Too little is known about this station to find similar ones.</string>
+    <string name="player_similar_no_info_own">This is one of your own stations without a genre. RadioWave needs a genre to find similar ones.</string>
+    <string name="player_similar_error">Similar stations could not be loaded. Check your connection.</string>
+    <string name="player_similar_favorite_add">Add %1$s to favourites</string>
+    <string name="player_similar_favorite_remove">Remove %1$s from favourites</string>
     <string name="player_cd_favorite_add">Add to favorites</string>
     <string name="player_cd_favorite_remove">Remove from favorites</string>
     <string name="player_cd_skip_previous">Previous station</string>

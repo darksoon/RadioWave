@@ -265,6 +265,8 @@
     <string name="settings_alarm_reliability_subtitle">Manche Handys beenden Apps im Hintergrund. Prüfe die Akku- und Hintergrund-Einstellungen für RadioWave.</string>
     <string name="settings_alarm_reliability_action">Einrichtungshilfe</string>
     <!-- Seite „Hintergrund & Wecker“. -->
+    <string name="settings_reminders_category">Erinnerungen an Sendungen</string>
+    <string name="settings_reminders_summary">Benachrichtigung, wenn eine Sendung beginnt</string>
     <string name="settings_reliability_category">Hintergrund &amp; Wecker</string>
     <string name="settings_reliability_summary_ok">Alles eingerichtet</string>
     <string name="settings_reliability_summary_check">Prüfen empfohlen</string>

@@ -987,6 +987,8 @@ fun RadioWaveMainScreen(
                         onVolumeToggle = { homeViewModel.toggleMute() },
                         onRandomStationClick = { homeViewModel.playRandomStation() },
                         onSimilarStationClick = { station -> homeViewModel.playStation(station) },
+                        favoriteStationIds = favoriteStationIds,
+                        onSimilarFavoriteClick = { station -> homeViewModel.toggleFavorite(station) },
                         onPreviousFavoriteClick = if (isCurrentFavorite && favoriteStationIds.size > 1) {
                             { homeViewModel.playAdjacentFavorite(-1) }
                         } else {

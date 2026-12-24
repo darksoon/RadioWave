@@ -9,9 +9,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,8 +67,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -86,7 +81,6 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -106,8 +100,6 @@ import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.player.RadioPlayerManager
 import de.darksoon.radiowave.core.player.SleepTimerMode
 import de.darksoon.radiowave.core.ui.components.MarqueeText
-import de.darksoon.radiowave.core.ui.components.StationLogoImage
-import de.darksoon.radiowave.core.ui.components.StationNameText
 import de.darksoon.radiowave.core.ui.components.asSafeHttpImageUrl
 import de.darksoon.radiowave.core.ui.components.StreamQualityBadge
 import de.darksoon.radiowave.core.ui.R as CoreUiR
@@ -121,6 +113,7 @@ import de.darksoon.radiowave.core.ui.theme.RadioAccentDeep
 import de.darksoon.radiowave.core.ui.theme.RadioAccentLight
 import de.darksoon.radiowave.core.ui.theme.WarningAmber
 import de.darksoon.radiowave.feature.player.R
+import de.darksoon.radiowave.feature.reminders.ReminderButton
 import de.darksoon.radiowave.feature.savedtracks.SaveTrackButton
 import de.darksoon.radiowave.feature.savedtracks.SavedTracksButton
 import de.darksoon.radiowave.feature.savedtracks.SpotifySearchButton
@@ -152,6 +145,9 @@ fun PlayerScreen(
     /** "Until the end of the track"; offered only while a song title is known (from the station or recognized by the phone). */
     onSleepTimerUntilTrackEnd: (() -> Unit)? = null,
     onSimilarStationClick: ((Station) -> Unit)? = null,
+    /** Favorites, for the hearts in the list of similar stations. */
+    favoriteStationIds: Set<String> = emptySet(),
+    onSimilarFavoriteClick: (Station) -> Unit = {},
     /** Non-null while the current station is a favorite and another one exists. */
     onPreviousFavoriteClick: (() -> Unit)? = null,
     /** Non-null while any favorite exists; shows the "next" button. */
@@ -187,14 +183,6 @@ fun PlayerScreen(
     LaunchedEffect(metadataArtist, metadataTitle) {
         viewModel.loadCoverArt(metadataArtist, metadataTitle)
     }
-
-    val similarStations by viewModel.similarStations.collectAsStateWithLifecycle()
-    // Keyed on the station only: one directory lookup per station, not per recomposition.
-    // The ViewModel also keeps the result when the player is closed and reopened.
-    LaunchedEffect(station.uuid, onSimilarStationClick != null) {
-        if (onSimilarStationClick != null) viewModel.loadSimilarStations(station)
-    }
-    val visibleSimilarStations = similarStations.takeIf { it.sourceStationUuid == station.uuid }
 
     val artworkUrl = safeITunesCoverUrl ?: streamCoverUrl ?: fallbackLogoUrl
 
@@ -622,13 +610,14 @@ fun PlayerScreen(
                                 contentDescription = stringResource(R.string.player_cd_shuffle),
                             )
                         }
-                        if (onSimilarStationClick != null && visibleSimilarStations != null) {
-                            SimilarStationsSection(
-                                similar = visibleSimilarStations,
-                                onStationClick = onSimilarStationClick,
-                                modifier = Modifier.padding(top = 12.dp),
-                            )
-                        }
+                        StationActions(
+                            station = station,
+                            favoriteStationIds = favoriteStationIds,
+                            onSimilarStationClick = onSimilarStationClick,
+                            onSimilarFavoriteClick = onSimilarFavoriteClick,
+                            viewModel = viewModel,
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
                         Spacer(modifier = Modifier.height(8.dp))
                     }
                 }
@@ -805,13 +794,14 @@ fun PlayerScreen(
                         contentDescription = stringResource(R.string.player_cd_shuffle),
                     )
                 }
-                if (onSimilarStationClick != null && visibleSimilarStations != null) {
-                    SimilarStationsSection(
-                        similar = visibleSimilarStations,
-                        onStationClick = onSimilarStationClick,
-                        modifier = Modifier.padding(top = 16.dp),
-                    )
-                }
+                StationActions(
+                    station = station,
+                    favoriteStationIds = favoriteStationIds,
+                    onSimilarStationClick = onSimilarStationClick,
+                    onSimilarFavoriteClick = onSimilarFavoriteClick,
+                    viewModel = viewModel,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
                 Spacer(modifier = Modifier.height(12.dp))
                 } // end portrait scroll Column
             }
@@ -1166,107 +1156,32 @@ private fun LiveBadge(isLive: Boolean) {
     }
 }
 
-/**
- * Compact horizontal row of stations related to the current one. Hidden while loading,
- * offline or when nothing was found; the caption says what the picks are based on.
- */
+/** "Similar stations" (loaded only when opened) and "Remind me" below the controls. */
 @Composable
-private fun SimilarStationsSection(
-    similar: SimilarStations,
-    onStationClick: (Station) -> Unit,
+private fun StationActions(
+    station: Station,
+    favoriteStationIds: Set<String>,
+    onSimilarStationClick: ((Station) -> Unit)?,
+    onSimilarFavoriteClick: (Station) -> Unit,
+    viewModel: PlayerViewModel,
     modifier: Modifier = Modifier,
 ) {
-    if (similar.stations.isEmpty()) return
-    val reason = when {
-        similar.matchedTags.isNotEmpty() -> stringResource(
-            R.string.player_similar_based_on_tags,
-            similar.matchedTags.joinToString(", "),
-        )
-        similar.matchedCountry != null -> stringResource(
-            R.string.player_similar_based_on_country,
-            similar.matchedCountry,
-        )
-        else -> null
-    }
-    Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.player_similar_stations),
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-            color = Color.White,
-            modifier = Modifier.semantics { heading() },
-        )
-        if (reason != null) {
-            Text(
-                text = reason,
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.55f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            items(similar.stations, key = { it.uuid }, contentType = { "similarStation" }) { item ->
-                SimilarStationTile(
-                    station = item,
-                    onClick = { onStationClick(item) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SimilarStationTile(
-    station: Station,
-    onClick: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .width(76.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(bottom = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(76.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(Color(0xFF294252), Color(0xFF1A2234)),
-                    ),
-                )
-                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(14.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            // Initial underneath, so a missing or failed logo still leaves a readable tile.
-            Text(
-                text = station.name.firstOrNull()?.uppercase() ?: "?",
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = Color.White.copy(alpha = 0.85f),
-            )
-            StationLogoImage(
-                imageUrl = station.faviconUrl,
-                homepageUrl = station.homepageUrl,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
+        if (onSimilarStationClick != null) {
+            SimilarStationsButton(
+                station = station,
+                favoriteStationIds = favoriteStationIds,
+                onStationClick = onSimilarStationClick,
+                onFavoriteClick = onSimilarFavoriteClick,
+                tint = Color.White,
+                viewModel = viewModel,
             )
         }
-        Spacer(modifier = Modifier.height(6.dp))
-        StationNameText(
-            name = station.name,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = Color.White.copy(alpha = 0.9f),
-            maxLines = 2,
-            minLines = 2,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        ReminderButton(station = station, tint = Color.White)
     }
 }
 

@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.NotificationAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -59,6 +60,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalConfiguration
@@ -86,6 +88,8 @@ import de.darksoon.radiowave.core.ui.components.StationNameText
 import de.darksoon.radiowave.core.ui.components.StreamQualityBadge
 import de.darksoon.radiowave.core.ui.theme.RadioAccent
 import de.darksoon.radiowave.feature.favorites.R
+import de.darksoon.radiowave.feature.reminders.ReminderEditorDialog
+import de.darksoon.radiowave.feature.reminders.R as RemindersR
 
 @Composable
 fun FavoritesScreen(
@@ -104,6 +108,7 @@ fun FavoritesScreen(
     var renameFolderId by remember { mutableStateOf<Long?>(null) }
     var deleteFolderId by remember { mutableStateOf<Long?>(null) }
     var assignFolderUuid by remember { mutableStateOf<String?>(null) }
+    var remindStationUuid by rememberSaveable { mutableStateOf<String?>(null) }
     // Set when "New folder" is chosen inside the assign dialog: the new folder then gets
     // this station instead of becoming the selected filter.
     var createFolderForUuid by remember { mutableStateOf<String?>(null) }
@@ -138,6 +143,7 @@ fun FavoritesScreen(
             onMoveFolder = viewModel::moveFolder,
             onDeleteFolder = { folder -> deleteFolderId = folder.id },
             onAssignFolder = { station -> assignFolderUuid = station.uuid },
+            onRemind = { station -> remindStationUuid = station.uuid },
             playingUuid = playerState.currentStation?.uuid,
             isAudioPlaying = playerState.isPlaying,
             onPlayClick = viewModel::playStation,
@@ -203,6 +209,10 @@ fun FavoritesScreen(
                 }
             },
         )
+    }
+
+    uiState.stations.firstOrNull { it.uuid == remindStationUuid }?.let { station ->
+        ReminderEditorDialog(station = station, onDismiss = { remindStationUuid = null })
     }
 
     if (showAddCustomDialog) {
@@ -328,6 +338,7 @@ private fun FavoritesContent(
     onMoveFolder: (FavoriteFolder, Int) -> Unit,
     onDeleteFolder: (FavoriteFolder) -> Unit,
     onAssignFolder: (Station) -> Unit,
+    onRemind: (Station) -> Unit,
     playingUuid: String?,
     isAudioPlaying: Boolean,
     onPlayClick: (Station) -> Unit,
@@ -415,6 +426,7 @@ private fun FavoritesContent(
                 onMoveUpClick = { onMoveFavoriteUp(station) },
                 onMoveToTopClick = { onMoveFavoriteToTop(station) },
                 onAssignFolderClick = { onAssignFolder(station) },
+                onRemindClick = { onRemind(station) },
             )
         }
 
@@ -551,6 +563,7 @@ private fun FavoriteStationCard(
     onMoveUpClick: () -> Unit,
     onMoveToTopClick: () -> Unit,
     onAssignFolderClick: (() -> Unit)? = null,
+    onRemindClick: (() -> Unit)? = null,
     isCustom: Boolean = false,
     large: Boolean = false,
     modifier: Modifier = Modifier,
@@ -696,6 +709,16 @@ private fun FavoriteStationCard(
                                             onAssignFolderClick()
                                         },
                                         leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = null) },
+                                    )
+                                }
+                                if (onRemindClick != null) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(RemindersR.string.reminders_add)) },
+                                        onClick = {
+                                            showActions = false
+                                            onRemindClick()
+                                        },
+                                        leadingIcon = { Icon(Icons.Outlined.NotificationAdd, contentDescription = null) },
                                     )
                                 }
                                 if (addToHomeScreen != null) {
