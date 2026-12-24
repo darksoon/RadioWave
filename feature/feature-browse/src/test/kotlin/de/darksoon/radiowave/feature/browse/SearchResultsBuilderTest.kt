@@ -27,14 +27,18 @@ class SearchResultsBuilderTest {
         sort: SortOption = SortOption.POPULARITY,
         showInsecure: Boolean = true,
         previous: SearchResults? = null,
+        similar: List<Station> = emptyList(),
+        limitReached: Boolean = false,
+        country: String? = null,
     ) = buildSearchResults(
-        request = SearchRequest(query),
-        candidates = SearchCandidates(stations, isFinal = true),
+        request = SearchRequest(query, country),
+        candidates = SearchCandidates(stations, isFinal = true, limitReached = limitReached),
         sortOption = sort,
         showInsecure = showInsecure,
         context = RankingContext(),
         generation = 1,
         previous = previous,
+        similar = similar,
     )
 
     private fun SearchResults.names() = rows.map { it.name }
@@ -80,6 +84,50 @@ class SearchResultsBuilderTest {
         val shown = build("rock", stations)
         assertEquals(2, shown.rows.size)
         assertEquals(0, shown.hiddenInsecure)
+    }
+
+    @Test fun `similar stations leave out what was found and streams the user hides`() {
+        val found = listOf(station("a", "Rock One"))
+        val similar = listOf(
+            station("a", "Rock One"),
+            station("a2", "Rock One - MP3 128k"),
+            station("http", "Metal Two", secure = false),
+        ) + (1..12).map { station("s$it", "Similar Nr $it x") }
+        val results = build("rock one", found, showInsecure = false, similar = similar)
+        assertEquals(listOf("Rock One"), results.names())
+        assertEquals((1..8).map { "s$it" }, results.similar.map { it.station.uuid })
+        assertEquals(0, results.hiddenInsecure)
+
+        assertEquals(8, build("rock one", found, similar = similar, country = "de").similar.size)
+        assertEquals(0, build("rock one", found, similar = similar, country = "AT").similar.size)
+    }
+
+    @Test fun `only a short list led by a name match gets similar stations`() {
+        val other = listOf(station("x", "Metal Two"))
+        val four = (1..4).map { station("r$it", "Rock Nr $it x") }
+        assertEquals(1, build("rock", four, similar = other).similar.size)
+        val five = four + station("r5", "Rock Nr 5 x")
+        assertEquals(null, build("rock", five, similar = other).similarTo)
+        assertEquals(0, build("rock", five, similar = other).similar.size)
+        // Typo match and no query at all.
+        assertEquals(null, build("hardbse", listOf(station("h", "Hardbase"))).similarTo)
+        assertEquals(null, build("", listOf(station("h", "Hardbase"))).similarTo)
+        assertEquals(null, build("hardbase", emptyList()).similarTo)
+        // The best match counts, not the first line of another sort order.
+        val sorted = build("rock", listOf(station("1", "Rock"), station("2", "A Rock")), SortOption.NAME)
+        assertEquals(listOf("A Rock", "Rock"), sorted.names())
+        assertEquals("1", sorted.similarTo?.uuid)
+    }
+
+    @Test fun `a cut off list says a round number that is not too high`() {
+        fun moreThan(count: Int, cut: Boolean = true) =
+            build("rock", (1..count).map { station("r$it", "Rock Nr $it x") }, limitReached = cut).moreThan
+        assertEquals(150, moreThan(151))
+        assertEquals(100, moreThan(150))
+        assertEquals(90, moreThan(100))
+        assertEquals(30, moreThan(37))
+        assertEquals(null, moreThan(9))
+        assertEquals(null, moreThan(151, cut = false))
     }
 
     @Test fun `an explicit sort order wins over the ranking`() {

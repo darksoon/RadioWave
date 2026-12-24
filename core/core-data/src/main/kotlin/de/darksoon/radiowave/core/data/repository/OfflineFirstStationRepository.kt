@@ -446,15 +446,11 @@ class OfflineFirstStationRepository @Inject constructor(
             if (answers.isEmpty()) null else answers.flatten().map { it.toDomain() }
         }
 
-    /** Null on failure; a cancelled lookup stays cancelled. */
-    private suspend fun <T> attemptOrNull(block: suspend () -> T): T? = try {
-        block()
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (error: Exception) {
-        android.util.Log.w("RadioWave", "similar stations lookup failed: ${error.message}")
-        null
-    }
+    /** [attempt] for the similar stations: a failure is only logged and gives null. */
+    private suspend inline fun <T> attemptOrNull(block: () -> T): T? =
+        attempt(block)
+            .onFailure { android.util.Log.w("RadioWave", "similar stations lookup failed: ${it.message}") }
+            .getOrNull()
 
     // Tags and countries are quasi-static for hours — cache them in memory
     // with a 6h TTL to avoid re-fetching on every Browse navigation.
@@ -507,11 +503,8 @@ class OfflineFirstStationRepository @Inject constructor(
     }
 
     override suspend fun registerClick(stationUuid: String) {
-        try {
-            api.registerClick(stationUuid)
-        } catch (e: Exception) {
-            // Silently fail - not critical
-        }
+        // A failure is not critical and stays silent.
+        attempt { api.registerClick(stationUuid) }
     }
 
 

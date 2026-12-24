@@ -6,8 +6,11 @@ import de.darksoon.radiowave.core.data.search.SearchCandidates
 import de.darksoon.radiowave.core.data.search.SearchRequest
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.model.search.SearchCategory
+import de.darksoon.radiowave.core.model.search.StationGroup
 import de.darksoon.radiowave.core.model.search.StationSearchRanker
+import de.darksoon.radiowave.core.model.search.StationSearchRanker.Tier
 import de.darksoon.radiowave.core.model.search.groupStationVariants
+import de.darksoon.radiowave.core.model.search.hasTag
 import de.darksoon.radiowave.core.model.search.highlightRanges
 import de.darksoon.radiowave.core.model.voice.VoiceStationRanker.UserContext
 
@@ -30,14 +33,16 @@ internal fun buildSearchResults(
     context: RankingContext,
     generation: Int,
     previous: SearchResults? = null,
+    similar: List<Station> = emptyList(),
 ): SearchResults {
-    val ranked = StationSearchRanker.rank(
+    val matches = StationSearchRanker.rank(
         query = request.query,
         stations = candidates.stations,
         category = SearchCategory.of(request.query),
         user = context.user,
         recentIds = context.recentIds,
-    ).map { it.station }
+    )
+    val ranked = matches.map { it.station }
     // An explicit choice is the primary order; the ranking then only breaks ties (stable sort).
     val sorted = when (sortOption) {
         SortOption.POPULARITY -> ranked
@@ -52,12 +57,12 @@ internal fun buildSearchResults(
 
     var hidden = 0
     val rows = groupStationVariants(sorted, context.favoriteIds).mapNotNull { group ->
-        val variants = if (showInsecure) group.variants else group.variants.filterNot { it.isInsecure() }
-        if (variants.isEmpty()) {
+        val visible = group.visible(showInsecure)
+        if (visible == null) {
             hidden++
             return@mapNotNull null
         }
-        val visible = group.copy(preferred = variants.first(), variants = variants)
+        val variants = visible.variants
         StationRow(
             key = variants.firstNotNullOfOrNull { previousKeys[it.uuid] } ?: variants.first().uuid,
             station = visible.preferred,
@@ -67,15 +72,60 @@ internal fun buildSearchResults(
         )
     }.distinctBy { it.key }
 
+    // Ranked by fit, whatever the sort order. A hidden best match gets no suggestions.
+    val best = matches.firstOrNull()?.takeIf { it.tier <= Tier.CONTAINS && request.query.isNotEmpty() }?.station
+    val bestRow = rows.firstOrNull { row -> row.variants.any { it.uuid == best?.uuid } }
+    val similarTo = bestRow?.takeIf { rows.size <= MAX_ROWS_FOR_SIMILAR }
+
     return SearchResults(
         request = request,
         rows = keepOrder(rows, previous?.rows.orEmpty()),
+        similar = if (similarTo == null) emptyList() else similarRows(request, sorted, similar, showInsecure, context),
+        // The stream entries of a station differ in their tags; take the best described one.
+        similarTo = similarTo?.variants?.maxBy { it.tags.size },
         sortOption = sortOption,
         hiddenInsecure = hidden,
         limitReached = candidates.limitReached,
         generation = generation,
     )
 }
+
+/** [similar] within the filters of [request], without the stations found by the search itself. */
+private fun similarRows(
+    request: SearchRequest,
+    found: List<Station>,
+    similar: List<Station>,
+    showInsecure: Boolean,
+    context: RankingContext,
+): List<StationRow> {
+    val foundIds = found.mapTo(HashSet()) { it.uuid }
+    val fitting = similar.filter { station ->
+        (request.countryCode == null || station.countryCode.equals(request.countryCode, ignoreCase = true)) &&
+            (request.tag?.let { station.hasTag(it) } ?: true)
+    }
+    // Grouped together with the found ones, so another stream of those is recognized, too.
+    return groupStationVariants(found + fitting, context.favoriteIds)
+        .filter { group -> group.variants.none { it.uuid in foundIds } }
+        .mapNotNull { it.visible(showInsecure) }
+        .take(MAX_SIMILAR)
+        .map { group ->
+            StationRow(
+                key = group.preferred.uuid,
+                station = group.preferred,
+                name = group.displayName,
+                variants = group.variants,
+            )
+        }
+}
+
+/** Without the streams the user does not want to see; null when none is left. */
+private fun StationGroup.visible(showInsecure: Boolean): StationGroup? {
+    val shown = if (showInsecure) variants else variants.filterNot { it.isInsecure() }
+    return shown.firstOrNull()?.let { StationGroup(preferred = it, variants = shown) }
+}
+
+private const val MAX_ROWS_FOR_SIMILAR = 4
+private const val MAX_SIMILAR = 8
 
 /** Puts the rows that were already visible back into their earlier order, on the places they take now. */
 private fun keepOrder(rows: List<StationRow>, previous: List<StationRow>): List<StationRow> {

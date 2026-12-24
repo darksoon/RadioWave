@@ -127,6 +127,21 @@ class BrowseContentTest {
         assertTrue("field $field, rows $bounds", bounds.last().bottom < (914 - 340 - 52).dp)
     }
 
+    @Test fun `similar stations have their own heading and are not counted`() {
+        val found = results("hardbase", "HardBase.FM")
+        state = state.copy(search = SearchState(found))
+        show()
+        val place = compose.onNodeWithText("HardBase.FM").getUnclippedBoundsInRoot()
+        compose.onNodeWithText("Similar stations").assertDoesNotExist()
+
+        state = state.copy(search = SearchState(found.copy(similar = results("", "TechnoBase.FM").rows)))
+        compose.waitForIdle()
+        compose.onNodeWithText("Similar stations").assertIsDisplayed()
+        compose.onNodeWithText("TechnoBase.FM").assertIsDisplayed()
+        compose.onNodeWithText("1 station").assertIsDisplayed()
+        assertEquals(place, compose.onNodeWithText("HardBase.FM").getUnclippedBoundsInRoot())
+    }
+
     @Test fun `the search key submits`() {
         show()
         field().performClick()

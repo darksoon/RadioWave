@@ -183,12 +183,19 @@ class OfflineFirstStationRepositoryTest {
             { repo.getStationsByTag("rock").collect() },
             { repo.getTags().collect() },
             { repo.getCountries().collect() },
+            { repo.findSimilarStations(Station(uuid = "s", name = "S", streamUrl = "https://example.test/s", tags = listOf("jazz"), countryCode = "DE")) },
+            { repo.registerClick("s") },
         )
         for (request in requests) {
             requestStarted = CompletableDeferred()
-            val job = launch { request() }
+            var continued = false
+            val job = launch {
+                request()
+                continued = true
+            }
             requestStarted.await()
             job.cancelAndJoin()
+            assertFalse("the cancellation was swallowed", continued)
             assertTrue(repo.directoryAvailable.value)
         }
     }

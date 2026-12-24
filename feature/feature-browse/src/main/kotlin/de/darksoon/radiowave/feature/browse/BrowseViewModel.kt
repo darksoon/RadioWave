@@ -21,6 +21,7 @@ import de.darksoon.radiowave.core.data.search.SearchCandidates
 import de.darksoon.radiowave.core.data.search.SearchRequest
 import de.darksoon.radiowave.core.data.search.StationSearch
 import de.darksoon.radiowave.core.data.voice.VoiceSearchResolver
+import de.darksoon.radiowave.core.model.SimilarStationsResult
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.model.duplicateKey
 import de.darksoon.radiowave.core.player.RadioPlayerManager
@@ -109,6 +110,11 @@ class BrowseViewModel @Inject constructor(
         worker = Dispatchers.Default,
         showInsecure = showInsecureStreams,
         rankingContext = ::loadRankingContext,
+        findSimilar = { station ->
+            (stationRepository.findSimilarStations(station) as? SimilarStationsResult.Found)
+                ?.items.orEmpty()
+                .map { it.station }
+        },
         // Comparing names of a few hundred stations is too much work for the main thread.
         search = { request, forceRefresh -> stationSearch.search(request, forceRefresh).flowOn(Dispatchers.Default) },
     )

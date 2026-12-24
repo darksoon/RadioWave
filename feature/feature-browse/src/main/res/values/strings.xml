@@ -35,7 +35,8 @@
         <item quantity="one">%1$d station</item>
         <item quantity="other">%1$d stations</item>
     </plurals>
-    <string name="browse_station_count_more">More than %1$d stations</string>
+    <string name="browse_station_count_more">Over %1$d stations</string>
+    <string name="browse_similar_title">Similar stations</string>
     <plurals name="browse_qualities">
         <item quantity="one">%1$d quality</item>
         <item quantity="other">%1$d qualities</item>

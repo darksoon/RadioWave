@@ -428,6 +428,10 @@ private fun ResultList(
                 item(key = "hidden") { HiddenInsecureNotice(results.hiddenInsecure) }
             }
             stationRows(results.rows, state, actions, onPlay, onShowVariants)
+            if (results.similar.isNotEmpty()) {
+                item(key = "similar_title") { SectionTitle(stringResource(R.string.browse_similar_title)) }
+                stationRows(results.similar, state, actions, onPlay, onShowVariants, keyPrefix = "similar")
+            }
             item(key = "keyboard") { KeyboardSpacer() }
         }
     }
@@ -439,8 +443,9 @@ private fun LazyListScope.stationRows(
     actions: BrowseActions,
     onPlay: (Station) -> Unit,
     onShowVariants: (StationRow) -> Unit,
+    keyPrefix: String = "station",
 ) {
-    items(rows, key = { "station:${it.key}" }, contentType = { "station" }) { row ->
+    items(rows, key = { "$keyPrefix:${it.key}" }, contentType = { "station" }) { row ->
         StationListRow(
             row = row,
             isFavorite = row.variants.any { it.uuid in state.favoriteKeys || it.duplicateKey() in state.favoriteKeys },
@@ -455,11 +460,8 @@ private fun LazyListScope.stationRows(
 private fun ResultCount(results: SearchResults) {
     val count = results.rows.size
     Text(
-        text = if (results.limitReached) {
-            stringResource(R.string.browse_station_count_more, count)
-        } else {
-            pluralStringResource(R.plurals.browse_station_count, count, count)
-        },
+        text = results.moreThan?.let { stringResource(R.string.browse_station_count_more, it) }
+            ?: pluralStringResource(R.plurals.browse_station_count, count, count),
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier
