@@ -66,6 +66,8 @@ object AppSettings {
     const val KEY_HOMEPAGE_LOGO_LOOKUP = "homepage_logo_lookup"
     // Local per-station song history ("Zuletzt gespielt"); never leaves the device.
     const val KEY_SONG_HISTORY_ENABLED = "song_history_enabled"
+    // Local listening statistics; off until the user turns them on, never leave the device.
+    const val KEY_LISTENING_STATS_ENABLED = "listening_stats_enabled"
     const val KEY_FIRST_RUN_ONBOARDING_DONE = "first_run_onboarding_done"
     const val KEY_STATION_MIRROR_ENABLED = "station_mirror_enabled"
     const val KEY_STATION_MIRROR_INTERVAL_HOURS = "station_mirror_interval_hours"

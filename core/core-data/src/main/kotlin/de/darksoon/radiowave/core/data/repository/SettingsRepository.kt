@@ -96,6 +96,8 @@ data class AppSettingsState(
     val homepageLogoLookup: Boolean = true,
     // Local song history per station ("Zuletzt gespielt"), stored only on the device.
     val songHistoryEnabled: Boolean = true,
+    // Local listening statistics: opt-in, nothing is counted before the user turns it on.
+    val listeningStatsEnabled: Boolean = false,
     val firstRunOnboardingDone: Boolean = false,
     // Local station-directory mirror (full Radio Browser dump in Room).
     val stationMirrorEnabled: Boolean = false,
@@ -176,6 +178,7 @@ open class SettingsRepository @Inject constructor(
         val ONLINE_COVER_LOOKUP = booleanPreferencesKey(AppSettings.KEY_ONLINE_COVER_LOOKUP)
         val HOMEPAGE_LOGO_LOOKUP = booleanPreferencesKey(AppSettings.KEY_HOMEPAGE_LOGO_LOOKUP)
         val SONG_HISTORY_ENABLED = booleanPreferencesKey(AppSettings.KEY_SONG_HISTORY_ENABLED)
+        val LISTENING_STATS_ENABLED = booleanPreferencesKey(AppSettings.KEY_LISTENING_STATS_ENABLED)
         val FIRST_RUN_ONBOARDING_DONE = booleanPreferencesKey(AppSettings.KEY_FIRST_RUN_ONBOARDING_DONE)
         val LAST_STATION_UUID = stringPreferencesKey(AppSettings.KEY_LAST_STATION_UUID)
         val LAST_STATION_NAME = stringPreferencesKey(AppSettings.KEY_LAST_STATION_NAME)
@@ -333,6 +336,7 @@ open class SettingsRepository @Inject constructor(
     suspend fun setOnlineCoverLookup(v: Boolean) = edit { it[Keys.ONLINE_COVER_LOOKUP] = v }
     suspend fun setHomepageLogoLookup(v: Boolean) = edit { it[Keys.HOMEPAGE_LOGO_LOOKUP] = v }
     suspend fun setSongHistoryEnabled(v: Boolean) = edit { it[Keys.SONG_HISTORY_ENABLED] = v }
+    suspend fun setListeningStatsEnabled(v: Boolean) = edit { it[Keys.LISTENING_STATS_ENABLED] = v }
     suspend fun setFirstRunOnboardingDone(v: Boolean) = edit { it[Keys.FIRST_RUN_ONBOARDING_DONE] = v }
     suspend fun setStationMirrorEnabled(v: Boolean) = edit { it[Keys.STATION_MIRROR_ENABLED] = v }
     suspend fun setStationMirrorIntervalHours(v: Int) = edit { it[Keys.STATION_MIRROR_INTERVAL_HOURS] = v }
@@ -418,6 +422,7 @@ open class SettingsRepository @Inject constructor(
             onlineCoverLookup = this[Keys.ONLINE_COVER_LOOKUP] ?: true,
             homepageLogoLookup = this[Keys.HOMEPAGE_LOGO_LOOKUP] ?: true,
             songHistoryEnabled = this[Keys.SONG_HISTORY_ENABLED] ?: true,
+            listeningStatsEnabled = this[Keys.LISTENING_STATS_ENABLED] ?: false,
             firstRunOnboardingDone = this[Keys.FIRST_RUN_ONBOARDING_DONE] ?: false,
             stationMirrorEnabled = this[Keys.STATION_MIRROR_ENABLED] ?: false,
             stationMirrorIntervalHours = this[Keys.STATION_MIRROR_INTERVAL_HOURS] ?: 168,
