@@ -10,6 +10,8 @@ import de.darksoon.radiowave.core.model.Country
 import de.darksoon.radiowave.core.model.Genre
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.network.RadioBrowserApi
+import de.darksoon.radiowave.core.model.search.hasTag
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -57,7 +59,7 @@ class OfflineFirstStationRepository @Inject constructor(
         val now = nowMs()
         var hasEmitted = false
 
-        val exactLocal = runCatching {
+        val exactLocal = attempt {
             // suspend variant — no Flow subscription churn on every keystroke
             stationDao.searchStations(normalizedQuery, limit = searchResultLimit)
                 .map { it.toDomain() }
@@ -67,7 +69,7 @@ class OfflineFirstStationRepository @Inject constructor(
         // "TechnoBase") and diacritic variants the SQL LIKE above can't see. With the
         // full mirror enabled this covers the whole directory; without it, whatever
         // the station cache has accumulated.
-        val fuzzyLocal = runCatching { fuzzySearchLocal(normalizedQuery) }.getOrDefault(emptyList())
+        val fuzzyLocal = attempt { fuzzySearchLocal(normalizedQuery) }.getOrDefault(emptyList())
         val local = mergeByUuid(primary = exactLocal, secondary = fuzzyLocal)
         if (local.isNotEmpty()) {
             emit(local)
@@ -83,7 +85,7 @@ class OfflineFirstStationRepository @Inject constructor(
             return@flow
         }
 
-        val fresh = runCatching { api.searchByName(query).map { it.toDomain() }.scrubbed() }
+        val fresh = attempt { api.searchByName(query).map { it.toDomain() }.scrubbed() }
             .onFailure {
                 android.util.Log.w("RadioWave", "searchByName failed: ${it.message}")
                 _directoryAvailable.value = false
@@ -102,6 +104,73 @@ class OfflineFirstStationRepository @Inject constructor(
         if (merged.isNotEmpty() || !hasEmitted) {
             emit(merged)
         }
+    }
+
+    override suspend fun findCached(query: DirectoryQuery): List<Station> {
+        val name = query.name.trim().lowercase()
+        val filtered = query.countryCode != null || query.tag != null
+        val found = attempt {
+            when {
+                name.isNotEmpty() -> {
+                    val exact = stationDao.getStationsByExactName(query.name.trim())
+                    // Filters apply after the limit, so look at more rows then.
+                    val containing = stationDao.searchStations(
+                        name,
+                        limit = if (filtered) filteredSearchLimit else searchResultLimit,
+                    )
+                    (exact + containing).map { it.toDomain() } + fuzzySearchLocal(name)
+                }
+                query.tag != null -> stationDao.getStationsByTag(
+                    tag = query.tag.trim().lowercase(),
+                    limit = if (query.countryCode != null) filteredSearchLimit else tagStationsLimit,
+                ).map { it.toDomain() }
+                query.countryCode != null -> stationDao.getStationsByCountryCode(
+                    countryCode = query.countryCode,
+                    limit = countryStationsLimit,
+                ).map { it.toDomain() }
+                else -> emptyList()
+            }
+        }.getOrDefault(emptyList())
+        return found
+            .scrubbed()
+            .filter { station ->
+                station.uuid.isNotBlank() &&
+                    (query.countryCode == null || station.countryCode.equals(query.countryCode, ignoreCase = true)) &&
+                    (query.tag == null || station.hasTag(query.tag))
+            }
+            .distinctBy { it.uuid }
+    }
+
+    override suspend fun findInDirectory(query: DirectoryQuery, forceRefresh: Boolean): DirectoryAnswer {
+        val name = query.name.trim()
+        val now = nowMs()
+        val cacheKey = "find:${name.lowercase()}|${query.countryCode?.uppercase()}|${query.tag?.lowercase()}|${query.limit}"
+        val cached = searchCache[cacheKey]
+        if (cached != null && isCacheFresh(cached, now, forceRefresh, searchCacheTtlMs)) {
+            return DirectoryAnswer(cached.stations, limitReached = cached.limitReached)
+        }
+        return attempt {
+            api.search(
+                name = name.ifEmpty { null },
+                countryCode = query.countryCode,
+                tag = query.tag,
+                limit = query.limit,
+            )
+        }.fold(
+            onSuccess = { answer ->
+                _directoryAvailable.value = true
+                val stations = answer.map { it.toDomain() }.scrubbed().filter { it.uuid.isNotBlank() }
+                val limitReached = answer.size >= query.limit
+                searchCache[cacheKey] = SearchCacheEntry(timestampMs = now, stations = stations, limitReached = limitReached)
+                cacheStations(stations)
+                DirectoryAnswer(stations, limitReached = limitReached)
+            },
+            onFailure = { error ->
+                android.util.Log.w("RadioWave", "directory search failed: ${error.message}")
+                _directoryAvailable.value = false
+                DirectoryAnswer(cached?.stations.orEmpty(), failed = true)
+            },
+        )
     }
 
     override fun getTopStations(): Flow<List<Station>> = getTopStations(forceRefresh = false)
@@ -174,7 +243,7 @@ class OfflineFirstStationRepository @Inject constructor(
         onFetched: suspend (List<Station>) -> Unit = {},
     ): Flow<List<Station>> = flow {
         val now = nowMs()
-        val local = runCatching { loadLocal().scrubbed() }.getOrDefault(emptyList())
+        val local = attempt { loadLocal().scrubbed() }.getOrDefault(emptyList())
         if (local.isNotEmpty()) {
             emit(local)
         }
@@ -185,7 +254,7 @@ class OfflineFirstStationRepository @Inject constructor(
             return@flow
         }
 
-        val fresh = runCatching { fetchRemote().scrubbed() }
+        val fresh = attempt { fetchRemote().scrubbed() }
             .onFailure {
                 android.util.Log.w("RadioWave", "list fetch '$cacheKey' failed: ${it.message}")
                 _directoryAvailable.value = false
@@ -213,7 +282,7 @@ class OfflineFirstStationRepository @Inject constructor(
         if (stationName.isBlank()) return listOf(station)
         val normalizedName = normalizeName(stationName)
 
-        val remoteCandidates = runCatching {
+        val remoteCandidates = attempt {
             api.searchByNameExact(
                 name = stationName,
                 limit = 100,
@@ -246,14 +315,14 @@ class OfflineFirstStationRepository @Inject constructor(
         val tags = station.tags.filter { it.isNotBlank() }.take(2)
         val candidates = mutableListOf<Station>()
         for (tag in tags) {
-            val results = runCatching {
+            val results = attempt {
                 api.searchByTag(tag, limit = 30).map { it.toDomain() }
             }.getOrDefault(emptyList())
             candidates += results
             if (candidates.size >= 20) break
         }
         if (candidates.isEmpty() && !station.countryCode.isNullOrBlank()) {
-            candidates += runCatching {
+            candidates += attempt {
                 api.searchByCountry(station.countryCode!!, limit = 30).map { it.toDomain() }
             }.getOrDefault(emptyList())
         }
@@ -279,7 +348,7 @@ class OfflineFirstStationRepository @Inject constructor(
             emit(cached)
             return@flow
         }
-        val fresh = runCatching { api.getTags().map { it.toDomain() } }
+        val fresh = attempt { api.getTags().map { it.toDomain() } }
             .onFailure {
                 android.util.Log.w("RadioWave", "getTags failed: ${it.message}")
                 _directoryAvailable.value = false
@@ -300,7 +369,7 @@ class OfflineFirstStationRepository @Inject constructor(
             emit(cached)
             return@flow
         }
-        val fresh = runCatching { api.getCountries().map { it.toDomain() } }
+        val fresh = attempt { api.getCountries().map { it.toDomain() } }
             .onFailure {
                 android.util.Log.w("RadioWave", "getCountries failed: ${it.message}")
                 _directoryAvailable.value = false
@@ -337,7 +406,22 @@ class OfflineFirstStationRepository @Inject constructor(
     private data class SearchCacheEntry(
         val timestampMs: Long,
         val stations: List<Station>,
+        val limitReached: Boolean = false,
     )
+
+    /**
+     * `runCatching` for suspending work: a cancelled caller (the user typed the next letter)
+     * is no failure and must not end up as "directory unreachable".
+     */
+    private suspend inline fun <T> attempt(block: () -> T): Result<T> =
+        try {
+            Result.success(block())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            currentCoroutineContext().ensureActive()
+            Result.failure(error)
+        }
 
     private fun normalizeName(value: String): String {
         return value.trim().lowercase()
@@ -345,7 +429,7 @@ class OfflineFirstStationRepository @Inject constructor(
 
     private suspend fun cacheStations(stations: List<Station>) {
         if (stations.isEmpty()) return
-        runCatching { stationDao.insertStations(stations.map { it.toEntity() }) }
+        attempt { stationDao.insertStations(stations.map { it.toEntity() }) }
     }
 
     // Content-policy filter (see StationDirectoryBlocklist) — applied to every list
@@ -388,7 +472,9 @@ class OfflineFirstStationRepository @Inject constructor(
     // MB). Built lazily off the query path's dispatcher, rebuilt after a mirror
     // sync or when its TTL lapses so freshly cached stations become findable.
 
-    private data class NameIndexEntry(val uuid: String, val normalizedName: String)
+    private class NameIndexEntry(val uuid: String, val normalizedName: String) {
+        val compactName: String = normalizedName.replace(" ", "")
+    }
 
     @Volatile private var nameIndex: List<NameIndexEntry>? = null
     @Volatile private var nameIndexBuiltAtMs = 0L
@@ -421,19 +507,21 @@ class OfflineFirstStationRepository @Inject constructor(
     private suspend fun fuzzySearchLocal(normalizedQuery: String): List<Station> = withContext(Dispatchers.Default) {
         val query = normalizeForFuzzy(normalizedQuery)
         if (query.length < fuzzyMinQueryLength) return@withContext emptyList()
+        // Spaces don't matter: "hard base" finds "HardBase.FM".
+        val compactQuery = query.replace(" ", "")
         val maxEdits = if (query.length >= 6) 2 else 1
 
         val scored = ArrayList<Pair<NameIndexEntry, Int>>()
         for (entry in ensureNameIndex()) {
             currentCoroutineContext().ensureActive()
             val name = entry.normalizedName
-            val score = if (name.contains(query)) {
+            val score = if (name.contains(query) || entry.compactName.contains(compactQuery)) {
                 0
             } else {
                 var best = Int.MAX_VALUE
                 for (token in name.split(' ')) {
-                    if (kotlin.math.abs(token.length - query.length) > maxEdits) continue
-                    val d = boundedLevenshtein(token, query, maxEdits)
+                    if (kotlin.math.abs(token.length - compactQuery.length) > maxEdits) continue
+                    val d = boundedLevenshtein(token, compactQuery, maxEdits)
                     if (d < best) best = d
                     if (best == 0) break
                 }
@@ -513,6 +601,7 @@ class OfflineFirstStationRepository @Inject constructor(
         const val forceRefreshMinIntervalMs: Long = 10 * 1000L
         const val nameIndexTtlMs: Long = 15 * 60 * 1000L
         const val searchResultLimit = 120
+        const val filteredSearchLimit = 500
         const val topStationsLimit = 100
         const val countryStationsLimit = 160
         const val tagStationsLimit = 160

@@ -25,6 +25,13 @@ interface StationRepository {
         getStationsByCountry(countryCode)
     fun getStationsByTag(tag: String, forceRefresh: Boolean): Flow<List<Station>> = getStationsByTag(tag)
 
+    /** Stations on the device that match [query]: typo-tolerant names, no network. */
+    suspend fun findCached(query: DirectoryQuery): List<Station> = emptyList()
+
+    /** One directory request (or its recent answer from memory) for [query]. */
+    suspend fun findInDirectory(query: DirectoryQuery, forceRefresh: Boolean = false): DirectoryAnswer =
+        DirectoryAnswer(emptyList())
+
     suspend fun getStationVariants(station: Station): List<Station>
     /** Playback must not wait for a directory request. */
     suspend fun getCachedStationVariants(station: Station): List<Station> = listOf(station)
@@ -33,3 +40,23 @@ interface StationRepository {
     fun getCountries(): Flow<List<Country>>
     suspend fun registerClick(stationUuid: String)
 }
+
+/** Search criteria; all given ones must match. */
+data class DirectoryQuery(
+    val name: String = "",
+    val countryCode: String? = null,
+    val tag: String? = null,
+    val limit: Int = DEFAULT_LIMIT,
+) {
+    companion object {
+        const val DEFAULT_LIMIT = 100
+    }
+}
+
+data class DirectoryAnswer(
+    val stations: List<Station>,
+    /** The directory did not answer; [stations] is an older answer or empty. */
+    val failed: Boolean = false,
+    /** The directory has more matches than were requested. */
+    val limitReached: Boolean = false,
+)

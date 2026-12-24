@@ -11,10 +11,19 @@ import de.darksoon.radiowave.core.network.RadioBrowserApi
 import de.darksoon.radiowave.core.network.dto.RadioBrowserStation
 import java.io.File
 import java.lang.reflect.Proxy
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -33,10 +42,21 @@ class OfflineFirstStationRepositoryTest {
     private var topDirectory = listOf("t1", "t2", "t3")
     private var directoryDown = false
     private var topRequests = 0
+    private var searchRequests = 0
+    private var directoryHangs = false
+    private var requestStarted = CompletableDeferred<Unit>()
     private var nowMs = 1_000_000L
     private lateinit var storeFile: File
 
-    private val api = Proxy.newProxyInstance(RadioBrowserApi::class.java.classLoader, arrayOf(RadioBrowserApi::class.java)) { _, method, _ ->
+    private val api = Proxy.newProxyInstance(RadioBrowserApi::class.java.classLoader, arrayOf(RadioBrowserApi::class.java)) { _, method, args ->
+        if (directoryHangs) return@newProxyInstance hang(args)
+        if (method.name == "search") {
+            searchRequests++
+            if (directoryDown) throw IllegalStateException("Directory unreachable")
+            return@newProxyInstance listOf(
+                RadioBrowserStation(uuid = "s1", name = "Radio ${args[0]}", url = "https://example.test/s1", countryCode = "DE"),
+            )
+        }
         check(method.name == "getTopStations") { "Unexpected API call: ${method.name}" }
         topRequests++
         if (directoryDown) throw IllegalStateException("Directory unreachable")
@@ -56,6 +76,16 @@ class OfflineFirstStationRepositoryTest {
             else -> error("Unexpected DAO operation: ${method.name}")
         }
     } as StationDao
+
+    /** Behaves like a request in flight: suspends until the caller is cancelled. */
+    @Suppress("UNCHECKED_CAST")
+    private fun hang(args: Array<Any?>): Any? {
+        val request: suspend () -> Any? = {
+            requestStarted.complete(Unit)
+            awaitCancellation()
+        }
+        return request.startCoroutineUninterceptedOrReturn(args.last() as Continuation<Any?>)
+    }
 
     @Before fun setUp() {
         storeFile = File(tmp.root, "top_stations.txt")
@@ -140,6 +170,48 @@ class OfflineFirstStationRepositoryTest {
         directoryDown = true
         assertEquals(listOf("t1", "t2", "t3"), repo.top(force = true))
         assertEquals(2, topRequests)
+    }
+
+    @Test fun `cancelled requests do not mark the directory as unreachable`() = runTest {
+        directoryHangs = true
+        val repo = repository()
+        val requests = listOf<suspend () -> Unit>(
+            { repo.searchStations("ha").collect() },
+            { repo.findInDirectory(DirectoryQuery("ha")) },
+            { repo.getTopStations().collect() },
+            { repo.getStationsByTag("rock").collect() },
+            { repo.getTags().collect() },
+            { repo.getCountries().collect() },
+        )
+        for (request in requests) {
+            requestStarted = CompletableDeferred()
+            val job = launch { request() }
+            requestStarted.await()
+            job.cancelAndJoin()
+            assertTrue(repo.directoryAvailable.value)
+        }
+    }
+
+    @Test fun `a failed search marks the directory as unreachable until the next success`() = runTest {
+        val repo = repository()
+        directoryDown = true
+        assertTrue(repo.findInDirectory(DirectoryQuery("hardbase")).failed)
+        assertFalse(repo.directoryAvailable.value)
+
+        directoryDown = false
+        val answer = repo.findInDirectory(DirectoryQuery("hardbase"))
+        assertFalse(answer.failed)
+        assertEquals(listOf("Radio hardbase"), answer.stations.map(Station::name))
+        assertTrue(repo.directoryAvailable.value)
+    }
+
+    @Test fun `repeated searches are answered from memory, per filter`() = runTest {
+        val repo = repository()
+        repo.findInDirectory(DirectoryQuery("hardbase"))
+        repo.findInDirectory(DirectoryQuery(" HardBase "))
+        assertEquals(1, searchRequests)
+        repo.findInDirectory(DirectoryQuery("hardbase", countryCode = "DE"))
+        assertEquals(2, searchRequests)
     }
 
     @Test fun `top list store survives a restart and drops duplicates`() = runTest {
