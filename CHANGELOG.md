@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
-- Search: recent searches (up to 8, kept only on this device and left out of cloud backups, removable one by one or all at once), genre tiles and country chips before you type.
+- Search: recent searches (up to 8, never sent anywhere as a list and left out of cloud backups, removable one by one or all at once), genre tiles and country chips before you type.
 - Search: country, genre and sort order are chips below the search field; they combine freely with the search text and can be removed one by one.
 - Search: a station listed in several qualities is one line; the arrow (or a long press) lets you choose the quality.
 - Search: when a search finds only a few stations, similar ones are suggested below the results.
