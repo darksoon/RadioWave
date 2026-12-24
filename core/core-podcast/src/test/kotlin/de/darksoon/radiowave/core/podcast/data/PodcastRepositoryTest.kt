@@ -206,4 +206,31 @@ class PodcastRepositoryTest {
         assertEquals(3, repository.getLatestEpisodes(id, 10).size)
         assertEquals(listOf(id), repository.getPodcasts().map { it.id })
     }
+
+    @Test fun `Home gets started episodes and only the latest new one of a podcast`() = runTest {
+        fetcher.responses += success("feeds/standard.xml", "https://example.com/feed.xml")
+        val id = (repository.subscribe("https://example.com/feed.xml") as SubscribeResult.Subscribed).podcastId
+        val all = repository.observeEpisodes(id).first() // newest first
+        val requests = fetcher.requests.size
+
+        val new = repository.observeNewEpisodes(sinceMs = 0L, limit = 10).first().single()
+        assertEquals(all.first().id, new.id)
+        assertEquals("Test & Friends", new.podcastTitle)
+        val published = all.first().publishedAtMs!!
+        assertTrue("too old", repository.observeNewEpisodes(sinceMs = published + 1, limit = 10).first().isEmpty())
+        assertTrue(repository.observeStartedEpisodes(sinceMs = 0L, limit = 10).first().isEmpty())
+
+        // Started (the test clock says 1000): no longer new, and no older episode takes its place.
+        repository.savePosition(new.id, positionMs = 120_000L, durationMs = 3_600_000L)
+        assertTrue(repository.observeNewEpisodes(sinceMs = 0L, limit = 10).first().isEmpty())
+        val started = repository.observeStartedEpisodes(sinceMs = 1_000L, limit = 10).first().single()
+        assertEquals(new.id, started.id)
+        assertEquals(120_000L, started.positionMs)
+        assertTrue(repository.observeStartedEpisodes(sinceMs = 1_001L, limit = 10).first().isEmpty())
+
+        repository.setPlayed(new.id, true)
+        assertTrue(repository.observeStartedEpisodes(sinceMs = 0L, limit = 10).first().isEmpty())
+        assertTrue(repository.observeNewEpisodes(sinceMs = 0L, limit = 10).first().isEmpty())
+        assertEquals("nothing was loaded", requests, fetcher.requests.size)
+    }
 }

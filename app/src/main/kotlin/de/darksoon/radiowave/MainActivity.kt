@@ -127,10 +127,12 @@ import de.darksoon.radiowave.feature.browse.BrowseRequests
 import de.darksoon.radiowave.feature.browse.browseDestinations
 import de.darksoon.radiowave.feature.favorites.FavoritesScreen
 import de.darksoon.radiowave.feature.home.HomeScreen
+import de.darksoon.radiowave.feature.home.HomeUpcoming
 import de.darksoon.radiowave.feature.home.HomeViewModel
 import de.darksoon.radiowave.feature.player.FloatingPlayerBar
 import de.darksoon.radiowave.feature.player.PlayerScreen
 import de.darksoon.radiowave.feature.podcasts.PODCASTS_ROUTE
+import de.darksoon.radiowave.feature.podcasts.openPodcast
 import de.darksoon.radiowave.feature.podcasts.podcastsGraph
 import de.darksoon.radiowave.feature.settings.SettingsPageRequests
 import de.darksoon.radiowave.feature.settings.SettingsScreen
@@ -947,6 +949,18 @@ fun RadioWaveMainScreen(
                             playerState = effectivePlayerState,
                             onTogglePlayPause = handlePlayPause,
                             onOpenListeningStats = openListeningStats,
+                            onOpenPodcasts = { navigateToTopLevel(BottomNavItem.Podcasts.route) },
+                            onOpenPodcast = { podcastId ->
+                                navigateToTopLevel(BottomNavItem.Podcasts.route)
+                                navController.openPodcast(podcastId)
+                            },
+                            onOpenUpcoming = { kind ->
+                                when (kind) {
+                                    HomeUpcoming.Kind.ALARM -> SettingsPageRequests.openAlarm()
+                                    HomeUpcoming.Kind.REMINDER -> SettingsPageRequests.openReminders()
+                                }
+                                navigateToTopLevel(BottomNavItem.Settings.route)
+                            },
                             updateHint = updateHint,
                             onUpdate = { activity?.let { updateScope.launch { appUpdates.start(it) } } },
                             onDismissUpdate = { update -> updateScope.launch { appUpdates.dismiss(update) } },

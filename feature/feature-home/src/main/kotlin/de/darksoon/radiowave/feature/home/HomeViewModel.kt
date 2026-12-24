@@ -2,49 +2,30 @@
 
 package de.darksoon.radiowave.feature.home
 
-import android.content.Context
-import android.content.pm.ApplicationInfo
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import de.darksoon.radiowave.core.data.repository.AppSettingsState
 import de.darksoon.radiowave.core.data.repository.FavoriteRepository
+import de.darksoon.radiowave.core.data.repository.HomeLayout
 import de.darksoon.radiowave.core.data.repository.RecentRepository
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
 import de.darksoon.radiowave.core.data.repository.StationMirrorRepository
 import de.darksoon.radiowave.core.data.repository.StationRepository
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.player.RadioPlayerManager
-import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-import kotlin.math.max
-import kotlin.math.min
-import java.util.Locale
 import android.os.SystemClock
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
     private val stationRepository: StationRepository,
     private val favoriteRepository: FavoriteRepository,
     private val recentRepository: RecentRepository,
@@ -54,12 +35,8 @@ class HomeViewModel @Inject constructor(
 ) : ViewModel() {
     private val playbackHistory = ArrayDeque<Station>()
     private val maxPlaybackHistorySize = 40
-    private var dataLoadJob: Job? = null
     private var lastRefreshAtElapsedMs = 0L
     private val minRefreshIntervalMs = 5_000L
-    private val isDebuggable: Boolean by lazy {
-        (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-    }
 
     /**
      * Genre strip on Home. Starts with the remembered "home_start_genre" so a cold start shows
@@ -72,8 +49,9 @@ class HomeViewModel @Inject constructor(
     )
     val genreState: StateFlow<HomeGenreState> = genreController.state
 
-    private val _uiState = MutableStateFlow(HomeUiState())
-    val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+    private val stationsController =
+        HomeStationsController(recentRepository, favoriteRepository, stationRepository, viewModelScope)
+    val uiState: StateFlow<HomeUiState> = stationsController.state
 
     val playerState: StateFlow<de.darksoon.radiowave.core.model.PlayerState> = playerManager.playerState
 
@@ -130,55 +108,11 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    init {
-        if (isDebuggable) Log.d("RadioWave", "HomeViewModel initialized - starting to load stations...")
-        loadData()
-    }
-
-
-    /** [forceRefresh]: explicit user refresh — bypass the repository's TTL cache once. */
-    private fun loadData(forceRefresh: Boolean = false) {
-        dataLoadJob?.cancel()
-        dataLoadJob = combine(
-            recentRepository.getRecentStations(limit = 10),
-            favoriteRepository.getFavorites(),
-            stationRepository.getTopStations(forceRefresh = forceRefresh),
-        ) { recent, favorites, top ->
-            Triple(recent, favorites.take(6), top.take(30))
-        }
-            .onStart {
-                if (isDebuggable) Log.d("RadioWave", "Starting to load data...")
-                _uiState.update { it.copy(isLoading = true) }
-            }
-            .onEach { (recent, favorites, top) ->
-                if (isDebuggable) Log.d("RadioWave", "Data loaded: ${recent.size} recent, ${favorites.size} fav, ${top.size} top")
-                _uiState.update {
-                    it.copy(
-                        recentStations = recent,
-                        favoriteStations = favorites,
-                        topStations = top,
-                        isLoading = false,
-                        hasError = false,
-                    )
-                }
-            }
-            .catch { error ->
-                Log.w("RadioWave", "Home could not load its stations", error)
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        hasError = true,
-                    )
-                }
-            }
-            .launchIn(viewModelScope)
-    }
-
     fun refresh() {
         val now = SystemClock.elapsedRealtime()
         if (now - lastRefreshAtElapsedMs < minRefreshIntervalMs) return
         lastRefreshAtElapsedMs = now
-        loadData(forceRefresh = true)
+        stationsController.refresh()
         // pull-to-refresh also reloads the genre strip.
         genreController.select(genreState.value.selectedGenre, forceRefresh = true)
     }
@@ -202,9 +136,9 @@ class HomeViewModel @Inject constructor(
      * Saves the "Customize Home" dialog. Removing the selected genre makes the repository fall
      * back to the first remaining one, which is then loaded.
      */
-    fun updateHome(genres: List<String>, showRecent: Boolean, showDiscover: Boolean) {
+    fun updateHome(layout: HomeLayout) {
         viewModelScope.launch {
-            settingsRepository.setHomeLayout(genres, showRecent, showDiscover)
+            settingsRepository.setHomeLayout(layout)
             val startGenre = settingsRepository.data.first().homeStartGenre
             genreController.select(startGenre, forceRefresh = false)
         }
@@ -245,7 +179,7 @@ class HomeViewModel @Inject constructor(
     /** Player skip buttons: step through the favorites list (see [adjacentFavorite]). */
     fun playAdjacentFavorite(step: Int) {
         viewModelScope.launch {
-            // The full list — uiState.favoriteStations only holds Home's first six.
+            // The full list — uiState.favoriteStations only holds the first ones.
             val station = adjacentFavorite(
                 favorites = favoriteRepository.getFavorites().first(),
                 currentUuid = playerState.value.currentStation?.uuid,
@@ -261,7 +195,7 @@ class HomeViewModel @Inject constructor(
     }
 
     fun playRandomStation() {
-        val state = _uiState.value
+        val state = uiState.value
         val currentUuid = playerState.value.currentStation?.uuid
         val pool = (state.favoriteStations + state.recentStations + state.topStations)
             .distinctBy { it.uuid }

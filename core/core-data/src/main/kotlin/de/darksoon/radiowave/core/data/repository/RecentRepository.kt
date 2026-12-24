@@ -10,7 +10,18 @@ import kotlinx.coroutines.flow.Flow
  */
 interface RecentRepository {
     fun getRecentStations(limit: Int = 50): Flow<List<Station>>
+
+    /**
+     * Stations started at least [MIN_FREQUENT_PLAYS] times and heard since [sinceMs], most often
+     * started first. From the history on this device, so clearing it empties this list as well.
+     */
+    fun getFrequentStations(sinceMs: Long, limit: Int): Flow<List<Station>>
+
     suspend fun addRecentStation(station: Station)
     suspend fun clearHistory()
+
+    companion object {
+        const val MIN_FREQUENT_PLAYS = 3
+    }
 }
 

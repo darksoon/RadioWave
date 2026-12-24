@@ -49,6 +49,8 @@ fun String?.asSafeHttpImageUrl(): String? {
  * Station logo. With [homepageUrl], a missing or broken [imageUrl] falls back to the logo
  * found on the station's homepage ([HomepageLogo], resolved and cached by the app-wide
  * image loader; subject to the privacy switch and the Wi-Fi-only rule).
+ *
+ * With [fromCacheOnly] nothing is loaded from the internet: a picture not stored yet stays at [error].
  */
 @Composable
 fun StationLogoImage(
@@ -57,6 +59,7 @@ fun StationLogoImage(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
     homepageUrl: String? = null,
+    fromCacheOnly: Boolean = false,
     loading: @Composable () -> Unit = {},
     error: @Composable () -> Unit = loading,
 ) {
@@ -70,13 +73,13 @@ fun StationLogoImage(
     // Decode at the size it is shown: without this Coil keeps the original (a 3000 px podcast
     // cover is 36 MB in memory) because the painter alone knows no size.
     val sizeResolver = rememberConstraintsSizeResolver()
-    val request = remember(model, context, sizeResolver) {
+    val request = remember(model, context, sizeResolver, fromCacheOnly) {
         ImageRequest.Builder(context)
             .data(model)
             .crossfade(200)
             .memoryCachePolicy(CachePolicy.ENABLED)
             .diskCachePolicy(CachePolicy.ENABLED)
-            .networkCachePolicy(CachePolicy.ENABLED)
+            .networkCachePolicy(if (fromCacheOnly) CachePolicy.DISABLED else CachePolicy.ENABLED)
             .allowHardware(true)
             .size(sizeResolver)
             // A larger copy already in memory is good enough.

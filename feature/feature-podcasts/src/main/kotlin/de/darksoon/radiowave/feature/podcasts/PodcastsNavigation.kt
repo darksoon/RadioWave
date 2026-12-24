@@ -36,6 +36,9 @@ private const val PREVIEW_ROUTE =
 
 private fun detailRoute(podcastId: Long) = "podcasts/detail/$podcastId"
 
+/** Opens the page of a followed podcast from outside the tab; the tab must be open already. */
+fun NavController.openPodcast(podcastId: Long) = navigate(detailRoute(podcastId))
+
 internal fun previewRoute(feedUrl: String?, appleId: Long?, genreId: Int?): String =
     "podcasts/preview?$PREVIEW_FEED_ARG=${Uri.encode(feedUrl.orEmpty())}" +
         "&$PREVIEW_APPLE_ARG=${appleId ?: -1L}&$PREVIEW_GENRE_ARG=${genreId ?: -1}"

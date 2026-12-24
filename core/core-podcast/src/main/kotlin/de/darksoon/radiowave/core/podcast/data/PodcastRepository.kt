@@ -16,6 +16,7 @@ import de.darksoon.radiowave.core.podcast.feed.ParsedFeed
 import de.darksoon.radiowave.core.podcast.feed.RssParser
 import de.darksoon.radiowave.core.podcast.model.DownloadStatus
 import de.darksoon.radiowave.core.podcast.model.Episode
+import de.darksoon.radiowave.core.podcast.model.EpisodeTeaser
 import de.darksoon.radiowave.core.podcast.model.EpisodeDownload
 import de.darksoon.radiowave.core.podcast.model.Podcast
 import de.darksoon.radiowave.core.podcast.opml.Opml
@@ -121,6 +122,14 @@ class PodcastRepository(
     /** Started, unfinished episodes of every podcast, most recent first ("Continue listening"). */
     suspend fun getInProgressEpisodes(limit: Int): List<Episode> =
         dao.getInProgressEpisodes(limit).map { it.toModel() }
+
+    /** Started, unfinished episodes heard since [sinceMs]; only what is stored, no refresh. */
+    fun observeStartedEpisodes(sinceMs: Long, limit: Int): Flow<List<EpisodeTeaser>> =
+        dao.observeStartedEpisodes(sinceMs, limit)
+
+    /** The latest unheard episode of each podcast since [sinceMs]; only what is stored, no refresh. */
+    fun observeNewEpisodes(sinceMs: Long, limit: Int): Flow<List<EpisodeTeaser>> =
+        dao.observeNewEpisodes(sinceMs, limit)
 
     /** Fetches and parses [input] (a feed link as typed/pasted) and subscribes to it. */
     suspend fun subscribe(input: String): SubscribeResult {

@@ -9,6 +9,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.Upsert
+import de.darksoon.radiowave.core.podcast.model.EpisodeTeaser
 import kotlinx.coroutines.flow.Flow
 
 /** Columns of [EpisodeWithState]; used with [EPISODE_JOINS]. */
@@ -18,6 +19,14 @@ internal const val EPISODE_COLUMNS = "e.*, IFNULL(s.positionMs, 0) AS positionMs
 
 internal const val EPISODE_JOINS = "episodes e LEFT JOIN episode_state s ON s.episodeId = e.id " +
     "LEFT JOIN episode_downloads d ON d.episodeId = e.id"
+
+/** Columns of EpisodeTeaser; used with [TEASER_JOINS]. */
+internal const val TEASER_COLUMNS = "e.id AS id, e.podcastId AS podcastId, e.title AS title, " +
+    "p.title AS podcastTitle, IFNULL(p.artworkUrl, e.artworkUrl) AS artworkUrl, " +
+    "e.publishedAtMs AS publishedAtMs, e.durationMs AS durationMs, IFNULL(s.positionMs, 0) AS positionMs"
+
+internal const val TEASER_JOINS = "episodes e JOIN podcasts p ON p.id = e.podcastId " +
+    "LEFT JOIN episode_state s ON s.episodeId = e.id"
 
 @Dao
 interface PodcastDao {
@@ -105,6 +114,32 @@ interface PodcastDao {
         """,
     )
     suspend fun getInProgressEpisodes(limit: Int): List<EpisodeWithState>
+
+    /** Started, unfinished episodes last heard since [sinceMs], most recent first. */
+    @Query(
+        """
+        SELECT $TEASER_COLUMNS FROM $TEASER_JOINS
+        WHERE s.played = 0 AND s.positionMs > 0 AND s.updatedAtMs >= :sinceMs
+        ORDER BY s.updatedAtMs DESC
+        LIMIT :limit
+        """,
+    )
+    fun observeStartedEpisodes(sinceMs: Long, limit: Int): Flow<List<EpisodeTeaser>>
+
+    /** The latest episode of each podcast, if it is out since [sinceMs] and not heard yet. */
+    @Query(
+        """
+        SELECT $TEASER_COLUMNS FROM $TEASER_JOINS
+        WHERE e.publishedAtMs >= :sinceMs AND IFNULL(s.played, 0) = 0 AND IFNULL(s.positionMs, 0) = 0
+            AND e.id = (
+                SELECT latest.id FROM episodes latest WHERE latest.podcastId = e.podcastId
+                ORDER BY latest.publishedAtMs IS NULL, latest.publishedAtMs DESC, latest.id DESC LIMIT 1
+            )
+        ORDER BY e.publishedAtMs DESC
+        LIMIT :limit
+        """,
+    )
+    fun observeNewEpisodes(sinceMs: Long, limit: Int): Flow<List<EpisodeTeaser>>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertEpisodes(episodes: List<EpisodeEntity>): List<Long>

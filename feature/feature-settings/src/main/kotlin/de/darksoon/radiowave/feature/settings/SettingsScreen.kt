@@ -336,14 +336,17 @@ fun SettingsScreen(
         onPauseOrDispose { }
     }
 
-    // Missed-alarm notification: open "Background & alarm" directly.
-    val reliabilityRequested by SettingsPageRequests.reliabilityRequested.collectAsStateWithLifecycle()
-    LaunchedEffect(reliabilityRequested) {
-        if (reliabilityRequested) {
-            query = ""
-            selectedCategory = SettingsCategory.RELIABILITY
-            SettingsPageRequests.consumeReliability()
+    // Missed-alarm notification and the alarm/reminder card on Home open their page directly.
+    val requestedPage by SettingsPageRequests.requested.collectAsStateWithLifecycle()
+    LaunchedEffect(requestedPage) {
+        val page = requestedPage ?: return@LaunchedEffect
+        query = ""
+        selectedCategory = when (page) {
+            SettingsPageRequests.Page.RELIABILITY -> SettingsCategory.RELIABILITY
+            SettingsPageRequests.Page.ALARM -> SettingsCategory.ALARM
+            SettingsPageRequests.Page.REMINDERS -> SettingsCategory.REMINDERS
         }
+        SettingsPageRequests.consume()
     }
 
     BackHandler(enabled = selectedCategory != null) {
