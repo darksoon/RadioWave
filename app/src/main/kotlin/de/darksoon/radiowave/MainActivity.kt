@@ -106,6 +106,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dagger.hilt.android.AndroidEntryPoint
 import de.darksoon.radiowave.core.cast.CastManager
+import de.darksoon.radiowave.core.data.crash.CrashRecorder
+import de.darksoon.radiowave.core.data.crash.CrashStep
 import de.darksoon.radiowave.core.model.AppSettings
 import de.darksoon.radiowave.core.model.PlayerState
 import de.darksoon.radiowave.core.player.MissedAlarms
@@ -692,6 +694,21 @@ fun RadioWaveMainScreen(
         ?.hierarchy
         ?.any { destination -> destination.route == PODCASTS_ROUTE } == true
 
+    val screenStep = when {
+        showFullscreenPlayer -> CrashStep.SCREEN_PLAYER
+        isCarRoute -> CrashStep.SCREEN_CAR_MODE
+        isPodcastRoute -> CrashStep.SCREEN_PODCASTS
+        isSettingsRoute -> CrashStep.SCREEN_SETTINGS
+        else -> when (currentDestination?.route?.substringBefore('?')) {
+            BottomNavItem.Home.route -> CrashStep.SCREEN_HOME
+            BottomNavItem.Browse.route -> CrashStep.SCREEN_BROWSE
+            BottomNavItem.Favorites.route -> CrashStep.SCREEN_FAVORITES
+            LISTENING_STATS_ROUTE -> CrashStep.SCREEN_STATISTICS
+            else -> null
+        }
+    }
+    LaunchedEffect(screenStep) { screenStep?.let(CrashRecorder::step) }
+
     val currentStation = playerState.currentStation
     val showPlayerBar = currentStation != null && !isSettingsRoute && !isPodcastRoute
     val isCurrentFavorite = currentStation?.uuid?.let { stationUuid ->
@@ -1063,6 +1080,8 @@ fun RadioWaveMainScreen(
             }
         }
     }
+
+    CrashReportPrompt(canShow = !showOnboarding && !isCarRoute)
 
     // Request notification permission only after onboarding is done — otherwise the
     // system dialog overlaps the welcome flow, which is jarring.

@@ -21,6 +21,8 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import de.darksoon.radiowave.core.data.crash.CrashRecorder
+import de.darksoon.radiowave.core.data.crash.CrashStep
 import de.darksoon.radiowave.core.model.AlarmSchedule
 
 /**
@@ -90,6 +92,7 @@ class AlarmToneService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        CrashRecorder.step(CrashStep.ALARM_TONE_SERVICE_START)
         intent?.getIntExtra(EXTRA_SNOOZE_MINUTES, 0)?.takeIf { it > 0 }?.let {
             snoozeMinutes = AlarmSchedule.sanitizeSnoozeMinutes(it)
         }
@@ -245,6 +248,7 @@ class AlarmToneService : Service() {
     }
 
     override fun onDestroy() {
+        CrashRecorder.step(CrashStep.ALARM_TONE_SERVICE_DESTROYED)
         handler.removeCallbacksAndMessages(null)
         tone?.stop()
         tone = null
@@ -282,8 +286,10 @@ class AlarmToneService : Service() {
             notification,
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
         )
+        CrashRecorder.step(CrashStep.ALARM_TONE_FOREGROUND)
         true
     } catch (e: RuntimeException) {
+        CrashRecorder.step(CrashStep.ALARM_TONE_FOREGROUND_REFUSED)
         Log.w(LOG_TAG, "Could not enter foreground", e)
         false
     }
@@ -359,6 +365,7 @@ class AlarmToneService : Service() {
 
         /** Must be called while the alarm's foreground-start exemption still holds. */
         fun arm(context: Context): Boolean = try {
+            CrashRecorder.step(CrashStep.ASK_FGS_ALARM_TONE)
             ContextCompat.startForegroundService(context, intent(context, ACTION_ARM))
             true
         } catch (e: RuntimeException) {

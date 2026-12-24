@@ -923,6 +923,18 @@ fun SettingsScreen(
             )
         },
         SettingsEntry(
+            key = "ask_after_crash",
+            category = SettingsCategory.PRIVACY,
+            searchTerms = listOf(R.string.settings_ask_after_crash_title, R.string.settings_ask_after_crash_subtitle),
+        ) {
+            SettingToggleRow(
+                title = stringResource(R.string.settings_ask_after_crash_title),
+                subtitle = stringResource(R.string.settings_ask_after_crash_subtitle),
+                checked = settingsFlow.value.askAfterCrash,
+                onCheckedChange = { checked -> viewModel.setAskAfterCrash(checked) },
+            )
+        },
+        SettingsEntry(
             key = "DATA_4",
             category = SettingsCategory.PRIVACY,
             searchTerms = listOf(R.string.settings_insecure_streams_title, R.string.settings_insecure_streams_subtitle),

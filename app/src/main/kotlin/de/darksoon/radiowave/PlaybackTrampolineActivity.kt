@@ -6,6 +6,8 @@ import android.app.Activity
 import android.os.Bundle
 import android.util.Log
 import androidx.core.content.ContextCompat
+import de.darksoon.radiowave.core.data.crash.CrashRecorder
+import de.darksoon.radiowave.core.data.crash.CrashStep
 import de.darksoon.radiowave.core.player.PlaybackServiceIntents
 import de.darksoon.radiowave.core.ui.shortcut.StationShortcuts
 
@@ -35,6 +37,7 @@ class PlaybackTrampolineActivity : Activity() {
             else -> null
         }
         if (serviceIntent != null && savedInstanceState == null) {
+            CrashRecorder.step(CrashStep.ASK_FGS_SHORTCUT_OR_TILE)
             runCatching { ContextCompat.startForegroundService(this, serviceIntent) }
                 .onFailure { error -> Log.w(TAG, "Could not start playback", error) }
         }

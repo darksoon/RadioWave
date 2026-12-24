@@ -62,4 +62,21 @@
     <string name="tile_label" translatable="false">RadioWave</string>
     <string name="tile_playing">Playing</string>
     <string name="tile_paused">Paused</string>
+    <!-- Voluntary crash report, asked at the next start. -->
+    <string name="crash_report_title">RadioWave closed unexpectedly</string>
+    <string name="crash_report_body">Do you want to send a report? It helps to find the error. It contains your phone model, the app version and technical details, but no stations, searches or addresses.</string>
+    <plurals name="crash_report_several">
+        <item quantity="one">%1$d report is waiting.</item>
+        <item quantity="other">%1$d reports are waiting. They are sent or deleted together.</item>
+    </plurals>
+    <string name="crash_report_view">View report</string>
+    <string name="crash_report_view_title">This is what gets sent</string>
+    <string name="crash_report_view_back">Back</string>
+    <string name="crash_report_comment">What were you doing? (optional)</string>
+    <string name="crash_report_comment_hint">Please no personal data · %1$d/%2$d</string>
+    <string name="crash_report_send">Send</string>
+    <string name="crash_report_discard">Don’t send</string>
+    <string name="crash_report_sent">Thank you! Report sent.</string>
+    <string name="crash_report_failed">That didn’t work. The report is kept, please try again later.</string>
+    <string name="crash_report_full">No more reports can be accepted today. The report is kept, please try again tomorrow.</string>
 </resources>

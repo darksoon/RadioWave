@@ -42,6 +42,8 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
+import de.darksoon.radiowave.core.data.crash.CrashRecorder
+import de.darksoon.radiowave.core.data.crash.CrashStep
 import de.darksoon.radiowave.core.data.repository.StationRepository
 import de.darksoon.radiowave.core.model.AppSettings
 import de.darksoon.radiowave.core.model.PlayerError
@@ -326,6 +328,7 @@ class PlayerControllerImpl @Inject constructor(
             .build()
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
+            CrashRecorder.step(CrashStep.NETWORK_AVAILABLE)
             controllerScope.launch {
                 if (blockPlaybackIfMobileDataForbidden()) return@launch
                 handleDefaultNetworkAvailable(network)
@@ -345,6 +348,7 @@ class PlayerControllerImpl @Inject constructor(
         }
 
         override fun onLost(network: Network) {
+            CrashRecorder.step(CrashStep.NETWORK_LOST)
             controllerScope.launch {
                 networkLossObserved = true
                 defaultNetworkValidated = false
@@ -589,6 +593,7 @@ class PlayerControllerImpl @Inject constructor(
         visualizerTap.setPlaybackActive(false)
         exoPlayer?.release()
         exoPlayer = null
+        CrashRecorder.setPlaying(CrashRecorder.RADIO, false)
         // The Equalizer is attached to the OLD player's audio session, which just died
         // with it — release it now rather than waiting for the new player's
         // onAudioSessionIdChanged to implicitly clean it up via attach()'s own
@@ -635,6 +640,7 @@ class PlayerControllerImpl @Inject constructor(
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                CrashRecorder.setPlaying(CrashRecorder.RADIO, isPlaying)
                 // The spectrum only runs while audio actually plays; the EQ follows the
                 // output route, re-checked periodically while playing.
                 visualizerTap.setPlaybackActive(isPlaying)
@@ -778,6 +784,7 @@ class PlayerControllerImpl @Inject constructor(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                CrashRecorder.step(CrashStep.PLAYER_ERROR)
                 // Error handling:
                 //  1. bis zu [maxQuickRetries] normale Reconnects (exponentiell, kein 350-ms-
                 //     Schnellversuch mehr) — außer der Fehler ist dauerhaft (4xx, Format …),
@@ -1946,12 +1953,14 @@ class PlayerControllerImpl @Inject constructor(
     private suspend fun handleAudioFocusChange(focusChange: Int) {
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS -> {
+                CrashRecorder.step(CrashStep.FOCUS_LOST)
                 holdsAudioFocus = false
                 pausePlaybackForAudioFocus(resumeWhenFocusReturns = false)
                 abandonAudioFocus()
             }
 
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                CrashRecorder.step(CrashStep.FOCUS_LOST)
                 holdsAudioFocus = false
                 pausePlaybackForAudioFocus(resumeWhenFocusReturns = true)
             }
@@ -1966,6 +1975,7 @@ class PlayerControllerImpl @Inject constructor(
             }
 
             AudioManager.AUDIOFOCUS_GAIN -> {
+                CrashRecorder.step(CrashStep.FOCUS_GAINED)
                 holdsAudioFocus = true
                 resumePlaybackAfterAudioFocusGainIfNeeded()
             }
@@ -2101,10 +2111,12 @@ class PlayerControllerImpl @Inject constructor(
             }
             AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> {
                 holdsAudioFocus = false
+                CrashRecorder.step(CrashStep.FOCUS_DELAYED)
                 AudioFocusResult.DELAYED
             }
             else -> {
                 holdsAudioFocus = false
+                CrashRecorder.step(CrashStep.FOCUS_REFUSED)
                 AudioFocusResult.FAILED
             }
         }
@@ -2140,6 +2152,7 @@ class PlayerControllerImpl @Inject constructor(
         // Started again while the app is visible, the service may play media sound from now
         // on, also after the app is left.
         if (isForegroundServiceRunning) {
+            CrashRecorder.step(CrashStep.ASK_RADIO_SERVICE)
             runCatching { context.startService(PlaybackServiceIntents.appStart(context)) }
                 .onFailure { logWarning("Unable to refresh the playback service: ${it.message}") }
         }
@@ -2295,6 +2308,7 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     private suspend fun startPlayback(station: Station) {
+        CrashRecorder.step(CrashStep.STATION_CHANGE)
         // Reset the spectrum and start the failover state afresh.
         visualizerTap.reset()
         playbackGeneration++
@@ -2402,6 +2416,7 @@ class PlayerControllerImpl @Inject constructor(
             if (isActive) {
                 pauseForExternalPlayback(markAsUserPaused = true)
             } else {
+                CrashRecorder.step(CrashStep.PLAY)
                 if (blockPlaybackIfMobileDataForbidden()) return
                 val focus = requestAudioFocus()
                 if (focus == AudioFocusResult.FAILED) {
@@ -2446,6 +2461,7 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     private fun pauseForExternalPlayback(markAsUserPaused: Boolean) {
+        CrashRecorder.step(CrashStep.PAUSE)
         playbackGeneration++
         streamFailoverJob?.cancel()
         shouldResumeAfterAudioFocusGain = false
@@ -2597,6 +2613,7 @@ class PlayerControllerImpl @Inject constructor(
     override fun sessionPlayer(): Player? = exoPlayer
 
     override fun stop() {
+        CrashRecorder.step(CrashStep.STOP)
         playbackGeneration++
         isStopping = true
         streamFailoverJob?.cancel()
@@ -2674,6 +2691,7 @@ class PlayerControllerImpl @Inject constructor(
         equalizerController.release()
         exoPlayer?.release()
         exoPlayer = null
+        CrashRecorder.setPlaying(CrashRecorder.RADIO, false)
         leaveAlarmSound()
         activeBufferProfile = null
         activeBaseBufferProfile = null
@@ -2712,6 +2730,7 @@ class PlayerControllerImpl @Inject constructor(
             //    A bind-only controller would let the system reclaim it after a few seconds
             //    idle. Refused when the app is in the background: then the service that
             //    asked for this start runs already, or Media3 starts it with the playback.
+            CrashRecorder.step(CrashStep.ASK_RADIO_SERVICE)
             runCatching { context.startService(PlaybackServiceIntents.appStart(context)) }
                 .onFailure { logWarning("Playback service not started from here: ${it.message}") }
 

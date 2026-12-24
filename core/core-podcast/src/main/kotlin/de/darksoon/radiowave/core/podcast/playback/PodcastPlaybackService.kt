@@ -18,7 +18,10 @@ import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.core.app.ServiceCompat
+import com.google.common.util.concurrent.ListenableFuture
 import dagger.hilt.android.AndroidEntryPoint
+import de.darksoon.radiowave.core.data.crash.CrashRecorder
+import de.darksoon.radiowave.core.data.crash.CrashStep
 import de.darksoon.radiowave.core.player.ForegroundObligation
 import de.darksoon.radiowave.core.podcast.R
 import kotlinx.coroutines.CoroutineScope
@@ -54,7 +57,11 @@ class PodcastPlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    /** The last thing Media3 wanted; only changes are a step in a crash report. */
+    private var media3WantsForeground: Boolean? = null
+
     override fun onCreate() {
+        CrashRecorder.step(CrashStep.PODCAST_SERVICE_CREATED)
         super.onCreate()
         setMediaNotificationProvider(
             DefaultMediaNotificationProvider.Builder(this)
@@ -114,6 +121,13 @@ class PodcastPlaybackService : MediaSessionService() {
      * it once the episode runs, so go to the foreground here and let Media3 decide a moment later.
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        CrashRecorder.step(
+            if (intent?.action == Intent.ACTION_MEDIA_BUTTON) {
+                CrashStep.PODCAST_SERVICE_START_MEDIA_BUTTON
+            } else {
+                CrashStep.PODCAST_SERVICE_START
+            },
+        )
         if (intent != null && ForegroundObligation.isPlayKey(intent) && !ForegroundObligation.isInForeground(this)) {
             enterForeground()
             serviceScope.launch {
@@ -137,7 +151,9 @@ class PodcastPlaybackService : MediaSessionService() {
                 shown ?: placeholderNotification(),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
             )
+            CrashRecorder.step(CrashStep.PODCAST_FOREGROUND)
         } catch (error: RuntimeException) {
+            CrashRecorder.step(CrashStep.PODCAST_FOREGROUND_REFUSED)
             // ForegroundServiceStartNotAllowedException and friends.
             Log.w(LOG_TAG, "Could not enter the foreground", error)
         }
@@ -156,14 +172,33 @@ class PodcastPlaybackService : MediaSessionService() {
             .build()
     }
 
+    override fun onUpdateNotificationAsync(
+        session: MediaSession,
+        startInForegroundRequired: Boolean,
+    ): ListenableFuture<Void?> {
+        if (media3WantsForeground != startInForegroundRequired) {
+            media3WantsForeground = startInForegroundRequired
+            CrashRecorder.step(
+                if (startInForegroundRequired) {
+                    CrashStep.PODCAST_MEDIA3_WANTS_FOREGROUND
+                } else {
+                    CrashStep.PODCAST_MEDIA3_WANTS_BACKGROUND
+                },
+            )
+        }
+        return super.onUpdateNotificationAsync(session, startInForegroundRequired)
+    }
+
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        CrashRecorder.step(CrashStep.APP_SWIPED_AWAY)
         podcastPlayer.saveProgress()
         super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
+        CrashRecorder.step(CrashStep.PODCAST_SERVICE_DESTROYED)
         serviceScope.cancel()
         session?.let { mediaSession ->
             removeSession(mediaSession)

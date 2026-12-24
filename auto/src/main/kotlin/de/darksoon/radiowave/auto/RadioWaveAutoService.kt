@@ -31,6 +31,8 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import dagger.hilt.android.AndroidEntryPoint
+import de.darksoon.radiowave.core.data.crash.CrashRecorder
+import de.darksoon.radiowave.core.data.crash.CrashStep
 import de.darksoon.radiowave.core.data.repository.FavoriteRepository
 import de.darksoon.radiowave.core.data.repository.RecentRepository
 import de.darksoon.radiowave.core.data.repository.SaveSongResult
@@ -46,6 +48,7 @@ import de.darksoon.radiowave.core.model.voice.StationNameNormalizer
 import de.darksoon.radiowave.core.model.voice.VoiceSearchRequest
 import de.darksoon.radiowave.core.model.voice.VoiceStationRanker
 import de.darksoon.radiowave.core.player.ForegroundObligation
+import de.darksoon.radiowave.core.player.PlaybackServiceIntents
 import de.darksoon.radiowave.core.player.PlayerController
 import de.darksoon.radiowave.core.player.RadioPlayerManager
 import de.darksoon.radiowave.core.player.StreamQualityResolver
@@ -223,6 +226,12 @@ class RadioWaveAutoService : MediaLibraryService() {
     // Used to distinguish "user left the car" (pause playback) from an ordinary
     // phone-side controller disconnect during normal phone playback (do nothing).
     private var automotiveSessionActive = false
+        set(value) {
+            if (field != value) {
+                CrashRecorder.step(if (value) CrashStep.AUTO_CONNECTED else CrashStep.AUTO_DISCONNECTED)
+            }
+            field = value
+        }
     // The song that is on and whether it is saved, for the bookmark button. Main thread only.
     private var songBookmark: SongBookmark? = null
     private val songBookmarkGuard = SongBookmarkDoubleTapGuard(SystemClock::elapsedRealtime)
@@ -279,7 +288,11 @@ class RadioWaveAutoService : MediaLibraryService() {
         }
     }
 
+    /** The last thing Media3 wanted; only changes are a step in a crash report. */
+    private var media3WantsForeground: Boolean? = null
+
     override fun onCreate() {
+        CrashRecorder.step(CrashStep.RADIO_SERVICE_CREATED)
         super.onCreate()
         // Unified Media3 service for BOTH phone notification AND Android Auto.
         // We no longer pre-disable a phone-side notification because Media3's own
@@ -400,6 +413,16 @@ class RadioWaveAutoService : MediaLibraryService() {
             )
         }
         if (!allowed) return Futures.immediateVoidFuture()
+        if (media3WantsForeground != startInForegroundRequired) {
+            media3WantsForeground = startInForegroundRequired
+            CrashRecorder.step(
+                if (startInForegroundRequired) {
+                    CrashStep.RADIO_MEDIA3_WANTS_FOREGROUND
+                } else {
+                    CrashStep.RADIO_MEDIA3_WANTS_BACKGROUND
+                },
+            )
+        }
         return super.onUpdateNotificationAsync(session, startInForegroundRequired)
     }
 
@@ -524,7 +547,17 @@ class RadioWaveAutoService : MediaLibraryService() {
         return mediaLibrarySession
     }
 
+    private fun startStep(intent: android.content.Intent?): CrashStep = when {
+        intent == null -> CrashStep.RADIO_SERVICE_START_SYSTEM
+        intent.action == PlaybackServiceIntents.ACTION_APP_START -> CrashStep.RADIO_SERVICE_START_APP
+        intent.action == android.content.Intent.ACTION_MEDIA_BUTTON -> CrashStep.RADIO_SERVICE_START_MEDIA_BUTTON
+        radioAlarmRequests.isAlarmRequest(intent) -> CrashStep.RADIO_SERVICE_START_ALARM
+        widgetPlaybackRequests.isWidgetRequest(intent) -> CrashStep.RADIO_SERVICE_START_WIDGET
+        else -> CrashStep.RADIO_SERVICE_START_OTHER
+    }
+
     override fun onStartCommand(intent: android.content.Intent?, flags: Int, startId: Int): Int {
+        CrashRecorder.step(startStep(intent))
         val isColdStart = awaitingFirstStartCommand
         awaitingFirstStartCommand = false
         if (intent != null && radioAlarmRequests.isAlarmRequest(intent)) {
@@ -766,6 +799,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         // Not a swipe: the invisible shortcut/tile trampoline finished and its own task
         // (excluded from recents) went away — right after it started playback here.
         if (de.darksoon.radiowave.core.player.PlaybackServiceIntents.isTrampolineTask(rootIntent)) return
+        CrashRecorder.step(CrashStep.APP_SWIPED_AWAY)
         if (podcastPresented) {
             // An episode behaves like in its own service: save, keep playing if it plays.
             podcastPlayer.saveProgress()
@@ -781,6 +815,7 @@ class RadioWaveAutoService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        CrashRecorder.step(CrashStep.RADIO_SERVICE_DESTROYED)
         mediaButtonStartWatchdog?.cancel()
         neighborPreloadScheduler.stop()
         radioAlarmRequests.release()

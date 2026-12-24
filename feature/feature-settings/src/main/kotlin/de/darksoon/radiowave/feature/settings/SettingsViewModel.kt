@@ -124,6 +124,7 @@ class SettingsViewModel @Inject constructor(
     fun setConfirmRemoveFavorite(v: Boolean) = viewModelScope.launch { settingsRepository.setConfirmRemoveFavorite(v) }
     fun setReportStationClicks(v: Boolean) = viewModelScope.launch { settingsRepository.setReportStationClicks(v) }
     fun setOnlineCoverLookup(v: Boolean) = viewModelScope.launch { settingsRepository.setOnlineCoverLookup(v) }
+    fun setAskAfterCrash(v: Boolean) = viewModelScope.launch { settingsRepository.setAskAfterCrash(v) }
     fun setHomepageLogoLookup(v: Boolean) = viewModelScope.launch { settingsRepository.setHomepageLogoLookup(v) }
     fun setSongHistoryEnabled(v: Boolean) = viewModelScope.launch { settingsRepository.setSongHistoryEnabled(v) }
 

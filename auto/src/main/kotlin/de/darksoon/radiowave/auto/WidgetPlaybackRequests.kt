@@ -13,6 +13,8 @@ import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
+import de.darksoon.radiowave.core.data.crash.CrashRecorder
+import de.darksoon.radiowave.core.data.crash.CrashStep
 import de.darksoon.radiowave.core.data.policy.StationDirectoryBlocklist
 import de.darksoon.radiowave.core.data.repository.FavoriteRepository
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
@@ -238,10 +240,12 @@ internal class WidgetPlaybackRequests(
                 notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
             )
+            CrashRecorder.step(CrashStep.RADIO_FOREGROUND)
             onForegroundEntered(justInCase)
             true
         } catch (error: RuntimeException) {
             // ForegroundServiceStartNotAllowedException and friends.
+            CrashRecorder.step(CrashStep.RADIO_FOREGROUND_REFUSED)
             Log.w(LOG_TAG, "Could not enter foreground for widget request", error)
             false
         }

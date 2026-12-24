@@ -23,6 +23,8 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import dagger.hilt.android.qualifiers.ApplicationContext
+import de.darksoon.radiowave.core.data.crash.CrashRecorder
+import de.darksoon.radiowave.core.data.crash.CrashStep
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
 import de.darksoon.radiowave.core.player.PlayerController
 import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
@@ -298,6 +300,7 @@ class PodcastPlayer @Inject constructor(
     }
 
     private fun startPlayback(player: ExoPlayer) {
+        CrashRecorder.step(CrashStep.PODCAST_PLAY)
         _state.update { it.copy(error = null, ended = false) }
         player.playWhenReady = true
         player.play()
@@ -307,6 +310,7 @@ class PodcastPlayer @Inject constructor(
 
     private fun startPodcastService() {
         // The service owns the media session + notification; app is in the foreground here.
+        CrashRecorder.step(CrashStep.ASK_PODCAST_SERVICE)
         runCatching { context.startService(Intent(context, PodcastPlaybackService::class.java)) }
             .onFailure { Log.w(LOG_TAG, "Could not start podcast service", it) }
     }
@@ -327,6 +331,7 @@ class PodcastPlayer @Inject constructor(
     fun pause() {
         val player = exoPlayer ?: return
         if (!player.playWhenReady && !player.isPlaying) return
+        CrashRecorder.step(CrashStep.PODCAST_PAUSE)
         player.pause()
         saveProgress()
     }
@@ -401,6 +406,7 @@ class PodcastPlayer @Inject constructor(
             player.release()
         }
         exoPlayer = null
+        CrashRecorder.setPlaying(CrashRecorder.PODCAST, false)
         _state.update { it.copy(isPlaying = false, isBuffering = false) }
     }
 
@@ -464,6 +470,7 @@ class PodcastPlayer @Inject constructor(
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            CrashRecorder.setPlaying(CrashRecorder.PODCAST, isPlaying)
             _state.update { it.copy(isPlaying = isPlaying) }
             if (isPlaying) startProgressUpdates() else {
                 stopProgressUpdates()
@@ -493,6 +500,7 @@ class PodcastPlayer @Inject constructor(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            CrashRecorder.step(CrashStep.PODCAST_ERROR)
             Log.w(LOG_TAG, "Podcast playback error ${error.errorCodeName}", error)
             val kind = when (error.errorCode) {
                 in 2000..2999 -> PodcastPlaybackError.SOURCE // IO errors
