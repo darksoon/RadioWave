@@ -11,7 +11,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import de.darksoon.radiowave.core.data.repository.AppSettingsState
 import de.darksoon.radiowave.core.data.repository.FavoriteRepository
-import de.darksoon.radiowave.feature.home.R
 import de.darksoon.radiowave.core.data.repository.RecentRepository
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
 import de.darksoon.radiowave.core.data.repository.StationMirrorRepository
@@ -159,24 +158,16 @@ class HomeViewModel @Inject constructor(
                         favoriteStations = favorites,
                         topStations = top,
                         isLoading = false,
-                        error = null,
+                        hasError = false,
                     )
                 }
             }
             .catch { error ->
-                if (isDebuggable) Log.e("RadioWave", "API error: ${error.message}", error)
-                val errorMessage = when {
-                    error.message?.contains("UnknownHostException") == true ||
-                        error.message?.contains("Unable to resolve host") == true ->
-                        context.getString(R.string.home_error_no_connection)
-                    error.message?.contains("timeout") == true ->
-                        context.getString(R.string.home_error_timeout)
-                    else -> context.getString(R.string.home_error_api, error.message ?: context.getString(R.string.home_error_unknown))
-                }
+                Log.w("RadioWave", "Home could not load its stations", error)
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        error = errorMessage,
+                        hasError = true,
                     )
                 }
             }

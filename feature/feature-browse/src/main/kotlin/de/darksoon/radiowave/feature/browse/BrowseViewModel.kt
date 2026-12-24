@@ -180,6 +180,13 @@ class BrowseViewModel @Inject constructor(
         search(immediate = true)
     }
 
+    /** A genre picked outside the search screen starts a new search, nothing typed before applies. */
+    fun openGenre(tag: String) {
+        searchText = TextFieldValue()
+        _selectedCountry.value = null
+        selectGenre(tag)
+    }
+
     fun selectCountry(countryCode: String?) {
         _selectedCountry.value = countryCode
         search(immediate = true)
@@ -210,12 +217,17 @@ class BrowseViewModel @Inject constructor(
         viewModelScope.launch { recentSearchStore.clear() }
     }
 
-    fun playStation(station: Station) {
+    /** The user picked the quality [stream] of the line [row], not just the station. */
+    fun playStream(row: StationRow, stream: Station) = play(stream, pickedFrom = row.variants)
+
+    fun playStation(station: Station) = play(station, pickedFrom = null)
+
+    private fun play(station: Station, pickedFrom: List<Station>?) {
         // A search that led to a station is worth offering again.
         searchState.value.results?.request?.query?.let(::rememberSearch)
         viewModelScope.launch {
             recentRepository.addRecentStation(station)
-            playerManager.playStation(station)
+            playerManager.playStation(station, pickedFrom = pickedFrom)
         }
     }
 

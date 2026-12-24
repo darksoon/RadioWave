@@ -17,7 +17,7 @@ WHAT YOU GET
 • 45,000+ stations from the open Radio Browser directory – search by name, genre and country
 • Live song info with LIVE status, similar stations and a fast search that forgives typos
 • Favourites in folders (“Car”, “Work”, “Sleep” …), a home-screen widget and your own stations (stream URL or M3U/PLS playlist import)
-• “Recently played” per station, save songs with one tap – also from the notification and in Android Auto – and open them in your music app or export the list
+• “Recent songs” per station, save songs with one tap – also from the notification and in Android Auto – and open them in your music app or export the list
 • Reminders for your favourite shows and listening statistics that stay on your device (off until you turn them on)
 • Chromecast: send your station to a speaker or TV
 
@@ -89,7 +89,7 @@ GEMACHT FÜRS AUTO
 PRIVAT VON GRUND AUF
 • Keine Werbung, keine Werbe-Tracker, keine eigenen Analysen, keine Anmeldung
 • Chromecast nutzt Googles Cast-Baustein, der anonymisierte Nutzungsdaten an Google sendet
-• Favoriten, Songverlauf und Podcast-Fortschritt bleiben auf deinem Gerät; Favoriten, gemerkte Titel und Podcast-Liste lassen sich als Datei sichern
+• Favoriten, Titelverlauf und Podcast-Fortschritt bleiben auf deinem Gerät; Favoriten, gemerkte Titel und Podcast-Liste lassen sich als Datei sichern
 • Podcasts kommen direkt vom Anbieter – kein RadioWave-Server dazwischen; die Podcast-Suche schickt Suchbegriff und Land an Apple
 • Optional und abschaltbar: Cover-Suche (Künstler und Titel an die iTunes-Suche von Apple) und anonyme Wiedergabezählung für die Beliebtheitsliste von Radio Browser
 • HTTP-Streams werden gekennzeichnet und lassen sich ausblenden

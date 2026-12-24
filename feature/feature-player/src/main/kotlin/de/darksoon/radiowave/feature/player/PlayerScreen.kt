@@ -5,12 +5,14 @@ package de.darksoon.radiowave.feature.player
 import android.content.Intent
 import android.graphics.drawable.Drawable
 import android.os.SystemClock
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -25,6 +27,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,6 +38,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -44,6 +49,8 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
@@ -81,7 +88,9 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -248,6 +257,36 @@ fun PlayerScreen(
         label = "artworkColor",
     )
 
+    val shareStation = {
+        val shareText = buildString {
+            if (playerState.metadata?.isRecognized == true && metadataTitle != null && metadataArtist != null) {
+                // Recognized by the phone, not announced by the station: don't claim it.
+                append(resources.getString(R.string.player_share_recognized_track, metadataArtist, metadataTitle, station.name))
+            } else if (metadataTitle != null && metadataArtist != null) {
+                append(resources.getString(R.string.player_share_with_track, metadataArtist, metadataTitle, station.name))
+            } else if (metadataTitle != null) {
+                append(resources.getString(R.string.player_share_with_title, metadataTitle, station.name))
+            } else {
+                append(resources.getString(R.string.player_share_station, station.name))
+            }
+            val homepage = station.homepageUrl?.takeIf { it.isNotBlank() }
+            if (homepage != null) {
+                append("\n")
+                append(homepage)
+            }
+        }
+        val shareIntent = Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, station.name)
+            .putExtra(Intent.EXTRA_TEXT, shareText)
+        context.startActivity(
+            Intent.createChooser(
+                shareIntent,
+                resources.getString(R.string.player_share),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
@@ -298,15 +337,19 @@ fun PlayerScreen(
                             .minimumInteractiveComponentSize(),
                     )
                 }
-                Spacer(modifier = Modifier.weight(1f))
                 Text(
                     text = stringResource(R.string.player_screen_title),
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold,
                     ),
                     color = Color.White,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp),
                 )
-                Spacer(modifier = Modifier.weight(1f))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -330,87 +373,27 @@ fun PlayerScreen(
                                 .minimumInteractiveComponentSize(),
                         )
                     }
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.06f),
-                    ) {
+                    // The button itself fills the 48 dp, the circle is only its background.
+                    Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                         Box(
                             modifier = Modifier
                                 .size(30.dp)
-                                .padding(6.dp)
-                                .minimumInteractiveComponentSize(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            AndroidView(
-                                factory = { castContext ->
-                                    MediaRouteButton(castContext).apply {
-                                        background = null
-                                        CastButtonFactory.setUpMediaRouteButton(castContext, this)
-                                    }
-                                },
-                            )
-                        }
-                    }
-                    if (addToHomeScreen != null) {
-                        Surface(
-                            onClick = { addToHomeScreen(station) },
-                            shape = CircleShape,
-                            color = Color.White.copy(alpha = 0.06f),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.AddToHomeScreen,
-                                contentDescription = stringResource(CoreUiR.string.core_ui_add_to_home_screen),
-                                tint = Color.White.copy(alpha = 0.9f),
-                                modifier = Modifier
-                                    .size(30.dp)
-                                    .padding(6.dp)
-                                    .minimumInteractiveComponentSize(),
-                            )
-                        }
-                    }
-                    Surface(
-                        onClick = {
-                            val shareText = buildString {
-                                if (playerState.metadata?.isRecognized == true && metadataTitle != null && metadataArtist != null) {
-                                    // Recognized by the phone, not announced by the station: don't claim it.
-                                    append(resources.getString(R.string.player_share_recognized_track, metadataArtist, metadataTitle, station.name))
-                                } else if (metadataTitle != null && metadataArtist != null) {
-                                    append(resources.getString(R.string.player_share_with_track, metadataArtist, metadataTitle, station.name))
-                                } else if (metadataTitle != null) {
-                                    append(resources.getString(R.string.player_share_with_title, metadataTitle, station.name))
-                                } else {
-                                    append(resources.getString(R.string.player_share_station, station.name))
+                                .background(Color.White.copy(alpha = 0.06f), CircleShape),
+                        )
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { castContext ->
+                                MediaRouteButton(castContext).apply {
+                                    background = null
+                                    CastButtonFactory.setUpMediaRouteButton(castContext, this)
                                 }
-                                val homepage = station.homepageUrl?.takeIf { it.isNotBlank() }
-                                if (homepage != null) {
-                                    append("\n")
-                                    append(homepage)
-                                }
-                            }
-                            val shareIntent = Intent(Intent.ACTION_SEND)
-                                .setType("text/plain")
-                                .putExtra(Intent.EXTRA_SUBJECT, station.name)
-                                .putExtra(Intent.EXTRA_TEXT, shareText)
-                            context.startActivity(
-                                Intent.createChooser(
-                                    shareIntent,
-                                    resources.getString(R.string.player_share),
-                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                            )
-                        },
-                        shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.06f),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Share,
-                            contentDescription = stringResource(R.string.player_share),
-                            tint = Color.White.copy(alpha = 0.9f),
-                            modifier = Modifier
-                                .size(30.dp)
-                                .padding(6.dp)
-                                .minimumInteractiveComponentSize(),
+                            },
                         )
                     }
+                    PlayerMoreMenu(
+                        onAddToHomeScreen = addToHomeScreen?.let { add -> { add(station) } },
+                        onShare = shareStation,
+                    )
                 }
             }
 
@@ -418,53 +401,72 @@ fun PlayerScreen(
                 station.tags.filter { it.isNotBlank() && it.length <= 20 }.take(3)
             }
 
-            // Save the current title + list of saved titles (feature-savedtracks).
-            // FlowRow: with the music app button three labels can exceed a narrow phone width.
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                SaveTrackButton(
-                    title = metadataTitle,
-                    artist = metadataArtist,
-                    stationName = station.name,
-                    tint = Color.White,
-                )
-                // Only for a real song; opens a search link in the chosen music app on tap, nothing before.
-                MusicSearchButton(
-                    artist = metadataArtist,
-                    title = metadataTitle,
-                    stationName = station.name,
-                    tint = Color.White,
-                )
-                SavedTracksButton(tint = Color.White)
-                // Song history of this station (local only).
-                RecentSongsButton(
-                    stationUuid = station.uuid,
-                    stationName = station.name,
-                    tint = Color.White,
-                    rewind = rewind,
-                    onPlaySong = rewindViewModel::playSong,
+            // Scrolls with the content, so the playback buttons below always have room.
+            val songActions: @Composable () -> Unit = {
+                // Save the current title + list of saved titles (feature-savedtracks).
+                // FlowRow: with the music app button three labels can exceed a narrow phone width.
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SaveTrackButton(
+                        title = metadataTitle,
+                        artist = metadataArtist,
+                        stationName = station.name,
+                        tint = Color.White,
+                    )
+                    // Only for a real song; opens a search link in the chosen music app on tap, nothing before.
+                    MusicSearchButton(
+                        artist = metadataArtist,
+                        title = metadataTitle,
+                        stationName = station.name,
+                        tint = Color.White,
+                    )
+                    SavedTracksButton(tint = Color.White)
+                    // Song history of this station (local only).
+                    RecentSongsButton(
+                        stationUuid = station.uuid,
+                        stationName = station.name,
+                        tint = Color.White,
+                        rewind = rewind,
+                        onPlaySong = rewindViewModel::playSong,
+                    )
+                }
+
+                // Spectrum toggle, audio output and spectrum.
+                AudioVisualizerSection(isPlaying = isPlaying, isCasting = isCasting)
+            }
+            val controls: @Composable () -> Unit = {
+                PlayerControls(
+                    playerState = playerState,
+                    isFavorite = isFavorite,
+                    previousDescription = previousDescription,
+                    onFavoriteClick = onFavoriteClick,
+                    onPreviousClick = onPreviousFavoriteClick ?: onPreviousStationClick,
+                    onPlayPauseClick = onPlayPauseClick,
+                    onNextClick = onNextFavoriteClick,
+                    onVolumeToggle = onVolumeToggle,
+                    onRandomStationClick = onRandomStationClick,
                 )
             }
 
-            // Spectrum toggle, audio output and spectrum.
-            AudioVisualizerSection(isPlaying = isPlaying, isCasting = isCasting)
-
             if (isLandscape) {
                 Spacer(modifier = Modifier.height(8.dp))
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                // A tall window must not give the square artwork all the width.
+                val artworkMaxWidth = maxWidth * 0.42f
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
+                    modifier = Modifier.fillMaxSize(),
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // Artwork — left column, square, fills available height
                     PlayerArtwork(
                         modifier = Modifier
+                            .widthIn(max = artworkMaxWidth)
                             .fillMaxHeight()
+                            .wrapContentHeight()
                             .aspectRatio(1f, matchHeightConstraintsFirst = true),
                         artworkUrl = artworkUrl,
                         onArtworkLoaded = { artworkDrawable = it },
@@ -472,14 +474,16 @@ fun PlayerScreen(
                         isBuffering = playerState.isBuffering,
                     )
 
-                    // Controls — right column, scrollable for very small landscape heights
+                    // Right column: everything scrolls except the playback buttons at the bottom.
+                    Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxHeight()
+                            .fillMaxWidth()
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.Center,
                     ) {
+                        songActions()
                         PlayerErrorBanner(
                             error = playerState.error,
                             isWifiRequired = isWifiRequiredError,
@@ -570,55 +574,6 @@ fun PlayerScreen(
                             behindLiveMs = rewind.behindLiveMs,
                         )
                         RewindSection(rewind, rewindViewModel, Modifier.padding(top = 6.dp))
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            PlayerIconButton(
-                                icon = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                                tint = if (isFavorite) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.9f),
-                                onClick = onFavoriteClick,
-                                contentDescription = stringResource(
-                                    if (isFavorite) R.string.player_cd_favorite_remove
-                                    else R.string.player_cd_favorite_add,
-                                ),
-                            )
-                            PlayerIconButton(
-                                icon = Icons.Filled.SkipPrevious,
-                                tint = Color.White.copy(alpha = 0.78f),
-                                onClick = onPreviousFavoriteClick ?: onPreviousStationClick,
-                                contentDescription = stringResource(previousDescription),
-                            )
-                            MainPlaybackButton(
-                                isPlaying = isPlaying || playerState.isLoading || playerState.isBuffering,
-                                onClick = onPlayPauseClick,
-                            )
-                            if (onNextFavoriteClick != null) {
-                                PlayerIconButton(
-                                    icon = Icons.Filled.SkipNext,
-                                    tint = Color.White.copy(alpha = 0.78f),
-                                    onClick = onNextFavoriteClick,
-                                    contentDescription = stringResource(R.string.player_cd_next_favorite),
-                                )
-                            }
-                            PlayerIconButton(
-                                icon = if (playerState.isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                                tint = if (playerState.isMuted) Color.White.copy(alpha = 0.58f) else Color.White.copy(alpha = 0.78f),
-                                onClick = onVolumeToggle,
-                                contentDescription = stringResource(
-                                    if (playerState.isMuted) R.string.player_cd_volume_unmute
-                                    else R.string.player_cd_volume_mute,
-                                ),
-                            )
-                            PlayerIconButton(
-                                icon = Icons.Outlined.Shuffle,
-                                tint = Color.White.copy(alpha = 0.72f),
-                                onClick = onRandomStationClick,
-                                contentDescription = stringResource(R.string.player_cd_shuffle),
-                            )
-                        }
                         StationActions(
                             station = station,
                             favoriteStationIds = favoriteStationIds,
@@ -629,15 +584,21 @@ fun PlayerScreen(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                     }
+                    controls()
+                    }
+                }
                 }
             } else {
-                // Portrait layout — scrollable for small screens / large font scale
+                // Portrait layout: the content scrolls on small screens and with large text, the
+                // playback buttons stay visible below it.
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .weight(1f)
+                        .fillMaxWidth()
                         .verticalScroll(rememberScrollState()),
                 ) {
-                Spacer(modifier = Modifier.height(20.dp))
+                songActions()
+                Spacer(modifier = Modifier.height(12.dp))
 
                 PlayerArtwork(
                     // 82 % width, centred.
@@ -749,62 +710,7 @@ fun PlayerScreen(
                     sleepTimerText = sleepTimerText,
                     behindLiveMs = rewind.behindLiveMs,
                 )
-                RewindSection(rewind, rewindViewModel, Modifier.padding(top = 6.dp))
 
-                Spacer(modifier = Modifier.height(20.dp))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PlayerIconButton(
-                        icon = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                        tint = if (isFavorite) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.9f),
-                        onClick = onFavoriteClick,
-                        contentDescription = stringResource(
-                            if (isFavorite) R.string.player_cd_favorite_remove
-                            else R.string.player_cd_favorite_add,
-                        ),
-                    )
-                    PlayerIconButton(
-                        icon = Icons.Filled.SkipPrevious,
-                        tint = Color.White.copy(alpha = 0.78f),
-                        onClick = onPreviousFavoriteClick ?: onPreviousStationClick,
-                        contentDescription = stringResource(previousDescription),
-                    )
-                    // zeigt "Pause" auch beim Verbinden/Puffern (passend zu
-                    // togglePlayPause, das dann ebenfalls pausiert).
-                    MainPlaybackButton(
-                        isPlaying = isPlaying || playerState.isLoading || playerState.isBuffering,
-                        onClick = onPlayPauseClick,
-                    )
-                    if (onNextFavoriteClick != null) {
-                        PlayerIconButton(
-                            icon = Icons.Filled.SkipNext,
-                            tint = Color.White.copy(alpha = 0.78f),
-                            onClick = onNextFavoriteClick,
-                            contentDescription = stringResource(R.string.player_cd_next_favorite),
-                        )
-                    }
-                    PlayerIconButton(
-                        icon = if (playerState.isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                        tint = if (playerState.isMuted) Color.White.copy(alpha = 0.58f) else Color.White.copy(alpha = 0.78f),
-                        onClick = onVolumeToggle,
-                        contentDescription = stringResource(
-                            if (playerState.isMuted) R.string.player_cd_volume_unmute
-                            else R.string.player_cd_volume_mute,
-                        ),
-                    )
-                    PlayerIconButton(
-                        icon = Icons.Outlined.Shuffle,
-                        tint = Color.White.copy(alpha = 0.72f),
-                        onClick = onRandomStationClick,
-                        contentDescription = stringResource(R.string.player_cd_shuffle),
-                    )
-                }
                 StationActions(
                     station = station,
                     favoriteStationIds = favoriteStationIds,
@@ -815,6 +721,9 @@ fun PlayerScreen(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 } // end portrait scroll Column
+                // Always in reach, right above the playback buttons.
+                RewindSection(rewind, rewindViewModel, Modifier.padding(vertical = 4.dp))
+                controls()
             }
         }
 
@@ -918,10 +827,9 @@ private fun PlayerErrorBanner(error: PlayerError?, isWifiRequired: Boolean, onRe
     if (error == null) return
     val message = when {
         isWifiRequired -> stringResource(R.string.player_error_wifi_required_hint)
+        error is PlayerError.AudioBusy -> stringResource(R.string.player_error_audio_busy)
         error is PlayerError.NetworkError -> stringResource(R.string.player_error_network)
-        error is PlayerError.StreamBroken -> stringResource(R.string.player_error_stream_broken)
-        error is PlayerError.Unknown -> error.message
-        else -> stringResource(R.string.player_error_network)
+        else -> stringResource(R.string.player_error_stream_broken)
     }
     // Retry re-triggers requestAudioFocus()+startPlayback() with no guard of its own — unlike
     // the mini/fullscreen play-pause buttons, which disable while isBuffering. Without this,
@@ -973,11 +881,12 @@ private fun PlayerErrorBanner(error: PlayerError?, isWifiRequired: Boolean, onRe
     Spacer(modifier = Modifier.height(10.dp))
 }
 
-/** Non-fatal hint under the error banner; the stream keeps playing. */
+/** Hint under the error banner. */
 @Composable
 private fun PlayerNoticeLine(notice: PlayerNotice?) {
     val message = when (notice) {
         PlayerNotice.SilentStream -> stringResource(R.string.player_notice_silent_stream)
+        PlayerNotice.WaitingForNetwork -> stringResource(R.string.player_notice_waiting_for_network)
         null -> return
     }
     Text(
@@ -1203,12 +1112,12 @@ private fun SleepTimerOption(text: String, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
-        color = Color.White.copy(alpha = 0.06f),
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.bodyLarge,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1220,6 +1129,7 @@ private fun SleepTimerOption(text: String, onClick: () -> Unit) {
 private fun MainPlaybackButton(
     isPlaying: Boolean,
     onClick: () -> Unit,
+    size: Dp,
 ) {
     // kein rotierender Ring mehr,
     // Verlauf in den Akzentfarben des Themes, Innenkreis DarkBackground.
@@ -1230,13 +1140,13 @@ private fun MainPlaybackButton(
     ) {
         Box(
             modifier = Modifier
-                .size(84.dp)
+                .size(size)
                 .clip(CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 modifier = Modifier
-                    .size(84.dp)
+                    .size(size)
                     .background(
                         Brush.linearGradient(colors = listOf(RadioAccentLight, RadioAccentDeep)),
                         CircleShape,
@@ -1244,7 +1154,7 @@ private fun MainPlaybackButton(
             )
             Box(
                 modifier = Modifier
-                    .size(70.dp)
+                    .size(size - 14.dp)
                     .clip(CircleShape)
                     .background(DarkBackground),
                 contentAlignment = Alignment.Center,
@@ -1258,6 +1168,133 @@ private fun MainPlaybackButton(
                     },
                     tint = Color.White,
                     modifier = Modifier.size(34.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Favorite, previous, play, next, mute and random station. Always complete: on narrow phones
+ * the play button is a little smaller, and if that is not enough, mute and random station move
+ * to a second line.
+ */
+@Composable
+private fun PlayerControls(
+    playerState: PlayerState,
+    isFavorite: Boolean,
+    @StringRes previousDescription: Int,
+    onFavoriteClick: () -> Unit,
+    onPreviousClick: () -> Unit,
+    onPlayPauseClick: () -> Unit,
+    onNextClick: (() -> Unit)?,
+    onVolumeToggle: () -> Unit,
+    onRandomStationClick: () -> Unit,
+) {
+    val secondary: @Composable () -> Unit = {
+        PlayerIconButton(
+            icon = if (playerState.isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+            tint = if (playerState.isMuted) Color.White.copy(alpha = 0.58f) else Color.White.copy(alpha = 0.78f),
+            onClick = onVolumeToggle,
+            contentDescription = stringResource(
+                if (playerState.isMuted) R.string.player_cd_volume_unmute else R.string.player_cd_volume_mute,
+            ),
+        )
+        PlayerIconButton(
+            icon = Icons.Outlined.Shuffle,
+            tint = Color.White.copy(alpha = 0.72f),
+            onClick = onRandomStationClick,
+            contentDescription = stringResource(R.string.player_cd_shuffle),
+        )
+    }
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val smallButtons = TOUCH_TARGET * (if (onNextClick != null) 5 else 4)
+        val playSize = if (maxWidth >= smallButtons + PLAY_SIZE) PLAY_SIZE else PLAY_SIZE_NARROW
+        val oneLine = maxWidth >= smallButtons + playSize
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PlayerIconButton(
+                    icon = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                    tint = if (isFavorite) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.9f),
+                    onClick = onFavoriteClick,
+                    contentDescription = stringResource(
+                        if (isFavorite) R.string.player_cd_favorite_remove else R.string.player_cd_favorite_add,
+                    ),
+                )
+                PlayerIconButton(
+                    icon = Icons.Filled.SkipPrevious,
+                    tint = Color.White.copy(alpha = 0.78f),
+                    onClick = onPreviousClick,
+                    contentDescription = stringResource(previousDescription),
+                )
+                // Shows "Pause" while connecting too: togglePlayPause then pauses as well.
+                MainPlaybackButton(
+                    isPlaying = playerState.isPlaying || playerState.isLoading || playerState.isBuffering,
+                    onClick = onPlayPauseClick,
+                    size = playSize,
+                )
+                if (onNextClick != null) {
+                    PlayerIconButton(
+                        icon = Icons.Filled.SkipNext,
+                        tint = Color.White.copy(alpha = 0.78f),
+                        onClick = onNextClick,
+                        contentDescription = stringResource(R.string.player_cd_next_favorite),
+                    )
+                }
+                if (oneLine) secondary()
+            }
+            if (!oneLine) {
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) { secondary() }
+            }
+        }
+    }
+}
+
+private val TOUCH_TARGET = 48.dp
+private val PLAY_SIZE = 84.dp
+private val PLAY_SIZE_NARROW = 72.dp
+
+/** ⋮ in the header: actions that are not needed while listening. */
+@Composable
+private fun PlayerMoreMenu(onAddToHomeScreen: (() -> Unit)?, onShare: () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        Surface(
+            onClick = { expanded = true },
+            shape = CircleShape,
+            color = Color.White.copy(alpha = 0.06f),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.MoreVert,
+                contentDescription = stringResource(R.string.player_more_actions),
+                tint = Color.White.copy(alpha = 0.9f),
+                modifier = Modifier
+                    .size(30.dp)
+                    .padding(5.dp)
+                    .minimumInteractiveComponentSize(),
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.player_share)) },
+                onClick = {
+                    expanded = false
+                    onShare()
+                },
+                leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
+            )
+            if (onAddToHomeScreen != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(CoreUiR.string.core_ui_add_to_home_screen)) },
+                    onClick = {
+                        expanded = false
+                        onAddToHomeScreen()
+                    },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.AddToHomeScreen, contentDescription = null) },
                 )
             }
         }

@@ -7,13 +7,17 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import de.darksoon.radiowave.core.data.repository.BrokenDataStores
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
 // Own file: excluded from cloud backups (data_extraction_rules.xml, backup_rules.xml).
-private val Context.recentSearchStore by preferencesDataStore(name = "recent_searches")
+private val Context.recentSearchStore by preferencesDataStore(
+    name = "recent_searches",
+    corruptionHandler = BrokenDataStores.startEmpty("recent_searches"),
+)
 
 /** The last search terms, newest first. They stay on this device. */
 @Singleton

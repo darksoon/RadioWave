@@ -43,6 +43,7 @@ class OfflineFirstStationRepositoryTest {
     private var directoryDown = false
     private var topRequests = 0
     private var searchRequests = 0
+    private var exactNames = emptyList<RadioBrowserStation>()
     private var directoryHangs = false
     private var requestStarted = CompletableDeferred<Unit>()
     private var nowMs = 1_000_000L
@@ -57,6 +58,7 @@ class OfflineFirstStationRepositoryTest {
                 RadioBrowserStation(uuid = "s1", name = "Radio ${args[0]}", url = "https://example.test/s1", countryCode = "DE"),
             )
         }
+        if (method.name == "searchByNameExact") return@newProxyInstance exactNames
         check(method.name == "getTopStations") { "Unexpected API call: ${method.name}" }
         topRequests++
         if (directoryDown) throw IllegalStateException("Directory unreachable")
@@ -72,6 +74,7 @@ class OfflineFirstStationRepositoryTest {
             }
             // Deliberately unordered, like SQL IN () — the repository must restore the ranking.
             "getStationsByUuids" -> (args[0] as List<String>).mapNotNull { rows[it] }.reversed()
+            "getStationsByExactName" -> rows.values.filter { it.name.equals(args[0] as String, ignoreCase = true) }
             "findStations" -> rows.values.take(args.last { it is Int } as Int)
             "getNameIndex" -> emptyList<Any>()
             "getLatestStations" -> rows.values.sortedByDescending { it.cachedAt }.take(args[0] as Int)
@@ -238,6 +241,33 @@ class OfflineFirstStationRepositoryTest {
         assertEquals(listOf("r1", "r2"), few.stations.map(Station::uuid))
         assertEquals(emptyList<Station>(), repository().findCached(DirectoryQuery("rock", countryCode = "AT")).stations)
         assertEquals(emptyList<Station>(), repository().findCached(DirectoryQuery()).stations)
+    }
+
+    @Test fun `other streams of a station never include a namesake`() = runTest {
+        fun kiss(uuid: String, state: String, stream: String) = StationEntity(
+            uuid = uuid, name = "96.1 KISS FM", streamUrl = "https://stream.revma.ihrhls.com/$stream",
+            homepageUrl = "https://$state.iheart.com/", countryCode = "US",
+        )
+        val stored = listOf(kiss("pa", "961kiss", "zc2021"), kiss("ne", "961kissonline", "zc1333"), kiss("pa2", "961kiss", "zc2021-hd"))
+        stored.forEach { rows[it.uuid] = it }
+        exactNames = stored.map {
+            RadioBrowserStation(uuid = it.uuid, name = it.name, url = it.streamUrl, homepage = it.homepageUrl, countryCode = "US")
+        }
+        // A favourite whose stream address is outdated and one without a country.
+        val favourite = Station(uuid = "pa", name = "96.1 KISS FM", streamUrl = "https://old.example/kiss", countryCode = "US")
+        for (station in listOf(favourite, favourite.copy(countryCode = null))) {
+            for (variants in listOf(repository().getCachedStationVariants(station), repository().getStationVariants(station))) {
+                assertEquals(
+                    listOf("https://old.example/kiss", "https://stream.revma.ihrhls.com/zc2021", "https://stream.revma.ihrhls.com/zc2021-hd"),
+                    variants.map(Station::streamUrl),
+                )
+                assertEquals("the stored stream stays first", station, variants.first())
+            }
+        }
+        // Nothing provable: only the stored stream.
+        val unknown = favourite.copy(uuid = "unknown")
+        assertEquals(listOf(unknown), repository().getCachedStationVariants(unknown))
+        assertEquals(listOf(unknown), repository().getStationVariants(unknown))
     }
 
     @Test fun `top list store survives a restart and drops duplicates`() = runTest {

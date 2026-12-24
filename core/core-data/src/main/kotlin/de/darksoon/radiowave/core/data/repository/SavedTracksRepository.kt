@@ -24,7 +24,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 // Separate file from "settings" so clearing settings never touches the bookmarks.
-internal val Context.savedTracksStore by preferencesDataStore(name = "saved_tracks")
+internal val Context.savedTracksStore by preferencesDataStore(
+    name = "saved_tracks",
+    corruptionHandler = BrokenDataStores.markUnreadable("saved_tracks", SavedTracksRepository.KEY),
+)
 
 /** What became of a song the user wanted to save. */
 enum class SaveSongResult {
@@ -60,7 +63,7 @@ interface SavedTracksBackup {
 class SavedTracksRepository @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : SavedTracksBackup {
-    private val key = stringPreferencesKey("bookmarks_v1")
+    private val key = KEY
     private val json = Json { ignoreUnknownKeys = true }
 
     private val serializer = ListSerializer(SavedTrack.serializer())
@@ -139,6 +142,7 @@ class SavedTracksRepository @Inject constructor(
 
     companion object {
         const val MAX_TRACKS = 2_000
+        internal val KEY = stringPreferencesKey("bookmarks_v1")
         private const val MAX_TITLE_LENGTH = 240
         private const val MAX_TEXT_LENGTH = 160
 

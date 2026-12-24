@@ -918,6 +918,17 @@ fun SettingsScreen(
             )
         },
         SettingsEntry(
+            key = "privacy_policy",
+            category = SettingsCategory.PRIVACY,
+            searchTerms = listOf(R.string.settings_privacy_policy_title, R.string.settings_privacy_policy_subtitle),
+        ) {
+            LinkRow(
+                title = stringResource(R.string.settings_privacy_policy_title),
+                subtitle = stringResource(R.string.settings_privacy_policy_subtitle),
+                onClick = { uriHandler.openUri(resources.getString(R.string.settings_privacy_policy_url)) },
+            )
+        },
+        SettingsEntry(
             key = "DATA_6",
             category = SettingsCategory.PRIVACY,
             searchTerms = listOf(R.string.settings_online_cover_lookup_title, R.string.settings_online_cover_lookup_subtitle),
@@ -1234,6 +1245,17 @@ fun SettingsScreen(
             searchTerms = listOf(R.string.settings_version_label),
         ) {
             InfoTextRow(label = stringResource(R.string.settings_version_label), value = appVersion)
+        },
+        SettingsEntry(
+            key = "privacy_policy_info",
+            category = SettingsCategory.INFO,
+            searchTerms = listOf(R.string.settings_privacy_policy_title, R.string.settings_privacy_policy_subtitle),
+        ) {
+            LinkRow(
+                title = stringResource(R.string.settings_privacy_policy_title),
+                subtitle = stringResource(R.string.settings_privacy_policy_subtitle),
+                onClick = { uriHandler.openUri(resources.getString(R.string.settings_privacy_policy_url)) },
+            )
         },
         SettingsEntry(
             key = "INFO_3",

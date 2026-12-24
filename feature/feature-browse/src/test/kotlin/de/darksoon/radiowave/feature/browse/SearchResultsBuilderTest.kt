@@ -71,6 +71,17 @@ class SearchResultsBuilderTest {
         assertEquals(2, completed.rows.single().variants.size)
     }
 
+    @Test fun `a line that falls apart loses nothing`() {
+        fun entry(uuid: String, home: String) = Station(uuid = uuid, name = "Radio Star", streamUrl = "https://$uuid.example/live", homepageUrl = home, countryCode = "DE")
+        val first = build("star", listOf(entry("a", "https://one.example"), entry("b", "https://one.example")))
+        assertEquals(1, first.rows.size)
+        for (order in listOf(listOf("a", "b"), listOf("b", "a"))) {
+            val split = build("star", order.map { entry(it, "https://$it-own.example") }, previous = first)
+            assertEquals(setOf("a", "b"), split.rows.map { it.station.uuid }.toSet())
+            assertEquals(2, split.rows.map { it.key }.toSet().size)
+        }
+    }
+
     @Test fun `stations without https are counted when hidden, not their single streams`() {
         val stations = listOf(
             station("both1", "Rock One"),

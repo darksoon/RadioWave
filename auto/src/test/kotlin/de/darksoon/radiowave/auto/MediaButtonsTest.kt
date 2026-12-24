@@ -33,10 +33,10 @@ import org.robolectric.annotation.Config
 class MediaButtonsTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val heart = SongHeart(HeartSong("id", "Waterloo", "ABBA", "Radio Bob"), saved = false)
+    private val bookmark = SongBookmark(BookmarkSong("id", "Waterloo", "ABBA", "Radio Bob"), saved = false)
 
     @Test
-    fun `heart never displaces previous, play or next, also in the compact view`() {
+    fun `bookmark never displaces previous, play or next, also in the compact view`() {
         val provider = OpenProvider(context)
         val session = MediaSession.Builder(context, IdlePlayer()).build()
         val play = Player.Commands.Builder().add(Player.COMMAND_PLAY_PAUSE).build()
@@ -49,10 +49,10 @@ class MediaButtonsTest {
                     for (next in listOf(true, false)) {
                         val case = "previous=$previous next=$next commands=${commands.size()}"
                         val without = provider.layout(session, commands, MediaButtons.radio(context, previous, next, null))
-                        val with = provider.layout(session, commands, MediaButtons.radio(context, previous, next, heart))
+                        val with = provider.layout(session, commands, MediaButtons.radio(context, previous, next, bookmark))
 
                         assertEquals(case, without, with.dropLast(1))
-                        assertEquals(case, SongHeartButton.COMMAND, with.last().sessionCommand)
+                        assertEquals(case, SongBookmarkButton.COMMAND, with.last().sessionCommand)
                         assertTrue(case, with.any { it.playerCommand == Player.COMMAND_PLAY_PAUSE })
 
                         val compact = provider.compactView(session, with)
@@ -67,10 +67,10 @@ class MediaButtonsTest {
     }
 
     @Test
-    fun `car order is previous, next, heart`() {
-        val buttons = MediaButtons.radio(context, showPrevious = true, showNext = true, heart = heart)
+    fun `car order is previous, next, bookmark`() {
+        val buttons = MediaButtons.radio(context, showPrevious = true, showNext = true, bookmark = bookmark)
         assertEquals(
-            listOf(MediaButtons.ACTION_PREVIOUS, MediaButtons.ACTION_NEXT, SongHeartButton.ACTION),
+            listOf(MediaButtons.ACTION_PREVIOUS, MediaButtons.ACTION_NEXT, SongBookmarkButton.ACTION),
             buttons.map { it.sessionCommand?.customAction },
         )
         assertEquals(
@@ -80,15 +80,15 @@ class MediaButtonsTest {
     }
 
     @Test
-    fun `switched off buttons stay in the car, so the heart never takes the place of next`() {
+    fun `switched off buttons stay in the car, so the bookmark never takes the place of next`() {
         val allOff = AppSettingsState(
             notificationShowPrevious = false,
             notificationShowNext = false,
             notificationShowSaveSong = false,
         )
-        val all = listOf(MediaButtons.ACTION_PREVIOUS, MediaButtons.ACTION_NEXT, SongHeartButton.ACTION)
+        val all = listOf(MediaButtons.ACTION_PREVIOUS, MediaButtons.ACTION_NEXT, SongBookmarkButton.ACTION)
         fun actions(settings: AppSettingsState, inCar: Boolean) =
-            MediaButtons.radio(context, settings, inCar, heart).map { it.sessionCommand?.customAction }
+            MediaButtons.radio(context, settings, inCar, bookmark).map { it.sessionCommand?.customAction }
 
         assertEquals(all, actions(allOff, inCar = true))
         assertEquals(all, actions(allOff.copy(notificationShowSaveSong = true), inCar = true))

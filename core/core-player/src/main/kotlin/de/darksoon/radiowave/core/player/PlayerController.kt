@@ -55,6 +55,13 @@ interface PlayerController {
      */
     fun setOnSessionPlayerChangedListener(listener: ((Player) -> Unit)?)
 
+    /**
+     * Someone picked another entry of the playlist (Android Auto's queue) directly on the
+     * player. The listener starts that station through [playStation] and returns true; without
+     * one (or on false) the current station keeps playing. Pass null to clear.
+     */
+    fun setOnQueueItemSelectedListener(listener: ((mediaId: String) -> Boolean)?) = Unit
+
     fun sessionPlayer(): Player?
     fun stop()
     fun release()

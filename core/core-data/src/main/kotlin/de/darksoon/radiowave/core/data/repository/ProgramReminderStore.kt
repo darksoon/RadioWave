@@ -36,8 +36,14 @@ interface ProgramReminderStore {
     suspend fun update(transform: (List<ProgramReminder>) -> List<ProgramReminder>)
 }
 
+// Declared before the store that uses it: top-level values are set in this order.
+internal val REMINDERS_KEY = stringPreferencesKey("reminders_v1")
+
 // Separate file, like the saved tracks: independent of the settings.
-private val Context.programReminderDataStore by preferencesDataStore(name = "program_reminders")
+private val Context.programReminderDataStore by preferencesDataStore(
+    name = "program_reminders",
+    corruptionHandler = BrokenDataStores.markUnreadable("program_reminders", REMINDERS_KEY),
+)
 
 @Singleton
 class DataStoreProgramReminderStore internal constructor(
@@ -47,7 +53,7 @@ class DataStoreProgramReminderStore internal constructor(
     @Inject
     constructor(@ApplicationContext context: Context) : this(context.programReminderDataStore)
 
-    private val key = stringPreferencesKey("reminders_v1")
+    private val key = REMINDERS_KEY
 
     /** The whole text, if it was no list at all when new reminders had to be written. */
     private val unreadableKey = stringPreferencesKey("reminders_unreadable")

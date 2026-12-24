@@ -1,32 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="player_screen_close">Schliessen</string>
+    <string name="player_screen_close">Schließen</string>
     <string name="player_screen_title">Wiedergabe</string>
     <string name="player_live">LIVE</string>
-    <string name="player_loading">Wird geladen...</string>
+    <string name="player_loading">Wird geladen …</string>
     <string name="player_live_stream">Live-Stream</string>
-    <string name="player_play">Wiedergabe</string>
+    <string name="player_play">Abspielen</string>
     <string name="player_pause">Pause</string>
-    <string name="player_add_favorite">Zu Favoriten hinzufuegen</string>
+    <string name="player_add_favorite">Zu Favoriten hinzufügen</string>
     <string name="player_remove_favorite">Aus Favoriten entfernen</string>
     <string name="player_share">Teilen</string>
-    <string name="player_share_station">Ich hoere gerade %1$s auf RadioWave</string>
-    <string name="player_share_with_title">Gerade laeuft \"%1$s\" auf %2$s — via RadioWave</string>
-    <string name="player_share_with_track">Gerade laeuft \"%1$s – %2$s\" auf %3$s — via RadioWave</string>
-    <string name="player_sleep_timer">Sleep Timer</string>
-    <string name="player_sleep_timer_active">Sleep in %1$s</string>
+    <string name="player_share_station">Ich höre gerade %1$s auf RadioWave</string>
+    <string name="player_share_with_title">Gerade läuft „%1$s“ auf %2$s — via RadioWave</string>
+    <string name="player_share_with_track">Gerade läuft „%1$s – %2$s“ auf %3$s — via RadioWave</string>
+    <string name="player_sleep_timer">Einschlaftimer</string>
+    <string name="player_sleep_timer_active">Aus in %1$s</string>
     <string name="player_sleep_timer_15m">15 Minuten</string>
     <string name="player_sleep_timer_30m">30 Minuten</string>
     <string name="player_sleep_timer_60m">60 Minuten</string>
     <string name="player_sleep_timer_90m">90 Minuten</string>
-    <string name="player_sleep_timer_off">Sleep Timer ausschalten</string>
-    <string name="player_sleep_timer_track_end">Bis Titelende (max. 20 Min.)</string>
-    <string name="player_sleep_timer_active_track_end">Sleep am Titelende</string>
+    <string name="player_sleep_timer_off">Einschlaftimer ausschalten</string>
+    <string name="player_sleep_timer_track_end">Bis zum Ende des Titels (max. 20 Min.)</string>
+    <string name="player_sleep_timer_active_track_end">Aus am Ende des Titels</string>
     <string name="player_similar_stations">Ähnliche Sender</string>
-    <string name="player_casting_to_tv">Wiedergabe auf TV</string>
-    <string name="player_error_network">Keine Verbindung — Netzwerk prüfen</string>
-    <string name="player_error_stream_broken">Sender nicht verfügbar — anderen wählen</string>
+    <string name="player_casting_to_tv">Wiedergabe auf dem Cast-Gerät</string>
+    <string name="player_error_network">Keine Verbindung. Prüfe dein Internet.</string>
+    <string name="player_error_stream_broken">Dieser Sender ist gerade nicht verfügbar. Versuche es später noch einmal oder wähle einen anderen.</string>
     <string name="player_notice_silent_stream">Der Sender liefert gerade nur Stille. Später erneut versuchen oder einen anderen Sender wählen.</string>
+    <string name="player_notice_waiting_for_network">RadioWave versucht es bis zu 10 Minuten weiter und spielt dann von selbst.</string>
     <string name="player_error_retry">Erneut versuchen</string>
     <string name="player_error_wifi_required_hint">Streaming über mobile Daten ist in den Einstellungen ausgeschaltet. Mit WLAN verbinden oder mobile Daten erlauben, dann „Erneut versuchen“ tippen.</string>
     <string name="player_status_connected_for">Seit %1$s verbunden</string>
@@ -71,13 +72,15 @@
         <item quantity="other">%1$d Minuten</item>
     </plurals>
     <string name="player_recent_songs">Zuletzt gespielt</string>
-    <string name="player_recent_songs_empty">Noch keine Songs. Hier erscheinen die Songs, die dieser Sender spielt, während du zuhörst.</string>
-    <string name="player_recent_songs_disabled">Der Songverlauf ist ausgeschaltet (Einstellungen → Datenschutz &amp; Daten).</string>
-    <string name="player_recent_songs_local_hint">Auf deinem Gerät gespeichert, wird nirgendwohin geschickt: bis zu 200 Songs je Sender für 30 Tage.</string>
+    <string name="player_recent_songs_empty">Noch keine Titel. Hier erscheinen die Titel, die dieser Sender spielt, während du zuhörst.</string>
+    <string name="player_recent_songs_disabled">Der Titelverlauf ist ausgeschaltet (Einstellungen → Datenschutz &amp; Daten).</string>
+    <string name="player_recent_songs_local_hint">Auf deinem Gerät gespeichert, wird nirgendwohin geschickt: bis zu 200 Titel je Sender für 30 Tage.</string>
     <!-- Under the song line when the title comes from Pixel "Now Playing", not the station. -->
     <string name="player_title_recognized">Erkannt über Pixel „Now Playing“</string>
     <!-- Share text when the song was recognized by the phone (Pixel "Now Playing"), not sent by the station. -->
-    <string name="player_share_recognized_track">Ich hoere gerade %3$s auf RadioWave — mein Handy hat \"%1$s – %2$s\" erkannt</string>
+    <string name="player_share_recognized_track">Ich höre gerade %3$s auf RadioWave — mein Handy hat „%1$s – %2$s“ erkannt</string>
+    <string name="player_error_audio_busy">Der Ton ist gerade belegt, zum Beispiel durch einen Anruf oder eine andere App. Versuche es gleich noch einmal.</string>
+    <string name="player_more_actions">Weitere Aktionen</string>
     <!-- Rewinding the live stream -->
     <string name="player_rewind_back">10 Sekunden zurück</string>
     <string name="player_rewind_forward">10 Sekunden vor</string>

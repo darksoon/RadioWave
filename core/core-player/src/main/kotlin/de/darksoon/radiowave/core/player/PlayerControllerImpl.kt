@@ -55,7 +55,7 @@ import de.darksoon.radiowave.core.model.TitleStabilizer
 import de.darksoon.radiowave.core.model.RecognizedTitlePolicy
 import de.darksoon.radiowave.core.player.nowplaying.ExternalTrackSource
 import de.darksoon.radiowave.core.player.nowplaying.RecognizedTitleMerger
-import de.darksoon.radiowave.core.model.duplicateKey
+import de.darksoon.radiowave.core.model.search.streamsOfSameStation
 import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
 import de.darksoon.radiowave.core.player.coordination.PlaybackSource
 import de.darksoon.radiowave.core.player.timeshift.RewindController
@@ -173,6 +173,12 @@ class PlayerControllerImpl @Inject constructor(
     private val networkRetryIntervalMs = 15_000L
     private val networkRetryWindowMs = 10 * 60_000L
     private val maxNetworkRetryRounds = (networkRetryWindowMs / networkRetryIntervalMs).toInt()
+    // When waiting for the network began; 0 = not waiting. Besides the rounds, because the
+    // timers freeze in deep sleep: a network that returns hours later must not start the radio.
+    private var networkRetryStartedAtMs = 0L
+    // The running attempt came from the slow retry: a network error goes straight back to
+    // waiting instead of through ten more fast attempts.
+    private var isSlowRetryAttempt = false
     // Last known VALIDATED state of the default network; a false -> true change means the
     // internet is back (cellular dead spots usually never fire onLost).
     private var defaultNetworkValidated: Boolean? = null
@@ -620,6 +626,12 @@ class PlayerControllerImpl @Inject constructor(
                     !holdsAudioFocus &&
                     !acquireAudioFocusForSessionPlay(player)
                 ) return
+                if (playWhenReady) {
+                    registerNetworkCallbackIfNeeded()
+                } else if (networkRetryStartedAtMs != 0L) {
+                    // Paused from outside while waiting for the network.
+                    cancelNetworkRetry()
+                }
                 // FIX 2026-11-01 (Review P1-2): Play from steering wheel, Android Auto,
                 // notification or a BT button bypasses togglePlayPause(). Treat it like a
                 // manual resume, otherwise isPermanentPlaybackFailure stays set and every
@@ -796,6 +808,10 @@ class PlayerControllerImpl @Inject constructor(
                 streamFailoverJob?.cancel()
 
                 val permanent = isPermanentForCurrentStream(error)
+                if (!permanent && isSlowRetryAttempt && isRetryableNetworkError(error)) {
+                    failPlayback(error, permanent = false)
+                    return
+                }
                 if (!permanent &&
                     quickRetryCount < maxQuickRetries &&
                     reconnectAttempts < maxReconnectAttempts
@@ -821,6 +837,16 @@ class PlayerControllerImpl @Inject constructor(
                     )
                 }
                 launchStreamFailover(station, generation, error, permanent)
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                // Android Auto's queue is a real playlist: when the server ends the stream,
+                // or a queue entry is picked, ExoPlayer moves on by itself.
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK
+                ) {
+                    onPlayerLeftStation(player, mediaItem, selected = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK)
+                }
             }
 
             override fun onMediaMetadataChanged(metadata: MediaMetadata) {
@@ -1056,6 +1082,27 @@ class PlayerControllerImpl @Inject constructor(
         _playerState.update { it.copy(notice = null) }
     }
 
+    /**
+     * The player went to another playlist entry than [PlayerState.currentStation]. What is
+     * heard and what is shown must never differ: a picked entry ([selected]) starts like any
+     * other station, otherwise the current station is connected again.
+     */
+    private fun onPlayerLeftStation(player: ExoPlayer, item: MediaItem?, selected: Boolean) {
+        if (isStopping || isReleased) return
+        val station = _playerState.value.currentStation ?: return
+        if (item == null || item.localConfiguration?.uri?.toString() == station.streamUrl) return
+        // First silence the wrong stream; the IDLE this causes is no lost playback.
+        markInternalRestart()
+        player.stop()
+        if (selected && onQueueItemSelected?.invoke(item.mediaId) == true) return
+        logDebug("Player left the current station, connecting it again")
+        if (player.playWhenReady) {
+            restartStream(player, station)
+        } else {
+            createMediaItemOrNull(station)?.let(player::setMediaItem)
+        }
+    }
+
     private fun maybeRecoverFromLostState(player: ExoPlayer, reason: String) {
         if (isStopping || userPausedPlayback || isPermanentPlaybackFailure) return
         if (isInternalRestartInProgress) return
@@ -1119,6 +1166,8 @@ class PlayerControllerImpl @Inject constructor(
         // start a second recovery next to the stream failover — it used to restart the old,
         // broken URL 700 ms later and kill the freshly selected alternative.
         if (streamFailoverJob?.isActive == true) return
+        // Same for the IDLE after the error that started waiting for the network.
+        if (networkRetryJob?.isActive == true) return
         if (isStopping || userPausedPlayback || isPermanentPlaybackFailure) return
         if (isInternalRestartInProgress) return
 
@@ -1176,7 +1225,9 @@ class PlayerControllerImpl @Inject constructor(
      * (re-sent title with tiny differences, short empty values, slogans) doesn't reach the
      * player, notification, Android Auto or the song history. Real song changes pass at once.
      */
-    private fun onStreamTitleCandidate(rawTitle: String) {
+    private fun onStreamTitleCandidate(streamText: String) {
+        // Titles come from outside and end up in the session and notification: no endless ones.
+        val rawTitle = streamText.take(MAX_STREAM_TITLE_LENGTH)
         val waitMs = metadataThrottleRemainingMs()
         if (waitMs > 0L) {
             // Trailing throttle (low-load mode): keep the newest title and offer it when the
@@ -1437,6 +1488,8 @@ class PlayerControllerImpl @Inject constructor(
         val manager = connectivityManager ?: return
 
         try {
+            // Without a network now, the first onAvailable is its return (not just a report).
+            if (manager.activeNetwork == null) networkLossObserved = true
             manager.registerDefaultNetworkCallback(networkCallback)
             isNetworkCallbackRegistered = true
         } catch (error: Exception) {
@@ -1458,6 +1511,7 @@ class PlayerControllerImpl @Inject constructor(
             // report of the current network (Audit W1).
             lastDefaultNetwork = null
             defaultNetworkValidated = null
+            networkLossObserved = false
         }
     }
 
@@ -1491,6 +1545,10 @@ class PlayerControllerImpl @Inject constructor(
         val player = exoPlayer ?: return
         if (player.isPlaying) return
         if (!playbackWanted(player)) return
+        if (isNetworkRetryExpired()) {
+            giveUpNetworkRetry()
+            return
+        }
 
         val state = _playerState.value
         val shouldRecover = (state.error != null && state.error !is PlayerError.MobileDataBlocked) ||
@@ -1511,6 +1569,7 @@ class PlayerControllerImpl @Inject constructor(
         playbackLostRecoveryAttempts = 0
         evictStreamConnections()
         // A returning network gives every stream a new chance.
+        isSlowRetryAttempt = false
         failedStreamUrls.clear()
         quickRetryCount = 0
         logDebug("Network restored. Triggering fast stream recovery.")
@@ -1574,12 +1633,15 @@ class PlayerControllerImpl @Inject constructor(
         // Only an error during wanted playback gets the slow retry — not one that arrives
         // after a pause for a call or for Cast (Audit, minor).
         val playbackWanted = exoPlayer?.playWhenReady == true && !userPausedPlayback
+        val waitForNetwork = !permanent && playbackWanted && isRetryableNetworkError(error)
         reconnectJob?.cancel()
         playbackLostRecoveryJob?.cancel()
         bufferingWatchdogJob?.cancel()
-        exoPlayer?.playWhenReady = false
+        // playWhenReady is the only record that playback is still wanted (see
+        // [playbackWanted]); the player itself is idle after the error.
+        if (!waitForNetwork) exoPlayer?.playWhenReady = false
         rewind.onPlaybackFailed()
-        val mapped = mapPlayerError(error)
+        val mapped = PlayerErrors.map(error)
         _playerState.update {
             it.copy(
                 error = mapped,
@@ -1589,10 +1651,10 @@ class PlayerControllerImpl @Inject constructor(
             )
         }
         // FIX 2026-12-14 (Funkloch): a network error is not the end — keep trying slowly.
-        if (!permanent && playbackWanted && isRetryableNetworkError(error)) {
+        if (waitForNetwork) {
             startNetworkRetry(reason = "fail-playback")
         } else {
-            releaseRecoveryWakeLock()
+            cancelNetworkRetry()
         }
     }
 
@@ -1610,11 +1672,13 @@ class PlayerControllerImpl @Inject constructor(
         if (isReleased || isStopping || userPausedPlayback || isPermanentPlaybackFailure) return
         val station = _playerState.value.currentStation ?: return
         if (networkRetryJob?.isActive == true) return
-        if (networkRetryRounds >= maxNetworkRetryRounds) {
+        if (networkRetryRounds >= maxNetworkRetryRounds || isNetworkRetryExpired()) {
             logWarning("Network retry window exhausted ($reason)")
-            releaseRecoveryWakeLock()
+            giveUpNetworkRetry()
             return
         }
+        if (networkRetryStartedAtMs == 0L) networkRetryStartedAtMs = SystemClock.elapsedRealtime().coerceAtLeast(1L)
+        _playerState.update { it.copy(notice = PlayerNotice.WaitingForNetwork) }
         val generation = playbackGeneration
         acquireRecoveryWakeLock()
         logWarning("Waiting for the network ($reason), next try in ${networkRetryIntervalMs}ms")
@@ -1630,6 +1694,10 @@ class PlayerControllerImpl @Inject constructor(
                 if (player.isPlaying) return@launch
                 if (!playbackWanted(player)) {
                     cancelNetworkRetry()
+                    return@launch
+                }
+                if (isNetworkRetryExpired()) {
+                    giveUpNetworkRetry()
                     return@launch
                 }
                 // Another recovery path is busy, or a connection is loading data: let it
@@ -1649,6 +1717,7 @@ class PlayerControllerImpl @Inject constructor(
                 quickRetryCount = 0
                 playbackLostRecoveryAttempts = 0
                 failedStreamUrls.clear()
+                isSlowRetryAttempt = true
                 _playerState.update { it.copy(error = null, isBuffering = true, isLoading = true) }
                 restartStream(player, current)
                 return@launch
@@ -1712,7 +1781,32 @@ class PlayerControllerImpl @Inject constructor(
         networkRetryJob?.cancel()
         networkRetryJob = null
         networkRetryRounds = 0
+        networkRetryStartedAtMs = 0L
+        isSlowRetryAttempt = false
+        _playerState.update { if (it.notice == PlayerNotice.WaitingForNetwork) it.copy(notice = null) else it }
         releaseRecoveryWakeLock()
+    }
+
+    private fun isNetworkRetryExpired(): Boolean =
+        networkRetryStartedAtMs != 0L &&
+            SystemClock.elapsedRealtime() - networkRetryStartedAtMs > networkRetryWindowMs + NETWORK_RETRY_GRACE_MS
+
+    /**
+     * No network for too long: the error stays, and from now on only the user starts the radio
+     * again. Audio focus goes back, so another app may resume.
+     */
+    private fun giveUpNetworkRetry() {
+        cancelNetworkRetry()
+        exoPlayer?.playWhenReady = false
+        abandonAudioFocus()
+        _playerState.update {
+            it.copy(
+                error = it.error ?: PlayerError.NetworkError,
+                isPlaying = false,
+                isBuffering = false,
+                isLoading = false,
+            )
+        }
     }
 
     /**
@@ -1831,6 +1925,16 @@ class PlayerControllerImpl @Inject constructor(
         return if (scheme == "http" || scheme == "https") uri else null
     }
 
+    /** The next IDLE belongs to a restart of our own and is no lost playback. */
+    private fun markInternalRestart() {
+        isInternalRestartInProgress = true
+        restartGuardJob?.cancel()
+        restartGuardJob = controllerScope.launch {
+            delay(2_000L)
+            isInternalRestartInProgress = false
+        }
+    }
+
     private fun restartStream(player: ExoPlayer, station: Station) {
         if (blockPlaybackIfMobileDataForbidden(station)) return
         // Validate URI first — if invalid, surface a player error instead of crashing.
@@ -1846,7 +1950,7 @@ class PlayerControllerImpl @Inject constructor(
             }
             return
         }
-        guardInternalRestart()
+        markInternalRestart()
         // Before stop(): reads the position the user has reached.
         rewind.start(station, allowed = rewindAllowed)
         player.stop()
@@ -1859,16 +1963,6 @@ class PlayerControllerImpl @Inject constructor(
             player.playWhenReady = true
         } finally {
             isProgrammaticPlayWhenReady = false
-        }
-    }
-
-    /** The next BUFFERING/not-playing events come from us, not from the stream. */
-    private fun guardInternalRestart() {
-        isInternalRestartInProgress = true
-        restartGuardJob?.cancel()
-        restartGuardJob = controllerScope.launch {
-            delay(2_000L)
-            isInternalRestartInProgress = false
         }
     }
 
@@ -1956,7 +2050,7 @@ class PlayerControllerImpl @Inject constructor(
         override fun reloadPlayer() {
             val player = exoPlayer ?: return
             if (player.mediaItemCount == 0) return
-            guardInternalRestart()
+            markInternalRestart()
             clearSilenceNotice()
             // All items: Android Auto keeps its queue. The same items, so no title flickers.
             val items = List(player.mediaItemCount, player::getMediaItemAt)
@@ -1992,23 +2086,6 @@ class PlayerControllerImpl @Inject constructor(
         if (raw.isNullOrBlank()) publishNowPlayingMetadata() else applyStreamTitle(raw)
         // The bare station name is not applied as a title: show the station again.
         if (_playerState.value.metadata == null) publishNowPlayingMetadata()
-    }
-
-    private fun mapPlayerError(error: PlaybackException): PlayerError {
-        return when (error.errorCode) {
-            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
-            PlaybackException.ERROR_CODE_IO_NO_PERMISSION,
-            PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
-            -> PlayerError.NetworkError
-
-            PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
-            PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE,
-            PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
-            -> PlayerError.StreamBroken
-
-            else -> PlayerError.Unknown(error.message ?: context.getString(R.string.player_error_unknown))
-        }
     }
 
     private suspend fun handleAudioFocusChange(focusChange: Int) {
@@ -2065,7 +2142,7 @@ class PlayerControllerImpl @Inject constructor(
                 shouldResumeAfterAudioFocusGain = false
                 _playerState.update {
                     it.copy(
-                        error = PlayerError.Unknown(context.getString(R.string.player_error_audio_focus_unavailable)),
+                        error = PlayerError.AudioBusy,
                         isPlaying = false,
                         isLoading = false,
                         isBuffering = false,
@@ -2335,7 +2412,7 @@ class PlayerControllerImpl @Inject constructor(
             _playerState.update {
                 it.copy(
                     currentStation = station,
-                    error = PlayerError.Unknown(context.getString(R.string.player_error_audio_focus_unavailable)),
+                    error = PlayerError.AudioBusy,
                     isPlaying = false,
                     isLoading = false,
                     isBuffering = false,
@@ -2366,6 +2443,8 @@ class PlayerControllerImpl @Inject constructor(
         persistLastStation(station)
 
         val player = getOrCreatePlayer()
+        // A reused player: pause and stop had switched the network watch off.
+        registerNetworkCallbackIfNeeded()
         ensureForegroundPlaybackServiceRunning()
 
         if (focus == AudioFocusResult.DELAYED) {
@@ -2410,7 +2489,7 @@ class PlayerControllerImpl @Inject constructor(
                 if (focus == AudioFocusResult.FAILED) {
                     _playerState.update {
                         it.copy(
-                            error = PlayerError.Unknown(context.getString(R.string.player_error_audio_focus_unavailable)),
+                            error = PlayerError.AudioBusy,
                             isPlaying = false,
                             isLoading = false,
                             isBuffering = false,
@@ -2574,6 +2653,12 @@ class PlayerControllerImpl @Inject constructor(
 
     override fun setOnSessionPlayerChangedListener(listener: ((Player) -> Unit)?) {
         onSessionPlayerChanged = listener
+    }
+
+    private var onQueueItemSelected: ((String) -> Boolean)? = null
+
+    override fun setOnQueueItemSelectedListener(listener: ((mediaId: String) -> Boolean)?) {
+        onQueueItemSelected = listener
     }
 
     override fun setAutomotivePerformanceModeEnabled(enabled: Boolean) {
@@ -2853,6 +2938,16 @@ class PlayerControllerImpl @Inject constructor(
         handleDefaultNetworkAvailable(network)
     }
 
+    /** An error as ExoPlayer reports it: onPlayerError, then the change to IDLE. */
+    @VisibleForTesting
+    internal fun testPlayerError(error: PlaybackException) {
+        exoPlayerListener?.onPlayerError(error)
+        exoPlayerListener?.onPlaybackStateChanged(Player.STATE_IDLE)
+    }
+
+    @VisibleForTesting
+    internal fun testIsNetworkCallbackRegistered(): Boolean = isNetworkCallbackRegistered
+
     @VisibleForTesting
     internal fun testIsReconnectPending(): Boolean = reconnectJob?.isActive == true
 
@@ -2956,6 +3051,11 @@ class PlayerControllerImpl @Inject constructor(
 
     private companion object {
         const val APP_LOG_TAG = "RadioWave"
+
+        /** The slow retry counts rounds; connection attempts make it a little longer. */
+        const val NETWORK_RETRY_GRACE_MS = 5 * 60_000L
+
+        const val MAX_STREAM_TITLE_LENGTH = 500
 
         /**
          * Output [AudioDeviceInfo] types that represent an *external* audio route the
@@ -3093,7 +3193,7 @@ private val PERMANENT_ERROR_CODES = setOf(
 )
 
 /**
- * Candidate choice: same station identity ([duplicateKey]), not custom, not yet failed, never a
+ * Candidate choice: a stream of the same station ([streamsOfSameStation]), not custom, not yet failed, never a
  * scheme downgrade, at most the original bitrate; https first, then highest bitrate.
  */
 internal fun selectFailoverStream(
@@ -3104,11 +3204,11 @@ internal fun selectFailoverStream(
     reliabilityScore: (String) -> Double = { 0.5 },
 ): Station? {
     if (station.isCustom || station.uuid.startsWith("custom-")) return null
-    val identity = station.duplicateKey() ?: return null
+    if (station.name.isBlank()) return null
     val originalIsHttps = station.streamUrl.startsWith("https://", ignoreCase = true)
     val originalBitrate = station.bitrate ?: 0
-    return variants.asSequence()
-        .filter { !it.isCustom && it.duplicateKey() == identity }
+    return streamsOfSameStation(station, variants).asSequence()
+        .filter { !it.isCustom }
         .filter { it.streamUrl != station.streamUrl && it.streamUrl !in failedStreamUrls }
         .filter { candidate ->
             val uri = runCatching { java.net.URI(candidate.streamUrl) }.getOrNull()

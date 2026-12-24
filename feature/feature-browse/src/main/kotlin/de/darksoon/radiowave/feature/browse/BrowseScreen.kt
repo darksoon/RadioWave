@@ -98,6 +98,7 @@ internal class BrowseActions(
     val onSortOptionSelected: (SortOption) -> Unit = {},
     val onRefresh: () -> Unit = {},
     val onPlay: (Station) -> Unit = {},
+    val onPlayStream: (StationRow, Station) -> Unit = { _, _ -> },
     val onToggleFavorite: (StationRow) -> Unit = {},
 )
 
@@ -139,7 +140,7 @@ fun BrowseScreen(
     LaunchedEffect(pendingRequest) {
         val request = pendingRequest ?: return@LaunchedEffect
         when (request) {
-            is BrowseRequests.Request.Genre -> viewModel.selectGenre(request.tag)
+            is BrowseRequests.Request.Genre -> viewModel.openGenre(request.tag)
             BrowseRequests.Request.Type -> {
                 // On a cold start the keyboard only opens once the window has the focus.
                 snapshotFlow { windowInfo.isWindowFocused }.first { it }
@@ -163,6 +164,7 @@ fun BrowseScreen(
             onSortOptionSelected = viewModel::sortBy,
             onRefresh = viewModel::refresh,
             onPlay = viewModel::playStation,
+            onPlayStream = viewModel::playStream,
             onToggleFavorite = viewModel::toggleFavorite,
         )
     }
@@ -226,7 +228,8 @@ internal fun BrowseContent(
             row = row,
             onPlay = { station ->
                 variantsOf = null
-                play(station)
+                focusManager.clearFocus()
+                actions.onPlayStream(row, station)
             },
             onDismiss = { variantsOf = null },
         )
