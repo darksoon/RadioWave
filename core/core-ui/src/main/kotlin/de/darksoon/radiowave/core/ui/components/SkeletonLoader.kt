@@ -161,15 +161,6 @@ fun HomeSkeletonLoader(modifier: Modifier = Modifier) {
     }
 }
 
-/** Skeleton für Browse-Grid */
-@Composable
-fun BrowseSkeletonLoader(modifier: Modifier = Modifier) {
-    Column(modifier = modifier.fillMaxSize().padding(top = 8.dp)) {
-        Spacer(modifier = Modifier.height(8.dp))
-        SkeletonGrid(columns = 3, rows = 4, cardHeight = 120)
-    }
-}
-
 /** Skeleton für Favorites-Grid */
 @Composable
 fun FavoritesSkeletonLoader(modifier: Modifier = Modifier) {

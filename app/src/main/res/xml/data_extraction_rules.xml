@@ -3,6 +3,8 @@
     <cloud-backup>
         <!-- Keep preference data out of cloud backup by default. -->
         <exclude domain="sharedpref" path="."/>
+        <!-- Recent search terms stay on the device (RecentSearchStore). -->
+        <exclude domain="file" path="datastore/recent_searches.preferences_pb"/>
     </cloud-backup>
     <device-transfer>
         <!-- Only this file is excluded; everything else (DataStore settings, databases,

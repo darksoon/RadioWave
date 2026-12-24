@@ -5,4 +5,6 @@
       If backup is enabled in the future, explicitly allowlist only safe keys/files.
     -->
     <exclude domain="sharedpref" path="."/>
+    <!-- Recent search terms stay on the device (RecentSearchStore). -->
+    <exclude domain="file" path="datastore/recent_searches.preferences_pb"/>
 </full-backup-content>

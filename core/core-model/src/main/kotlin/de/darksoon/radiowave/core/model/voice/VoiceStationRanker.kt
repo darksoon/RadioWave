@@ -204,12 +204,12 @@ object VoiceStationRanker {
     internal fun popularity(station: Station): Double =
         (log10(1.0 + station.clickCount.coerceAtLeast(0)) / 5.0).coerceIn(0.0, 1.0)
 
-    private fun countryMatch(station: Station, user: UserContext): Double {
+    internal fun countryMatch(station: Station, user: UserContext): Double {
         val wanted = user.countryCode?.trim()?.takeIf { it.isNotEmpty() } ?: return 0.0
         return if (station.countryCode.equals(wanted, ignoreCase = true)) 1.0 else 0.0
     }
 
-    private fun languageMatch(station: Station, user: UserContext): Double {
+    internal fun languageMatch(station: Station, user: UserContext): Double {
         if (user.languageNames.isEmpty()) return 0.0
         val languages = station.language.orEmpty()
             .lowercase()

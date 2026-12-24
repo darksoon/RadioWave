@@ -2,112 +2,88 @@
 
 package de.darksoon.radiowave.feature.browse
 
-import android.content.Context
-import android.content.pm.ApplicationInfo
-import android.os.SystemClock
-import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import de.darksoon.radiowave.core.data.repository.FavoriteRepository
 import de.darksoon.radiowave.core.data.repository.OfflineFirstStationRepository
 import de.darksoon.radiowave.core.data.repository.RecentRepository
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
 import de.darksoon.radiowave.core.data.repository.StationRepository
+import de.darksoon.radiowave.core.data.search.RecentSearchStore
+import de.darksoon.radiowave.core.data.search.SearchCandidates
+import de.darksoon.radiowave.core.data.search.SearchRequest
+import de.darksoon.radiowave.core.data.search.StationSearch
+import de.darksoon.radiowave.core.data.voice.VoiceSearchResolver
 import de.darksoon.radiowave.core.model.Station
-import de.darksoon.radiowave.core.model.collapseDuplicateStations
 import de.darksoon.radiowave.core.model.duplicateKey
 import de.darksoon.radiowave.core.player.RadioPlayerManager
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import javax.inject.Inject
-import kotlin.math.max
-import kotlin.math.min
 
 /**
- * Drives the Browse screen — search, country filter, sort.
- * Split out of HomeViewModel so Browse no longer mutates Home's topStations.
- *
- * Shared cross-screen data (favoriteStationIds, playStation, toggleFavorite) is
- * sourced directly from repositories / RadioPlayerManager so the two ViewModels
- * stay independent.
+ * Drives the search screen: text, filters and sort order go to the [SearchController]; the
+ * start page shows recent searches and popular stations.
  */
 @HiltViewModel
 class BrowseViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
-    savedState: SavedStateHandle,
+    private val savedState: SavedStateHandle,
     private val stationRepository: StationRepository,
     private val favoriteRepository: FavoriteRepository,
     private val recentRepository: RecentRepository,
     private val playerManager: RadioPlayerManager,
     private val settingsRepository: SettingsRepository,
+    private val recentSearchStore: RecentSearchStore,
+    stationSearch: StationSearch,
 ) : ViewModel() {
 
-    private var resultsJob: Job? = null
-    private var lastRefreshAtElapsedMs = 0L
-    private val minRefreshIntervalMs = 5_000L
-    private val isDebuggable: Boolean by lazy {
-        (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-    }
-    private val localeCountryCode = Locale.getDefault().country.lowercase()
-    private val localeLanguageCode = Locale.getDefault().language.lowercase()
+    /**
+     * The search field's content. Compose state instead of a flow: the field must see each
+     * letter in the same frame, or the cursor jumps while typing fast.
+     */
+    var searchText by mutableStateOf(savedState.get<String>(KEY_TEXT).orEmpty().let { TextFieldValue(it, TextRange(it.length)) })
+        private set
 
-    private val _uiState = MutableStateFlow(BrowseUiState())
-    val uiState: StateFlow<BrowseUiState> = _uiState.asStateFlow()
-
-    // Initial query from navigation argument (e.g. tap a genre on Home → "techno").
-    // Decode the URL-encoded value MainActivity wrote — otherwise multi-word genres
-    // like "hip hop" or "drum & bass" arrive as "hip+hop" / "drum+%26+bass" and the
-    // station search returns 0 results.
-    private val _searchQuery = MutableStateFlow(
-        runCatching {
-            java.net.URLDecoder.decode(savedState.get<String>("q").orEmpty(), "UTF-8")
-        }.getOrDefault(savedState.get<String>("q").orEmpty())
-    )
-    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
-
-    private val _selectedCountry = MutableStateFlow<String?>(null)
+    private val _selectedCountry = MutableStateFlow(savedState.get<String>(KEY_COUNTRY))
     val selectedCountry: StateFlow<String?> = _selectedCountry.asStateFlow()
 
-    // the quick-genre selection moved from the
-    // screen (remember) into the ViewModel. A selected genre is loaded by TAG instead of being
-    // typed into the search field.
-    private val _selectedGenre = MutableStateFlow<String?>(null)
+    /** Radio Browser tag. */
+    private val _selectedGenre = MutableStateFlow(savedState.get<String>(KEY_GENRE))
     val selectedGenre: StateFlow<String?> = _selectedGenre.asStateFlow()
 
-    val playerState: StateFlow<de.darksoon.radiowave.core.model.PlayerState> = playerManager.playerState
-
-    /** Live flag for showing HTTP-only streams — drives the visible-stations filter. */
+    /** Live flag for showing HTTP-only streams. */
     val showInsecureStreams: StateFlow<Boolean> = settingsRepository.showInsecureStreams
         .stateIn(viewModelScope, SharingStarted.Eagerly, settingsRepository.initialSnapshotBlocking().showInsecureStreams)
 
-    /** False while the Radio Browser directory is unreachable — drives the offline banner. */
+    /** False after a directory request failed, until the next one succeeds. */
     val directoryAvailable: StateFlow<Boolean> =
         (stationRepository as? OfflineFirstStationRepository)?.directoryAvailable
             ?: MutableStateFlow(true)
 
-    /** Whether the local directory mirror is enabled — hides the search hint once it is. */
+    /** Whether the whole directory is stored on the device; without it a hint is shown. */
     val stationMirrorEnabled: StateFlow<Boolean> = settingsRepository.data
         .map { it.stationMirrorEnabled }
         .distinctUntilChanged()
@@ -117,387 +93,168 @@ class BrowseViewModel @Inject constructor(
             settingsRepository.initialSnapshotBlocking().stationMirrorEnabled,
         )
 
-    // Read directly from the favorites repository — no cross-VM state sharing required.
-    val favoriteStationIds: StateFlow<Set<String>> = favoriteRepository.getFavorites()
-        .map { favs -> favs.mapTo(HashSet<String>(favs.size)) { it.uuid } as Set<String> }
+    val recentSearches: StateFlow<List<String>> = recentSearchStore.terms
+        .catch { emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    // Uuids and duplicate keys of all favorites, so a directory variant of a favourite
+    // station (other stream URL/bitrate) also shows the heart.
+    val favoriteKeys: StateFlow<Set<String>> = favoriteRepository.getFavorites()
+        .map { favorites -> favorites.flatMapTo(HashSet<String>()) { listOfNotNull(it.uuid, it.duplicateKey()) } as Set<String> }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
-    // duplicate keys of all favorites, so a
-    // directory variant of a favourite station (other stream URL/bitrate) also shows the heart.
-    val favoriteDuplicateKeys: StateFlow<Set<String>> = favoriteRepository.getFavorites()
-        .map { favs -> favs.mapNotNull { it.duplicateKey() }.toSet() }
-        .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+    private val controller = SearchController(
+        scope = viewModelScope,
+        worker = Dispatchers.Default,
+        showInsecure = showInsecureStreams,
+        rankingContext = ::loadRankingContext,
+        // Comparing names of a few hundred stations is too much work for the main thread.
+        search = { request, forceRefresh -> stationSearch.search(request, forceRefresh).flowOn(Dispatchers.Default) },
+    )
+    val searchState: StateFlow<SearchState> = controller.state
 
-    // Recent station UUIDs — used as a ranking boost. Sourced from repo, not from a cross-VM uiState.
-    private val recentBoostIds: StateFlow<Set<String>> = recentRepository.getRecentStations(limit = 20)
-        .map { recents -> recents.mapTo(HashSet<String>(recents.size)) { it.uuid } as Set<String> }
-        .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+    private val topStations = MutableStateFlow<List<Station>>(emptyList())
+    private var topStationsJob: Job? = null
+
+    /** Popular stations of the start page. */
+    val popular: StateFlow<SearchResults?> = combine(topStations, showInsecureStreams) { stations, showInsecure -> stations to showInsecure }
+        .map { (stations, showInsecure) ->
+            if (stations.isEmpty()) return@map null
+            val context = loadRankingContext()
+            withContext(Dispatchers.Default) {
+                val all = buildSearchResults(
+                    request = SearchRequest(),
+                    candidates = SearchCandidates(stations, isFinal = true),
+                    sortOption = SortOption.POPULARITY,
+                    showInsecure = showInsecure,
+                    context = context,
+                    generation = 0,
+                )
+                all.copy(rows = all.rows.take(MAX_POPULAR))
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val _popularRefreshing = MutableStateFlow(false)
+    val popularRefreshing: StateFlow<Boolean> = _popularRefreshing.asStateFlow()
 
     init {
-        if (isDebuggable) Log.d("RadioWave", "BrowseViewModel initialized (q='${_searchQuery.value}')")
-        setupSearch()
+        loadTopStations(forceRefresh = false)
+        search(immediate = true)
     }
 
-    /** [forceRefresh]: explicit user refresh — bypass the repository's TTL cache once. */
-    private fun loadInitial(forceRefresh: Boolean = false) {
-        // a selected quick genre wins over search/country.
-        val genre = _selectedGenre.value
-        if (genre != null) {
-            loadStationsByGenre(genre, forceRefresh)
-        } else if (_searchQuery.value.isBlank() && _selectedCountry.value == null) {
-            // If no search/country active, show top stations as the default browse landing.
-            loadTopStations(forceRefresh)
-        } else if (_selectedCountry.value != null) {
-            loadStationsByCountry(_selectedCountry.value!!, _searchQuery.value, forceRefresh)
-        } else {
-            searchStations(_searchQuery.value, forceRefresh)
-        }
+    fun onSearchTextChange(value: TextFieldValue) {
+        val changed = value.text != searchText.text
+        searchText = value
+        if (changed) search(immediate = false)
     }
 
-    // Query, country AND genre are combined and debounced together; the first emission
-    // performs the initial load.
-    @OptIn(FlowPreview::class)
-    private fun setupSearch() {
-        combine(
-            _searchQuery,
-            _selectedCountry,
-            _selectedGenre,
-        ) { query, country, genre -> Triple(query, country, genre) }
-            .debounce(250)
-            .distinctUntilChanged()
-            .onEach { loadInitial(forceRefresh = false) }
-            .launchIn(viewModelScope)
+    /** Fills in a whole term, e.g. from the recent searches. */
+    fun searchFor(term: String) {
+        searchText = TextFieldValue(term, TextRange(term.length))
+        rememberSearch(term)
+        search(immediate = true)
     }
 
-    /** Favourite uuids right now — used to prefer the favourite variant when collapsing. */
-    private suspend fun currentFavoriteIds(): Set<String> = withContext(Dispatchers.IO) {
-        favoriteRepository.getFavorites().first().mapTo(HashSet()) { it.uuid }
+    fun clearSearchText() {
+        searchText = TextFieldValue()
+        search(immediate = true)
     }
 
-    // genre = Radio-Browser tag, optionally narrowed to the selected country.
-    private fun loadStationsByGenre(genre: String, forceRefresh: Boolean = false) {
-        resultsJob?.cancel()
-        resultsJob = stationRepository.getStationsByTag(genre, forceRefresh)
-            .onStart { _uiState.update { it.copy(isLoading = true) } }
-            .onEach { stations ->
-                val favoriteIds = currentFavoriteIds()
-                val country = _selectedCountry.value
-                val sorted = withContext(Dispatchers.Default) {
-                    val filtered = if (country != null) {
-                        stations.filter { it.countryCode.equals(country, ignoreCase = true) }
-                    } else {
-                        stations
-                    }
-                    collapseDuplicateStations(
-                        rankAndSortStations(filtered, query = "", selectedCountryCode = country),
-                        favoriteIds,
-                    )
-                }
-                _uiState.update {
-                    it.copy(
-                        results = sorted.take(50),
-                        searchResultCount = sorted.size,
-                        isLoading = false,
-                        error = null,
-                    )
-                }
-            }
-            .catch { error ->
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        error = context.getString(R.string.browse_error_load, error.message ?: ""),
-                    )
-                }
-            }
-            .launchIn(viewModelScope)
+    /** The keyboard's search key. */
+    fun submitSearch() {
+        rememberSearch(searchText.text)
+        search(immediate = true)
     }
 
-    private fun loadTopStations(forceRefresh: Boolean = false) {
-        resultsJob?.cancel()
-        resultsJob = stationRepository.getTopStations(forceRefresh)
-            .onStart { _uiState.update { it.copy(isLoading = true) } }
-            .onEach { stations ->
-                // variants collapsed, favourite preferred.
-                val favoriteIds = currentFavoriteIds()
-                val sorted = withContext(Dispatchers.Default) {
-                    collapseDuplicateStations(
-                        rankAndSortStations(stations.take(60), query = "", selectedCountryCode = null),
-                        favoriteIds,
-                    )
-                }
-                _uiState.update {
-                    it.copy(
-                        results = sorted.take(50),
-                        searchResultCount = sorted.size,
-                        isLoading = false,
-                        error = null,
-                    )
-                }
-            }
-            .catch { error ->
-                if (isDebuggable) Log.e("RadioWave", "Top stations error: ${error.message}", error)
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        error = context.getString(R.string.browse_error_load, error.message ?: ""),
-                    )
-                }
-            }
-            .launchIn(viewModelScope)
+    fun selectGenre(tag: String?) {
+        _selectedGenre.value = tag?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
+        search(immediate = true)
     }
 
-    private fun loadStationsByCountry(countryCode: String, query: String, forceRefresh: Boolean = false) {
-        resultsJob?.cancel()
-        resultsJob = stationRepository.getStationsByCountry(countryCode, forceRefresh)
-            .onStart { _uiState.update { it.copy(isLoading = true) } }
-            .onEach { stations ->
-                // + collapseDuplicateStations.
-                val favoriteIds = currentFavoriteIds()
-                val sorted = withContext(Dispatchers.Default) {
-                    val filtered = if (query.isNotBlank()) {
-                        stations.filter { station ->
-                            station.name.contains(query, ignoreCase = true) ||
-                                fuzzyMatchScore(query, station.name) > 0
-                        }
-                    } else {
-                        stations
-                    }
-                    collapseDuplicateStations(rankAndSortStations(filtered, query, countryCode), favoriteIds)
-                }
-                _uiState.update {
-                    it.copy(
-                        results = sorted.take(50),
-                        searchResultCount = sorted.size,
-                        isLoading = false,
-                        error = null,
-                    )
-                }
-            }
-            .catch { error ->
-                if (isDebuggable) Log.e("RadioWave", "Country filter error: ${error.message}", error)
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        error = context.getString(R.string.browse_error_load, error.message ?: ""),
-                    )
-                }
-            }
-            .launchIn(viewModelScope)
-    }
-
-    private fun searchStations(query: String, forceRefresh: Boolean = false) {
-        resultsJob?.cancel()
-        resultsJob = stationRepository.searchStations(query, forceRefresh)
-            .onStart { _uiState.update { it.copy(isLoading = true) } }
-            .onEach { stations ->
-                // + collapseDuplicateStations.
-                val favoriteIds = currentFavoriteIds()
-                val sorted = withContext(Dispatchers.Default) {
-                    collapseDuplicateStations(
-                        rankAndSortStations(stations, query, selectedCountryCode = null),
-                        favoriteIds,
-                    )
-                }
-                _uiState.update {
-                    it.copy(
-                        results = sorted.take(50),
-                        searchResultCount = sorted.size,
-                        isLoading = false,
-                        error = null,
-                    )
-                }
-            }
-            .catch { error ->
-                if (isDebuggable) Log.e("RadioWave", "Search error: ${error.message}", error)
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        error = context.getString(R.string.browse_error_search, error.message ?: ""),
-                    )
-                }
-            }
-            .launchIn(viewModelScope)
-    }
-
-    // ─── Public actions ───────────────────────────────────────────────────────
-
-    fun onSearchQueryChange(query: String) {
-        // typing leaves genre mode.
-        _selectedGenre.value = null
-        _searchQuery.value = query
-    }
-
-    /**
-     * Selects (or clears with null/blank) a quick genre. Clears the search text.
-     */
-    fun selectGenre(genre: String?) {
-        _selectedGenre.value = genre?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
-        _searchQuery.value = ""
-    }
-
-    fun onCountrySelected(countryCode: String?) {
+    fun selectCountry(countryCode: String?) {
         _selectedCountry.value = countryCode
-        _uiState.update { it.copy(selectedCountry = countryCode) }
+        search(immediate = true)
     }
 
-    fun onSortOptionChanged(sortOption: SortOption) {
-        _uiState.update { it.copy(sortOption = sortOption) }
-        val current = _uiState.value.results
-        if (current.isNotEmpty()) {
-            viewModelScope.launch {
-                val sorted = withContext(Dispatchers.Default) {
-                    rankAndSortStations(current, _searchQuery.value, _selectedCountry.value)
-                }
-                _uiState.update { it.copy(results = sorted) }
-            }
-        }
-    }
+    fun sortBy(option: SortOption) = controller.sortBy(option)
 
     fun refresh() {
-        val now = SystemClock.elapsedRealtime()
-        if (now - lastRefreshAtElapsedMs < minRefreshIntervalMs) return
-        lastRefreshAtElapsedMs = now
-        loadInitial(forceRefresh = true)
+        if (searchState.value.results == null) loadTopStations(forceRefresh = true)
+        controller.refresh()
+    }
+
+    fun removeRecentSearch(term: String) {
+        viewModelScope.launch { recentSearchStore.remove(term) }
+    }
+
+    fun clearRecentSearches() {
+        viewModelScope.launch { recentSearchStore.clear() }
     }
 
     fun playStation(station: Station) {
+        // A search that led to a station is worth offering again.
+        searchState.value.results?.request?.query?.let(::rememberSearch)
         viewModelScope.launch {
             recentRepository.addRecentStation(station)
             playerManager.playStation(station)
         }
     }
 
-    fun toggleFavorite(station: Station) {
-        // if any favourite is a variant of this station
-        // (same duplicateKey), remove all of those variants; otherwise toggle as before.
+    /** A line is a favourite when any of its streams is one; removing takes out all of them. */
+    fun toggleFavorite(row: StationRow) {
         viewModelScope.launch {
-            val key = station.duplicateKey()
-            val matchingFavorites = if (key == null) {
-                emptyList()
+            val keys = row.variants.flatMapTo(HashSet<String>()) { listOfNotNull(it.uuid, it.duplicateKey()) }
+            val matching = favoriteRepository.getFavorites().first().filter { it.uuid in keys || it.duplicateKey() in keys }
+            if (matching.isEmpty()) {
+                favoriteRepository.toggleFavorite(row.station)
             } else {
-                favoriteRepository.getFavorites().first().filter { it.duplicateKey() == key }
-            }
-            if (matchingFavorites.isEmpty()) {
-                favoriteRepository.toggleFavorite(station)
-            } else {
-                matchingFavorites.forEach { favoriteRepository.removeFavorite(it.uuid) }
+                matching.forEach { favoriteRepository.removeFavorite(it.uuid) }
             }
         }
     }
 
-    // ─── Ranking helpers (extracted from HomeViewModel) ───────────────────────
-
-    private fun rankAndSortStations(
-        stations: List<Station>,
-        query: String,
-        selectedCountryCode: String?,
-    ): List<Station> {
-        if (stations.isEmpty()) return stations
-        val recent = recentBoostIds.value
-        val normalizedQuery = query.trim().lowercase()
-        val currentSort = _uiState.value.sortOption
-        return stations
-            .map { station ->
-                val score = rankingScore(station, normalizedQuery, selectedCountryCode, recent)
-                station to score
-            }
-            .sortedWith(
-                // An explicit NAME/COUNTRY choice is the user's PRIMARY intent (alphabetical /
-                // by country); the relevance score is only the tiebreaker. Previously the score
-                // always dominated, so "Sort by Name/Country" merely reordered equal-score ties
-                // and the requested ordering was effectively ignored. POPULARITY keeps the
-                // score-first ordering (relevance already encodes popularity + recent boost).
-                when (currentSort) {
-                    SortOption.NAME ->
-                        compareBy<Pair<Station, Int>> { it.first.name.lowercase() }
-                            .thenByDescending { it.second }
-                    SortOption.COUNTRY ->
-                        compareBy<Pair<Station, Int>> { (it.first.country ?: "zzz").lowercase() }
-                            .thenByDescending { it.second }
-                    SortOption.POPULARITY ->
-                        compareByDescending<Pair<Station, Int>> { it.second }
-                            .thenByDescending { it.first.clickCount }
-                },
-            )
-            .map { it.first }
+    private fun search(immediate: Boolean) {
+        savedState[KEY_TEXT] = searchText.text
+        savedState[KEY_COUNTRY] = _selectedCountry.value
+        savedState[KEY_GENRE] = _selectedGenre.value
+        controller.request(
+            SearchRequest(searchText.text, _selectedCountry.value, _selectedGenre.value),
+            immediate = immediate,
+        )
     }
 
-    private fun rankingScore(
-        station: Station,
-        query: String,
-        selectedCountryCode: String?,
-        recentBoost: Set<String>,
-    ): Int {
-        var score = 0
-        val stationCountryCode = station.countryCode?.lowercase().orEmpty()
-        val stationLanguage = station.language?.lowercase().orEmpty()
-
-        if (query.isNotBlank()) {
-            score += fuzzyMatchScore(query, station.name)
-            if (station.tags.any { tag -> fuzzyMatchScore(query, tag) > 0 }) score += 8
-        }
-        if (selectedCountryCode != null && stationCountryCode == selectedCountryCode.lowercase()) {
-            score += 24
-        } else if (localeCountryCode.isNotBlank() && stationCountryCode == localeCountryCode) {
-            score += 14
-        }
-        if (localeLanguageCode.isNotBlank() && stationLanguage.contains(localeLanguageCode)) score += 10
-        if (recentBoost.contains(station.uuid)) score += 9
-        score += min(8, station.clickCount / 500)
-        return score
+    private fun rememberSearch(term: String) {
+        viewModelScope.launch { recentSearchStore.add(term) }
     }
 
-    private fun fuzzyMatchScore(query: String, candidate: String): Int {
-        val q = query.trim().lowercase()
-        val c = candidate.trim().lowercase()
-        if (q.isBlank() || c.isBlank()) return 0
-        if (c == q) return 80
-        if (c.startsWith(q)) return 56
-        if (c.contains(q)) return 42
-
-        val queryTokens = q.split(" ").filter { it.isNotBlank() }
-        var tokenScore = 0
-        queryTokens.forEach { token ->
-            if (c.startsWith(token)) tokenScore += 10
-            else if (c.contains(token)) tokenScore += 6
+    private fun loadTopStations(forceRefresh: Boolean) {
+        topStationsJob?.cancel()
+        _popularRefreshing.value = forceRefresh
+        topStationsJob = viewModelScope.launch {
+            stationRepository.getTopStations(forceRefresh)
+                .catch { }
+                .collectLatest { stations ->
+                    // The stored list comes first; skip it when the fresh one follows at once.
+                    if (topStations.value.isEmpty()) delay(SearchController.DIRECTORY_GRACE_MS)
+                    topStations.value = stations.take(MAX_TOP)
+                }
+            _popularRefreshing.value = false
         }
-        val subsequenceScore = if (isSubsequence(q, c)) 12 else 0
-        val maxLen = max(q.length, c.length)
-        val editPenaltyLimit = 4
-        val distance = limitedLevenshtein(q, c, editPenaltyLimit + 1)
-        val distanceScore = if (distance <= editPenaltyLimit) max(0, 20 - distance * 4) else 0
-        val normalizedLengthBonus = max(0, 8 - (maxLen - q.length))
-        return tokenScore + subsequenceScore + distanceScore + normalizedLengthBonus
     }
 
-    private fun isSubsequence(query: String, candidate: String): Boolean {
-        var qIndex = 0; var cIndex = 0
-        while (qIndex < query.length && cIndex < candidate.length) {
-            if (query[qIndex] == candidate[cIndex]) qIndex++
-            cIndex++
-        }
-        return qIndex == query.length
-    }
+    private suspend fun loadRankingContext() = RankingContext(
+        user = VoiceSearchResolver.defaultUserContext(),
+        favoriteIds = favoriteRepository.getFavorites().first().mapTo(HashSet()) { it.uuid },
+        recentIds = recentRepository.getRecentStations(limit = 20).first().mapTo(HashSet()) { it.uuid },
+    )
 
-    private fun limitedLevenshtein(a: String, b: String, limit: Int): Int {
-        if (kotlin.math.abs(a.length - b.length) > limit) return limit
-        val prev = IntArray(b.length + 1) { it }
-        val curr = IntArray(b.length + 1)
-        for (i in 1..a.length) {
-            curr[0] = i
-            var minInRow = curr[0]
-            for (j in 1..b.length) {
-                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
-                curr[j] = min(min(curr[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost)
-                minInRow = min(minInRow, curr[j])
-            }
-            if (minInRow > limit) return limit
-            for (j in prev.indices) prev[j] = curr[j]
-        }
-        return prev[b.length]
+    private companion object {
+        const val KEY_TEXT = "search_text"
+        const val KEY_COUNTRY = "search_country"
+        const val KEY_GENRE = "search_genre"
+        const val MAX_TOP = 60
+        const val MAX_POPULAR = 50
     }
 }

@@ -109,6 +109,7 @@ import de.darksoon.radiowave.core.player.MissedAlarms
 import de.darksoon.radiowave.core.ui.components.AmbientBackground
 import de.darksoon.radiowave.core.ui.theme.DarkBackground
 import de.darksoon.radiowave.core.ui.theme.RadioWaveTheme
+import de.darksoon.radiowave.feature.browse.BrowseRequests
 import de.darksoon.radiowave.feature.browse.BrowseScreen
 import de.darksoon.radiowave.feature.favorites.FavoritesScreen
 import de.darksoon.radiowave.feature.home.HomeScreen
@@ -759,6 +760,8 @@ fun RadioWaveMainScreen(
     LaunchedEffect(shortcutRequestNonce, shortcutTarget, currentStation) {
         when (shortcutTarget) {
             ShortcutTarget.BROWSE -> {
+                showFullscreenPlayer = false
+                BrowseRequests.openKeyboard()
                 navigateToTopLevel(BottomNavItem.Browse.route)
                 onShortcutConsumed()
             }
@@ -863,14 +866,12 @@ fun RadioWaveMainScreen(
                                 navigateToTopLevel(BottomNavItem.Favorites.route)
                             },
                             onNavigateToBrowse = { category ->
-                                // Pass initial query via navigation argument so BrowseViewModel
-                                // can read it from SavedStateHandle on creation.
-                                val encoded = java.net.URLEncoder.encode(category, "UTF-8")
-                                navController.navigate("browse?q=$encoded") {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
+                                if (category.isBlank()) {
+                                    BrowseRequests.openKeyboard()
+                                } else {
+                                    BrowseRequests.openGenre(category)
                                 }
+                                navigateToTopLevel(BottomNavItem.Browse.route)
                             },
                             // Cast-aware player state and play/pause for the
                             // "continue listening" card.
@@ -880,20 +881,8 @@ fun RadioWaveMainScreen(
                             viewModel = homeViewModel,
                         )
                     }
-                    // Browse route accepts an optional `q` argument so taps on genres
-                    // in Home can pre-fill the search via SavedStateHandle in BrowseViewModel.
-                    // The BottomNav "browse" route falls through to q="" via the default.
-                    composable(
-                        route = "${BottomNavItem.Browse.route}?q={q}",
-                        arguments = listOf(
-                            androidx.navigation.navArgument("q") {
-                                type = androidx.navigation.NavType.StringType
-                                defaultValue = ""
-                            },
-                        ),
-                    ) { backStackEntry ->
-                        val q = backStackEntry.arguments?.getString("q").orEmpty()
-                        BrowseScreen(initialGenre = q)
+                    composable(BottomNavItem.Browse.route) {
+                        BrowseScreen()
                     }
                     composable(BottomNavItem.Favorites.route) {
                         FavoritesScreen()

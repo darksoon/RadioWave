@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Search: recent searches (up to 8, kept only on this device and left out of cloud backups, removable one by one or all at once), genre tiles and country chips before you type.
+- Search: country, genre and sort order are chips below the search field; they combine freely with the search text and can be removed one by one.
+- Search: a station listed in several qualities is one line; the arrow (or a long press) lets you choose the quality.
 - Programme reminders: “Remind me” in the player and in the ⋮ menu of a favourite sets a reminder for a station with a name, a time and weekdays (or once), e.g. Friday 8 pm. At that time an ordinary notification appears; “Listen now” starts the station, also when the app is closed, and follows the usual rules (Wi-Fi only, stream quality). Nothing rings or plays by itself. Settings → “Programme reminders” lists all of them to switch on or off, edit and delete. They survive restarts, updates and clock, time zone and daylight saving changes and stay on the device. If you allowed “Alarms & reminders” for the radio alarm they come on time; otherwise Android may deliver them a little late, and the app says so.
 - Listening statistics (Settings → Privacy & data, or “Statistics” next to “Recently played” on Home; off by default): how long you listened this week, month, year and in total, your top stations, the songs and artists you heard most, and your listening time per weekday. Only time with sound counts, also in the background, in Android Auto and with the radio alarm; podcasts and casting are not included. Everything stays on the device and is not part of the favourites backup. “Share summary” creates a text only when you tap it, turning it off stops counting at once, and “Delete all” removes everything. After about 13 months songs are deleted and listening times are merged per month and weekday.
 - Heart button to save the current song without opening the app: in the media notification, on the lock screen and in Android Auto. Filled when the song is already saved; another tap removes it. Only shown for a real song, not for podcasts or a bare station name; previous, play and next keep their places. You can turn it off for the notification (Settings → Appearance & controls, “Heart button for songs”); Android Auto always shows it, and while a car is connected so does the notification.
@@ -13,10 +16,15 @@ All notable changes to this project will be documented in this file.
 - The favorites backup now includes your saved songs. Importing adds them to the ones you have; older backups and older app versions keep working with each other's files.
 
 ### Changed
+- Search: rebuilt so that nothing jumps while you type. The search field stays at the top with the keyboard open, the previous results stay until new ones arrive, and compact lines show more stations above the keyboard with the matching part of the name marked.
+- Search: better order and more hits. The name decides first (same name, beginning of the name, beginning of a word, part of it, similar spelling), popularity and country only after that. “hard base”, “hardbase fm”, the typo “harbase” and “eins live” find their stations, and a genre or country (“Hardstyle”, “Austria”) also finds stations that don't have it in their name.
+- Search: stations hidden because they have no secure connection are now mentioned with their number, and the number of results matches the list.
+- The “Search” app shortcut and the search card on the home screen open the keyboard right away.
 - “Similar stations” in the player is now a button that opens a list; the player looks nothing up before you tap it. Suggestions are ranked by shared genres (meaningless tags such as “radio” or “music” are ignored), then language, country and popularity; other entries of the same station are left out, and your setting for insecure streams applies. With the offline directory enabled the list comes from the device. You can add suggestions to your favourites right in the list; own stations without a genre get an explanation instead of an empty space.
 - Saved songs: up to 2,000 instead of 100. When the list is full, RadioWave tells you and does not save the new song; before, the oldest one was dropped silently.
 
 ### Fixed
+- Search: typing no longer flashes “Station directory is currently unreachable” although the directory works; an interrupted search counted as a failure.
 - Podcast downloads: a download queued right after the app started could lose its partial file to the cleanup of the download folder that runs at start.
 
 ## [1.0.24] - 2026-12-21
