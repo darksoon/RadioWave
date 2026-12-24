@@ -102,7 +102,7 @@
     <string name="settings_homepage_logo_title">Find missing station logos on the station website</string>
     <string name="settings_homepage_logo_subtitle">If a station has no logo in the directory or it does not load, RadioWave loads the station’s homepage directly and uses its icon. The station’s web server sees your IP address. Not on mobile data when playback is Wi-Fi only.</string>
     <string name="settings_song_history_title">Save song history</string>
-    <string name="settings_song_history_subtitle">Remembers the songs each station played while you listened (up to 200 per station, 30 days), shown under “Recently played” in the player. Stored only on this device, not included in the favourites backup. Turning it off keeps existing entries — use “Clear song history” to delete them.</string>
+    <string name="settings_song_history_subtitle">Remembers the songs each station played while you listened (up to 200 per station, 30 days), shown under “Recently played” in the player. RadioWave never sends this list anywhere; it is not included in the favourites backup. Turning it off keeps existing entries — use “Clear song history” to delete them.</string>
     <string name="settings_song_history_clear">Clear song history</string>
     <string name="settings_song_history_clear_subtitle">Deletes the recently played songs of all stations. Saved songs are kept.</string>
     <string name="settings_song_history_clear_action">Clear</string>
