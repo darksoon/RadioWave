@@ -23,6 +23,8 @@ internal fun reminderWhenText(reminder: ProgramReminder): String {
     val locale = LocalConfiguration.current.locales[0]
     val plannedAt = reminder.plannedAtMs
     if (!reminder.isRepeating) {
+        val missedAt = reminder.missedAtMs
+        if (missedAt != null) return stringResource(R.string.reminders_missed, momentText(context, missedAt, locale))
         return if (plannedAt != null) {
             momentText(context, plannedAt, locale)
         } else {

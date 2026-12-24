@@ -49,8 +49,9 @@ class SavedTracksViewModel @Inject constructor(
     private val _hasError = MutableStateFlow(false)
     val hasError: StateFlow<Boolean> = _hasError.asStateFlow()
 
-    val tracks: StateFlow<List<SavedTrack>> = repository.tracks
-        .onEach { _hasError.value = false }
+    val tracks: StateFlow<List<SavedTrack>> = repository.results
+        .onEach { _hasError.value = it.isFailure }
+        .map { it.getOrDefault(emptyList()) }
         .catch {
             _hasError.value = true
             emit(emptyList())

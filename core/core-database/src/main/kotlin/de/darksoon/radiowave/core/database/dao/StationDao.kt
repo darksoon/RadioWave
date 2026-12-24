@@ -49,6 +49,45 @@ interface StationDao {
     @Query("SELECT * FROM stations WHERE name LIKE '%' || :query || '%' ORDER BY cachedAt DESC LIMIT :limit")
     suspend fun searchStations(query: String, limit: Int = 50): List<StationEntity>
 
+    /**
+     * Search with all filters applied before the [limit]. A name part of "" and null filters
+     * match everything. Tags are whole words, spelled with commas for spaces ("hip,hop"); the
+     * stored list is compared the same way. Order: name fit, [popularIds], [homeCountryCode],
+     * stations with a logo (better kept entries), name — the table has no click counts.
+     */
+    @Query(
+        """
+        SELECT * FROM stations
+        WHERE name LIKE '%' || :name || '%'
+          AND (:countryCode IS NULL OR countryCode = :countryCode COLLATE NOCASE)
+          AND (:tag IS NULL
+            OR ',' || REPLACE(REPLACE(REPLACE(REPLACE(tags, ' ', ','), '-', ','), '/', ','), ';', ',') || ','
+              LIKE '%,' || :tag || ',%'
+            OR ',' || REPLACE(REPLACE(REPLACE(REPLACE(tags, ' ', ','), '-', ','), '/', ','), ';', ',') || ','
+              LIKE '%,' || :secondTag || ',%'
+            OR ',' || REPLACE(REPLACE(REPLACE(REPLACE(tags, ' ', ','), '-', ','), '/', ','), ';', ',') || ','
+              LIKE '%,' || :thirdTag || ',%')
+        ORDER BY
+          CASE WHEN name = :name COLLATE NOCASE THEN 0 WHEN name LIKE :name || '%' THEN 1 ELSE 2 END,
+          CASE WHEN uuid IN (:popularIds) THEN 0 ELSE 1 END,
+          CASE WHEN countryCode = :homeCountryCode COLLATE NOCASE THEN 0 ELSE 1 END,
+          CASE WHEN faviconUrl IS NULL OR faviconUrl = '' THEN 1 ELSE 0 END,
+          name COLLATE NOCASE,
+          uuid
+        LIMIT :limit
+        """,
+    )
+    suspend fun findStations(
+        name: String,
+        countryCode: String?,
+        tag: String?,
+        secondTag: String?,
+        thirdTag: String?,
+        popularIds: List<String>,
+        homeCountryCode: String?,
+        limit: Int,
+    ): List<StationEntity>
+
     @Query("SELECT * FROM stations ORDER BY cachedAt DESC LIMIT :limit")
     suspend fun getLatestStations(limit: Int = 200): List<StationEntity>
 

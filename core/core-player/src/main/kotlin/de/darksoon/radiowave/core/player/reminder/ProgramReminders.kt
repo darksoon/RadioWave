@@ -33,6 +33,11 @@ class ProgramReminders @Inject constructor(
 
     val reminders: Flow<List<ProgramReminder>> = store.reminders
 
+    /** Stored reminders this version can't read; kept until [discardUnreadable]. */
+    val hasUnreadable: Flow<Boolean> = store.hasUnreadable
+
+    suspend fun discardUnreadable() = mutex.withLock { store.discardUnreadable() }
+
     /** Adds [reminder] or replaces the one with its id, switched on for its next occurrence. */
     suspend fun save(reminder: ProgramReminder): ProgramReminder = mutex.withLock {
         val armed = ProgramReminderPlanner.arm(reminder.copy(title = reminder.title.trim()), now())
@@ -74,8 +79,13 @@ class ProgramReminders @Inject constructor(
         val allowed = store.reminders.first().filterNot { StationDirectoryBlocklist.isBlocked(it.toStation()) }
         val plan = ProgramReminderPlanner.evaluate(allowed, now())
         // Shown before it is ticked off: a crash in between repeats a reminder, never loses one.
-        plan.due.forEach { ReminderNotices.show(context, it) }
-        store.update { plan.reminders }
+        val notShown = plan.due.filterNot { ReminderNotices.show(context, it) }.associateBy { it.id }
+        store.update {
+            plan.reminders.map { reminder ->
+                val due = notShown[reminder.id]
+                if (due == null || reminder.isRepeating) reminder else ProgramReminderPlanner.missed(reminder, due.plannedAtMs)
+            }
+        }
         ReminderAlarms.register(context, plan.nextAtMs)
     }
 

@@ -107,6 +107,19 @@ class SongHeartTest {
     }
 
     @Test
+    fun `heart comes back once the saved songs are readable again`() = runTest {
+        val tracks = MutableStateFlow<List<SavedTrack>?>(null)
+        val seen = mutableListOf<SongHeart?>()
+        backgroundScope.launch {
+            SongHeart.changes(MutableStateFlow(state("Waterloo", "ABBA")), tracks).collect { seen += it }
+        }
+        runCurrent()
+        tracks.value = emptyList()
+        runCurrent()
+        assertEquals(listOf(null, "Waterloo"), seen.map { it?.song?.title })
+    }
+
+    @Test
     fun `button carries its own song and the wanted result`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val empty = SongHeartButton.build(context, heart("Waterloo", "ABBA"))

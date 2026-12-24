@@ -39,7 +39,7 @@ class ProgramReminderPlannerTest {
         // Thursday 24.12.2026
         val armed = ProgramReminderPlanner.arm(reminder(), at(12, 24, 12, 0))
         assertEquals(ms(at(12, 25, 20, 0)), armed.plannedAtMs)
-        assertNull(armed.onceDate)
+        assertEquals("2026-12-25", armed.plannedDate)
 
         val before = evaluate(armed, at(12, 25, 19, 59))
         assertTrue(before.due.isEmpty())
@@ -63,14 +63,15 @@ class ProgramReminderPlannerTest {
     @Test
     fun `one-time reminder switches itself off`() {
         val armed = ProgramReminderPlanner.arm(reminder(days = 0), at(12, 24, 21, 0))
-        assertEquals("2026-12-25", armed.onceDate)
+        assertEquals("2026-12-25", armed.plannedDate)
         val plan = evaluate(armed, at(12, 25, 20, 3))
         assertEquals(listOf(armed), plan.due)
         assertNull(plan.nextAtMs)
         with(plan.reminders.single()) {
             assertFalse(enabled)
-            assertNull(onceDate)
+            assertNull(plannedDate)
             assertNull(plannedAtMs)
+            assertNull(missedAtMs)
         }
     }
 
@@ -85,11 +86,17 @@ class ProgramReminderPlannerTest {
     }
 
     @Test
-    fun `a one-time reminder missed for good is switched off silently`() {
+    fun `a one-time reminder missed for good is switched off and marked`() {
         val armed = ProgramReminderPlanner.arm(reminder(days = 0), at(12, 24, 21, 0))
         val plan = evaluate(armed, at(12, 28, 8, 0))
         assertTrue(plan.due.isEmpty())
-        assertFalse(plan.reminders.single().enabled)
+        with(plan.reminders.single()) {
+            assertFalse(enabled)
+            assertEquals(armed.plannedAtMs, missedAtMs)
+        }
+        // The mark stays until the reminder is used again or switched off by the user.
+        assertEquals(plan.reminders, ProgramReminderPlanner.evaluate(plan.reminders, at(12, 29, 8, 0)).reminders)
+        assertNull(ProgramReminderPlanner.arm(plan.reminders.single(), at(12, 29, 8, 0)).missedAtMs)
     }
 
     @Test
@@ -129,7 +136,7 @@ class ProgramReminderPlannerTest {
     @Test
     fun `a time that does not exist in spring moves by the gap`() {
         val once = ProgramReminderPlanner.arm(reminder(hour = 2, minute = 30, days = 0), at(3, 27, 12, 0, y = 2027))
-        assertEquals("2027-03-28", once.onceDate)
+        assertEquals("2027-03-28", once.plannedDate)
         assertEquals(ms(at(3, 28, 3, 30, y = 2027)), once.plannedAtMs)
         assertEquals(once, evaluate(once, at(3, 27, 13, 0, y = 2027)).reminders.single())
     }
@@ -152,6 +159,35 @@ class ProgramReminderPlannerTest {
         val now = at(12, 25, 19, 0).withZoneSameInstant(ZoneId.of("Asia/Tokyo"))
         val plan = evaluate(once, now)
         assertTrue(plan.due.isEmpty())
+        assertEquals(ms(at(12, 25, 20, 0)), plan.nextAtMs)
+    }
+
+    @Test
+    fun `a repeating reminder skipped by travelling east keeps its moment once`() {
+        val daily = ProgramReminderPlanner.arm(reminder(days = AlarmSchedule.DAYS_ALL), at(12, 25, 12, 0))
+        // 19:30 in Berlin becomes 20:30 in Helsinki.
+        val helsinki = ZoneId.of("Europe/Helsinki")
+        val arrived = evaluate(daily, at(12, 25, 19, 30).withZoneSameInstant(helsinki))
+        assertTrue(arrived.due.isEmpty())
+        assertEquals(ms(at(12, 25, 20, 0)), arrived.nextAtMs)
+
+        // Looked at again meanwhile (app start): nothing changes.
+        val again = ProgramReminderPlanner.evaluate(
+            arrived.reminders,
+            at(12, 25, 19, 40).withZoneSameInstant(helsinki),
+        )
+        assertEquals(arrived.reminders, again.reminders)
+
+        val fired = ProgramReminderPlanner.evaluate(again.reminders, at(12, 25, 20, 0).withZoneSameInstant(helsinki))
+        assertEquals(1, fired.due.size)
+        assertEquals(ms(at(12, 26, 20, 0, zone = helsinki)), fired.nextAtMs)
+    }
+
+    @Test
+    fun `a weekly reminder skipped by travelling far east keeps its moment`() {
+        val weekly = ProgramReminderPlanner.arm(reminder(), at(12, 24, 12, 0))
+        // Friday 19:00 in Berlin is already Saturday in Tokyo.
+        val plan = evaluate(weekly, at(12, 25, 19, 0).withZoneSameInstant(ZoneId.of("Asia/Tokyo")))
         assertEquals(ms(at(12, 25, 20, 0)), plan.nextAtMs)
     }
 

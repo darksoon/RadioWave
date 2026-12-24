@@ -6,7 +6,9 @@ import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.model.search.StationSearchRanker.Tier
 import de.darksoon.radiowave.core.model.voice.VoiceStationRanker.UserContext
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -25,7 +27,7 @@ class StationSearchRankerTest {
     private fun rank(query: String, vararg stations: Station, category: SearchCategory? = null) =
         StationSearchRanker.rank(query, stations.toList(), category).map { it.station.name }
 
-    private fun tier(query: String, name: String) = StationSearchRanker.bestTier(query, listOf(station(name)))
+    private fun tier(query: String, name: String) = StationSearchRanker.rank(query, listOf(station(name))).firstOrNull()?.tier
 
     @Test fun `name match decides before popularity, country and recently played`() {
         val stations = listOf(
@@ -145,6 +147,35 @@ class StationSearchRankerTest {
 
     @Test fun `a blank query keeps everything by popularity`() {
         assertEquals(listOf("B", "A"), rank(" ", station("A", 1), station("B", 1_000)))
+    }
+
+    @Test fun `a genre is a whole word of a tag in any usual spelling`() {
+        fun has(tag: String, vararg own: String) = station("x", tags = own.toList()).hasTag(tag)
+        assertFalse(has("ska", "polska", "alaska", "muzyka polska"))
+        assertTrue(has("ska", "Ska"))
+        assertTrue(has("ska", "ska-punk"))
+        assertTrue(has("rock", "classic rock"))
+        assertTrue(has("hip hop", "hip-hop") && has("hip hop", "hiphop"))
+        assertTrue(has("chill", "chillout") && has("80s", "1980s") && has("rnb", "r&b"))
+        assertFalse(has("hip hop", "hop"))
+        assertTrue(has("schlager", "schlager"))
+        assertTrue(listOf("chill", "80s", "rnb", "drum and bass").all { tagSpellings(it).size <= MAX_TAG_SPELLINGS })
+    }
+
+    @Test fun `known popular stations rank first among stored ones without clicks`() {
+        val stations = listOf(station("Rock A"), station("Rock B"))
+        val ranked = StationSearchRanker.rank("rock", stations, popularIds = setOf(stations[1].uuid))
+        assertEquals(listOf("Rock B", "Rock A"), ranked.map { it.station.name })
+    }
+
+    @Test fun `ranking can be cancelled in between`() {
+        var checked = 0
+        assertThrows(IllegalStateException::class.java) {
+            StationSearchRanker.rank("rock", (1..100).map { station("Rock $it") }, checkCancelled = {
+                if (++checked == 3) throw IllegalStateException("cancelled")
+            })
+        }
+        assertEquals(3, checked)
     }
 
     @Test fun `category words in German and English`() {

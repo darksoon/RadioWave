@@ -154,11 +154,13 @@ class FavoriteRepositoryImpl @Inject constructor(
         favoriteDao.updateSortOrders(stationIds)
     }
 
-    override suspend fun exportFavoritesJson(): String {
+    override suspend fun exportFavorites(): FavoritesBackup {
         val favoriteEntities = favoriteDao.getAllFavorites().firstOrNull().orEmpty()
         val customStations = customStationDao.getAllCustomStations().firstOrNull().orEmpty()
         val folders = favoriteFolderDao.getAllFoldersOnce()
         val folderNameById = folders.associate { it.id to it.name }
+        // An unreadable song list must not prevent the backup of the favorites.
+        val songs = savedTracksOr(null) { savedTracks.allTracks() }
         val export = FavoritesExport(
             exportedAt = System.currentTimeMillis(),
             stations = favoritesToStations(favoriteEntities, customStations),
@@ -170,10 +172,12 @@ class FavoriteRepositoryImpl @Inject constructor(
                         ?.let { name -> favorite.stationUuid to name }
                 }
                 .toMap(),
-            // An unreadable song list must not prevent the backup of the favorites.
-            savedTracks = savedTracksOr(emptyList()) { savedTracks.allTracks() },
+            savedTracks = songs.orEmpty(),
         )
-        return json.encodeToString(FavoritesExport.serializer(), export)
+        return FavoritesBackup(
+            json = json.encodeToString(FavoritesExport.serializer(), export),
+            savedTracksMissing = songs == null,
+        )
     }
 
     override suspend fun importFavoritesJson(jsonString: String): FavoritesImportOutcome {
@@ -246,11 +250,13 @@ class FavoriteRepositoryImpl @Inject constructor(
                 }
             }
         }
-        val songs = if (export.savedTracks.isEmpty()) {
+        val readableSongs = export.savedTracks.filterNotNull()
+        val brokenSongs = export.savedTracks.size - readableSongs.size
+        val songs = if (readableSongs.isEmpty()) {
             SavedTracksBackup.MergeResult(added = 0, notAdded = 0)
         } else {
-            savedTracksOr(SavedTracksBackup.MergeResult(added = 0, notAdded = export.savedTracks.size)) {
-                savedTracks.merge(export.savedTracks)
+            savedTracksOr(SavedTracksBackup.MergeResult(added = 0, notAdded = readableSongs.size)) {
+                savedTracks.merge(readableSongs)
             }
         }
         return FavoritesImportOutcome.Success(
@@ -260,7 +266,7 @@ class FavoriteRepositoryImpl @Inject constructor(
             skippedBlocked = skippedBlocked,
             foldersCreated = foldersCreated,
             savedTracksAdded = songs.added,
-            savedTracksNotAdded = songs.notAdded,
+            savedTracksNotAdded = songs.notAdded + brokenSongs,
         )
     }
 

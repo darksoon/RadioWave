@@ -153,7 +153,8 @@ class SimilarStationsLookupTest {
         repository.findSimilarStations(source)
         val perLookup = requests.size
         repository.findSimilarStations(source)
-        repository.getSimilarStations(source)
+        // Home reuses the list of the player.
+        assertEquals(listOf("a"), repository.getSimilarStations(source).map { it.uuid })
         assertEquals(perLookup, requests.size)
 
         nowMs += 11 * 60 * 1000L
@@ -163,6 +164,38 @@ class SimilarStationsLookupTest {
         repository.clearSearchCache()
         repository.findSimilarStations(source)
         assertEquals(3 * perLookup, requests.size)
+    }
+
+    @Test fun `Home asks once where one answer is enough`() = runTest {
+        val tagged = source.copy(tags = listOf("jazz", "swing", "bebop"))
+        byTag = mapOf("jazz" to (1..20).map { dto("a$it") })
+        assertEquals(20, repository.getSimilarStations(tagged).size)
+        repository.getSimilarStations(tagged)
+        assertEquals(listOf("searchByTag:jazz"), requests.toList())
+
+        // The player wants the full list.
+        repository.findSimilarStations(tagged)
+        assertTrue("searchByCountry:DE" in requests)
+    }
+
+    @Test fun `Home asks at most two tags and the country as last resort`() = runTest {
+        val tagged = source.copy(tags = listOf("jazz", "swing", "bebop"))
+        byTag = mapOf("swing" to listOf(dto("a", tags = "swing")))
+        assertEquals(listOf("a"), repository.getSimilarStations(tagged).map { it.uuid })
+        assertEquals(listOf("searchByTag:jazz", "searchByTag:swing"), requests.toList())
+
+        requests.clear()
+        byTag = emptyMap()
+        byCountry = mapOf("DE" to listOf(dto("near", tags = "news", countryCode = "DE")))
+        repository.clearSearchCache()
+        assertEquals(listOf("near"), repository.getSimilarStations(tagged).map { it.uuid })
+        assertEquals(listOf("searchByTag:jazz", "searchByTag:swing", "searchByCountry:DE"), requests.toList())
+    }
+
+    @Test fun `Home does not look up missing details`() = runTest {
+        val restored = Station(uuid = "src", name = "Jazz FM", streamUrl = "https://example.test/src")
+        assertTrue(repository.getSimilarStations(restored).isEmpty())
+        assertTrue(requests.isEmpty())
     }
 
     @Test fun `a failure is reported and not kept`() = runTest {
@@ -192,6 +225,7 @@ class SimilarStationsLookupTest {
         assertEquals(listOf("near"), result.uuids())
         assertTrue(result.matchedTags.isEmpty())
         assertEquals("Germany", result.matchedCountry)
+        assertEquals("DE", result.matchedCountryCode)
     }
 
     @Test fun `nothing similar is a match without stations`() = runTest {

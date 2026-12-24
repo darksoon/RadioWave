@@ -23,4 +23,8 @@
     <string name="reminders_delete_named">Delete reminder %1$s</string>
     <string name="reminders_delete_title">Delete reminder?</string>
     <string name="reminders_delete_text">“%1$s” will be removed.</string>
+    <string name="reminders_missed">Missed: %1$s</string>
+    <string name="reminders_unreadable">Some saved reminders can\'t be read and won\'t remind you. They are still stored; please set them up again.</string>
+    <string name="reminders_unreadable_discard">Delete unreadable ones</string>
+    <string name="reminders_change_failed">That didn\'t work. The reminder could not be changed.</string>
 </resources>

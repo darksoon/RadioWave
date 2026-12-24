@@ -17,6 +17,7 @@ import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.collect.ImmutableList
+import de.darksoon.radiowave.core.data.repository.AppSettingsState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -76,6 +77,23 @@ class MediaButtonsTest {
             listOf(CommandButton.SLOT_BACK, CommandButton.SLOT_FORWARD, CommandButton.SLOT_OVERFLOW),
             buttons.map { it.slots.get(0) },
         )
+    }
+
+    @Test
+    fun `switched off buttons stay in the car, so the heart never takes the place of next`() {
+        val allOff = AppSettingsState(
+            notificationShowPrevious = false,
+            notificationShowNext = false,
+            notificationShowSaveSong = false,
+        )
+        val all = listOf(MediaButtons.ACTION_PREVIOUS, MediaButtons.ACTION_NEXT, SongHeartButton.ACTION)
+        fun actions(settings: AppSettingsState, inCar: Boolean) =
+            MediaButtons.radio(context, settings, inCar, heart).map { it.sessionCommand?.customAction }
+
+        assertEquals(all, actions(allOff, inCar = true))
+        assertEquals(all, actions(allOff.copy(notificationShowSaveSong = true), inCar = true))
+        assertEquals(emptyList<String>(), actions(allOff, inCar = false))
+        assertEquals(all, actions(AppSettingsState(), inCar = false))
     }
 
     private class OpenProvider(private val context: Context) : DefaultMediaNotificationProvider(context) {

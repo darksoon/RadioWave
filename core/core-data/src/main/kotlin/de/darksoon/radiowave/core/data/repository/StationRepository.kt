@@ -27,7 +27,7 @@ interface StationRepository {
     fun getStationsByTag(tag: String, forceRefresh: Boolean): Flow<List<Station>> = getStationsByTag(tag)
 
     /** Stations on the device that match [query]: typo-tolerant names, no network. */
-    suspend fun findCached(query: DirectoryQuery): List<Station> = emptyList()
+    suspend fun findCached(query: DirectoryQuery): DirectoryAnswer = DirectoryAnswer(emptyList())
 
     /** One directory request (or its recent answer from memory) for [query]. */
     suspend fun findInDirectory(query: DirectoryQuery, forceRefresh: Boolean = false): DirectoryAnswer =
@@ -50,6 +50,8 @@ data class DirectoryQuery(
     val countryCode: String? = null,
     val tag: String? = null,
     val limit: Int = DEFAULT_LIMIT,
+    /** Only on the device: also look for similar names, which reads through all of them. */
+    val typoTolerant: Boolean = true,
 ) {
     companion object {
         const val DEFAULT_LIMIT = 100
@@ -60,6 +62,8 @@ data class DirectoryAnswer(
     val stations: List<Station>,
     /** The directory did not answer; [stations] is an older answer or empty. */
     val failed: Boolean = false,
-    /** The directory has more matches than were requested. */
+    /** There are more matches than were requested. */
     val limitReached: Boolean = false,
+    /** Stations of the last top list, for stored stations, which have no click count. */
+    val popularIds: Set<String> = emptySet(),
 )

@@ -74,8 +74,37 @@ data class SearchCategory(val tag: String? = null, val countryCode: String? = nu
     }
 }
 
-/** Whether the station carries [tag], also as part of a longer one ("rock" in "classic rock"). */
+/**
+ * Whether the station carries [tag] in one of its spellings, also as whole words of a longer
+ * one: "rock" in "classic rock", but not "ska" in "polska".
+ */
 fun Station.hasTag(tag: String): Boolean {
-    val wanted = foldAccents(tag).replace(" ", "")
-    return wanted.isNotEmpty() && tags.any { foldAccents(it).replace(" ", "").contains(wanted) }
+    val wanted = tagSpellings(tag).map(::foldAccents).filter { it.isNotEmpty() }
+    return tags.any { own ->
+        val words = " ${foldAccents(own)} "
+        wanted.any { " $it " in words }
+    }
 }
+
+/** The ways the directory writes [tag], itself first; at most [MAX_TAG_SPELLINGS]. */
+fun tagSpellings(tag: String): List<String> {
+    val name = tag.trim().lowercase(Locale.ROOT)
+    return listOf(name) + TAG_SPELLINGS[name].orEmpty()
+}
+
+const val MAX_TAG_SPELLINGS = 3
+
+private val TAG_SPELLINGS = mapOf(
+    "60s" to listOf("1960s", "60er"),
+    "70s" to listOf("1970s", "70er"),
+    "80s" to listOf("1980s", "80er"),
+    "90s" to listOf("1990s", "90er"),
+    "chill" to listOf("chillout"),
+    "chillout" to listOf("chill out", "chill"),
+    "classical" to listOf("classic music", "klassik"),
+    "drum and bass" to listOf("drum & bass", "dnb"),
+    "hip hop" to listOf("hiphop"),
+    "kpop" to listOf("k-pop"),
+    "news" to listOf("nachrichten"),
+    "rnb" to listOf("r&b", "r'n'b"),
+)

@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import de.darksoon.radiowave.core.model.CountryNames
 import de.darksoon.radiowave.core.model.SimilarStation
 import de.darksoon.radiowave.core.model.SimilarStationsResult
 import de.darksoon.radiowave.core.model.Station
@@ -169,7 +171,7 @@ private fun SimilarStationsSheet(
 @Composable
 private fun similarReason(result: SimilarStationsResult?): String? {
     val found = result as? SimilarStationsResult.Found ?: return null
-    val country = found.matchedCountry
+    val country = CountryNames.display(found.matchedCountryCode, found.matchedCountry, LocalConfiguration.current.locales[0])
     return when {
         found.matchedTags.isNotEmpty() -> stringResource(
             R.string.player_similar_based_on_tags,
@@ -190,7 +192,7 @@ private fun SimilarStationRow(
     val station = item.station
     val details = listOfNotNull(
         item.sharedTags.take(3).joinToString(", ").takeIf { it.isNotEmpty() },
-        station.country?.takeIf { it.isNotBlank() },
+        CountryNames.display(station.countryCode, station.country, LocalConfiguration.current.locales[0]),
     ).joinToString(" • ")
     Row(verticalAlignment = Alignment.CenterVertically) {
         Row(

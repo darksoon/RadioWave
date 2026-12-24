@@ -23,4 +23,8 @@
     <string name="reminders_delete_named">Erinnerung %1$s löschen</string>
     <string name="reminders_delete_title">Erinnerung löschen?</string>
     <string name="reminders_delete_text">„%1$s“ wird entfernt.</string>
+    <string name="reminders_missed">Verpasst: %1$s</string>
+    <string name="reminders_unreadable">Einige gespeicherte Erinnerungen sind nicht lesbar und erinnern dich nicht. Sie sind noch da; lege sie bitte neu an.</string>
+    <string name="reminders_unreadable_discard">Nicht lesbare löschen</string>
+    <string name="reminders_change_failed">Das hat nicht geklappt. Die Erinnerung konnte nicht geändert werden.</string>
 </resources>
