@@ -2,6 +2,7 @@
 
 package de.darksoon.radiowave.core.podcast.db
 
+import de.darksoon.radiowave.core.podcast.download.CleanupCandidate
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -189,6 +190,56 @@ interface PodcastDao {
     @Query("DELETE FROM episode_downloads WHERE episodeId = :episodeId")
     suspend fun deleteDownload(episodeId: Long)
 
+    @Query(CLEANUP_QUERY)
+    fun observeCleanupCandidates(): Flow<List<CleanupCandidate>>
+
+    @Query(CLEANUP_QUERY)
+    suspend fun getCleanupCandidates(): List<CleanupCandidate>
+
+    /**
+     * For the cleanup: only the finished download of this [generation], never one queued again
+     * meanwhile, started, or put into "Up next" since the cleanup was planned.
+     */
+    @Query(
+        """
+        DELETE FROM episode_downloads
+        WHERE episodeId = :episodeId AND generation = :generation AND status = 'COMPLETED'
+            AND NOT EXISTS (SELECT 1 FROM episode_state s WHERE s.episodeId = :episodeId AND s.played = 0 AND s.positionMs > 0)
+            AND NOT EXISTS (SELECT 1 FROM episode_queue q WHERE q.episodeId = :episodeId)
+        """,
+    )
+    suspend fun deleteCompletedDownload(episodeId: Long, generation: Long): Int
+
     @Query("DELETE FROM episode_downloads")
     suspend fun deleteAllDownloads()
+
+    // --- Up next ---
+
+    @Query(
+        """
+        SELECT $EPISODE_COLUMNS, p.title AS podcastTitle, p.artworkUrl AS podcastArtworkUrl
+        FROM $EPISODE_JOINS JOIN episode_queue q ON q.episodeId = e.id JOIN podcasts p ON p.id = e.podcastId
+        ORDER BY q.position
+        """,
+    )
+    fun observeQueue(): Flow<List<QueuedEpisodeRow>>
+
+    @Query("SELECT episodeId FROM episode_queue ORDER BY position")
+    fun observeQueueIds(): Flow<List<Long>>
+
+    @Query("SELECT episodeId FROM episode_queue ORDER BY position")
+    suspend fun getQueueIds(): List<Long>
+
+    @Transaction
+    suspend fun replaceQueue(episodeIds: List<Long>) {
+        clearQueue()
+        episodeIds.forEachIndexed { index, id -> insertIntoQueue(id, index) }
+    }
+
+    @Query("DELETE FROM episode_queue")
+    suspend fun clearQueue()
+
+    /** An episode that is gone meanwhile (podcast unfollowed) is simply left out. */
+    @Query("INSERT OR IGNORE INTO episode_queue (episodeId, position) SELECT id, :position FROM episodes WHERE id = :episodeId")
+    suspend fun insertIntoQueue(episodeId: Long, position: Int)
 }

@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.os.Bundle
 import android.util.Log
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
@@ -18,18 +19,25 @@ import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.core.app.ServiceCompat
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import dagger.hilt.android.AndroidEntryPoint
 import de.darksoon.radiowave.core.data.crash.CrashRecorder
 import de.darksoon.radiowave.core.data.crash.CrashStep
 import de.darksoon.radiowave.core.player.ForegroundObligation
 import de.darksoon.radiowave.core.podcast.R
+import de.darksoon.radiowave.core.podcast.data.EpisodeQueue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -53,6 +61,7 @@ import javax.inject.Inject
 class PodcastPlaybackService : MediaSessionService() {
 
     @Inject lateinit var podcastPlayer: PodcastPlayer
+    @Inject lateinit var episodeQueue: EpisodeQueue
 
     private var session: MediaSession? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -80,6 +89,28 @@ class PodcastPlaybackService : MediaSessionService() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
         }
+        val mediaSession = MediaSession.Builder(this, podcastPlayer.sessionPlayer())
+            // Unique per process: the radio service has its own session.
+            .setId(SESSION_ID)
+            .setCallback(SessionCallback())
+            .setMediaButtonPreferences(mediaButtons(hasNext = false))
+            .apply { sessionActivity?.let { setSessionActivity(it) } }
+            .build()
+        session = mediaSession
+        addSession(mediaSession)
+        serviceScope.launch {
+            episodeQueue.episodeIds.map { it.isNotEmpty() }.distinctUntilChanged().collect { hasNext ->
+                session?.setMediaButtonPreferences(mediaButtons(hasNext))
+            }
+        }
+        serviceScope.launch {
+            podcastPlayer.hostedExternally.first { it }
+            handOver()
+        }
+    }
+
+    /** 15 s back and 30 s forward around play; "Next episode" only while there is one. */
+    private fun mediaButtons(hasNext: Boolean): List<CommandButton> {
         val skipBack = CommandButton.Builder(CommandButton.ICON_SKIP_BACK_15)
             .setPlayerCommand(Player.COMMAND_SEEK_BACK)
             .setDisplayName(getString(R.string.podcast_skip_back))
@@ -90,17 +121,38 @@ class PodcastPlaybackService : MediaSessionService() {
             .setDisplayName(getString(R.string.podcast_skip_forward))
             .setSlots(CommandButton.SLOT_FORWARD)
             .build()
-        val mediaSession = MediaSession.Builder(this, podcastPlayer.sessionPlayer())
-            // Unique per process: the radio service has its own session.
-            .setId(SESSION_ID)
-            .setMediaButtonPreferences(listOf(skipBack, skipForward))
-            .apply { sessionActivity?.let { setSessionActivity(it) } }
+        if (!hasNext) return listOf(skipBack, skipForward)
+        val nextEpisode = CommandButton.Builder(CommandButton.ICON_NEXT)
+            .setSessionCommand(NEXT_EPISODE)
+            .setDisplayName(getString(R.string.podcast_next_episode))
+            .setSlots(CommandButton.SLOT_FORWARD_SECONDARY, CommandButton.SLOT_OVERFLOW)
             .build()
-        session = mediaSession
-        addSession(mediaSession)
-        serviceScope.launch {
-            podcastPlayer.hostedExternally.first { it }
-            handOver()
+        return listOf(skipBack, skipForward, nextEpisode)
+    }
+
+    private inner class SessionCallback : MediaSession.Callback {
+        override fun onConnectAsync(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): ListenableFuture<MediaSession.ConnectionResult> = Futures.immediateFuture(
+            MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(
+                    MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(NEXT_EPISODE).build(),
+                )
+                .build(),
+        )
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            if (customCommand.customAction != NEXT_EPISODE.customAction) {
+                return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+            }
+            podcastPlayer.playNextInQueue()
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
     }
 
@@ -213,6 +265,7 @@ class PodcastPlaybackService : MediaSessionService() {
         const val LOG_TAG = "PodcastService"
         const val MEDIA3_DECIDES_AFTER_MS = 1_000L
         const val SESSION_ID = "radiowave_podcast"
+        val NEXT_EPISODE = SessionCommand("de.darksoon.radiowave.podcast.action.NEXT_EPISODE", Bundle.EMPTY)
         const val NOTIFICATION_CHANNEL_ID = "radiowave_podcast_playback"
         // 42 = radio (Media3), 43 = radio alarm (AlarmToneService).
         const val NOTIFICATION_ID = 44

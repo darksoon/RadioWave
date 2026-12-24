@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -74,6 +76,7 @@ import de.darksoon.radiowave.core.podcast.chapters.ChapterParser
 import de.darksoon.radiowave.core.podcast.model.Chapter
 import de.darksoon.radiowave.core.podcast.model.DownloadStatus
 import de.darksoon.radiowave.core.podcast.model.EpisodeDownload
+import de.darksoon.radiowave.core.podcast.model.QueuedEpisode
 import de.darksoon.radiowave.core.podcast.playback.PodcastPlaybackError
 import de.darksoon.radiowave.core.podcast.playback.PodcastPlaybackState
 import de.darksoon.radiowave.core.podcast.playback.PodcastPlayer
@@ -82,6 +85,7 @@ import de.darksoon.radiowave.core.podcast.playback.PodcastPlayer
 @Composable
 fun EpisodePlayerScreen(
     onBack: () -> Unit,
+    onOpenQueue: () -> Unit,
     viewModel: PodcastPlaybackViewModel = hiltViewModel(),
     extras: EpisodeExtrasViewModel = hiltViewModel(),
 ) {
@@ -109,7 +113,7 @@ fun EpisodePlayerScreen(
                     style = MaterialTheme.typography.bodyLarge,
                 )
             } else {
-                EpisodePlayerContent(state = state, viewModel = viewModel, extras = extras)
+                EpisodePlayerContent(state = state, viewModel = viewModel, extras = extras, onOpenQueue = onOpenQueue)
             }
         }
         SnackbarHost(hostState = snackbarHostState, modifier = Modifier.align(Alignment.BottomCenter))
@@ -122,8 +126,10 @@ private fun EpisodePlayerContent(
     state: PodcastPlaybackState,
     viewModel: PodcastPlaybackViewModel,
     extras: EpisodeExtrasViewModel,
+    onOpenQueue: () -> Unit,
 ) {
     val episode = state.episode ?: return
+    val nextEpisode by viewModel.nextEpisode.collectAsStateWithLifecycle()
     val liveEpisode by extras.episode.collectAsStateWithLifecycle()
     val chaptersState by extras.chapters.collectAsStateWithLifecycle()
     // The player knows the real length: marks after the end (wrong feed data) are dropped.
@@ -227,6 +233,9 @@ private fun EpisodePlayerContent(
                     )
                 }
             }
+            nextEpisode?.let { next ->
+                UpNextRow(next = next, onOpen = onOpenQueue, onPlay = viewModel::playNextEpisode)
+            }
             SpeedSelector(speed = state.speed, onSpeed = viewModel::setSpeed)
             val sleepTimerMode by viewModel.sleepTimerMode.collectAsStateWithLifecycle()
             val sleepTimerEndsAt by viewModel.sleepTimerEndsAtElapsedMs.collectAsStateWithLifecycle()
@@ -285,6 +294,39 @@ private fun EpisodePlayerContent(
             },
             onDismiss = { confirmDelete = false },
         )
+    }
+}
+
+/** The episode that plays after this one; opens the list, the button goes there right away. */
+@Composable
+private fun UpNextRow(next: QueuedEpisode, onOpen: () -> Unit, onPlay: () -> Unit) {
+    Surface(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.podcasts_queue_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = next.episode.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(onClick = onPlay) {
+                Icon(Icons.Filled.SkipNext, contentDescription = stringResource(R.string.podcasts_queue_play_next))
+            }
+        }
     }
 }
 

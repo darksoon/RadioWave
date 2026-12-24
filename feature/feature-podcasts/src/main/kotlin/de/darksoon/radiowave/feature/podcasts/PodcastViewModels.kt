@@ -10,7 +10,14 @@ import de.darksoon.radiowave.core.player.RadioPlayerManager
 import de.darksoon.radiowave.core.player.SleepTimerMode
 import de.darksoon.radiowave.core.podcast.chapters.ChapterParser
 import de.darksoon.radiowave.core.podcast.chapters.ChaptersLoader
+import de.darksoon.radiowave.core.podcast.data.EpisodeQueue
 import de.darksoon.radiowave.core.podcast.data.FeedError
+import de.darksoon.radiowave.core.podcast.download.CleanupHistory
+import de.darksoon.radiowave.core.podcast.download.CleanupLog
+import de.darksoon.radiowave.core.podcast.download.CleanupPreview
+import de.darksoon.radiowave.core.podcast.download.CleanupRules
+import de.darksoon.radiowave.core.podcast.download.DownloadCleaner
+import de.darksoon.radiowave.core.podcast.download.DownloadSettings
 import de.darksoon.radiowave.core.podcast.download.DownloadStorage
 import de.darksoon.radiowave.core.podcast.download.EnqueueResult
 import de.darksoon.radiowave.core.podcast.download.PodcastDownloadManager
@@ -24,6 +31,7 @@ import de.darksoon.radiowave.core.podcast.discover.PodcastSignalsStore
 import de.darksoon.radiowave.core.podcast.model.Episode
 import de.darksoon.radiowave.core.podcast.model.Podcast
 import de.darksoon.radiowave.core.podcast.model.PodcastSearchResult
+import de.darksoon.radiowave.core.podcast.model.QueuedEpisode
 import de.darksoon.radiowave.core.podcast.playback.PodcastPlaybackState
 import de.darksoon.radiowave.core.podcast.playback.PodcastPlayer
 import de.darksoon.radiowave.core.podcast.search.PodcastSearch
@@ -56,6 +64,9 @@ sealed interface PodcastMessage {
     data object DownloadWaitingForWifi : PodcastMessage
     data object DownloadNotPossible : PodcastMessage
     data object AutoDownloadOn : PodcastMessage
+    data object AddedFirst : PodcastMessage
+    data object AddedLast : PodcastMessage
+    data object QueueFull : PodcastMessage
     data object DiscoverFailed : PodcastMessage
     data object DiscoverNoFeed : PodcastMessage
 }
@@ -65,6 +76,7 @@ sealed interface PodcastMessage {
 class PodcastPlaybackViewModel @Inject constructor(
     private val player: PodcastPlayer,
     private val playerManager: RadioPlayerManager,
+    queue: EpisodeQueue,
 ) : ViewModel() {
     val state: StateFlow<PodcastPlaybackState> = player.state
 
@@ -87,12 +99,27 @@ class PodcastPlaybackViewModel @Inject constructor(
     fun skipForward() { player.skipForward() }
     fun setSpeed(speed: Float) = player.setSpeed(speed)
     fun markPlayed() = player.markCurrentPlayedAndStop()
+
+    /** First episode of "Up next", or null. */
+    val nextEpisode: StateFlow<QueuedEpisode?> = queue.episodes.map { it.firstOrNull() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    fun playNextEpisode() = player.playNextInQueue()
 }
 
 @HiltViewModel
 class PodcastLibraryViewModel @Inject constructor(
     private val repository: PodcastRepository,
+    private val cleanupLog: CleanupLog,
+    queue: EpisodeQueue,
 ) : ViewModel() {
+
+    /** Number of episodes in "Up next". */
+    val queueSize: StateFlow<Int> = queue.episodeIds.map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    val cleanupHistory: StateFlow<CleanupHistory> = cleanupLog.history
+
+    fun dismissCleanupNotice() = cleanupLog.markSeen()
 
     val podcasts: StateFlow<List<Podcast>?> = repository.observePodcasts()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -233,7 +260,24 @@ class PodcastDetailViewModel @Inject constructor(
     private val repository: PodcastRepository,
     private val player: PodcastPlayer,
     private val downloads: PodcastDownloadManager,
+    private val queue: EpisodeQueue,
 ) : ViewModel() {
+
+    /** Episodes in "Up next". */
+    val queuedIds: StateFlow<Set<Long>> = queue.episodeIds.map { it.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    fun playNext(episodeId: Long) = addToQueue(PodcastMessage.AddedFirst) { queue.addFirst(episodeId) }
+
+    fun playLast(episodeId: Long) = addToQueue(PodcastMessage.AddedLast) { queue.addLast(episodeId) }
+
+    fun removeFromQueue(episodeId: Long) {
+        viewModelScope.launch { queue.remove(episodeId) }
+    }
+
+    private fun addToQueue(added: PodcastMessage, add: suspend () -> Boolean) {
+        viewModelScope.launch { messageChannel.send(if (add()) added else PodcastMessage.QueueFull) }
+    }
 
     val podcastId: Long = checkNotNull(savedStateHandle.get<Long>(PODCAST_ID_ARG))
 
@@ -354,7 +398,39 @@ class EpisodeExtrasViewModel @Inject constructor(
 class PodcastDownloadSettingsViewModel @Inject constructor(
     private val downloads: PodcastDownloadManager,
     private val discoverSettings: DiscoverSettings,
+    private val downloadSettings: DownloadSettings,
+    private val cleaner: DownloadCleaner,
+    cleanupLog: CleanupLog,
 ) : ViewModel() {
+
+    /** New rules waiting for a yes, and what they would delete right away. */
+    class PendingCleanup(val rules: CleanupRules, val preview: CleanupPreview)
+
+    val cleanupRules: StateFlow<CleanupRules> = downloadSettings.cleanupRules
+    val cleanupHistory: StateFlow<CleanupHistory> = cleanupLog.history
+
+    private val _pendingCleanup = MutableStateFlow<PendingCleanup?>(null)
+    val pendingCleanup: StateFlow<PendingCleanup?> = _pendingCleanup.asStateFlow()
+
+    fun requestCleanupRules(rules: CleanupRules) {
+        viewModelScope.launch {
+            val preview = cleaner.preview(rules)
+            if (preview.downloads == 0) {
+                downloadSettings.setCleanupRules(rules)
+            } else {
+                _pendingCleanup.value = PendingCleanup(rules, preview)
+            }
+        }
+    }
+
+    fun confirmCleanupRules() {
+        _pendingCleanup.value?.let { downloadSettings.setCleanupRules(it.rules) }
+        _pendingCleanup.value = null
+    }
+
+    fun dismissCleanupRules() {
+        _pendingCleanup.value = null
+    }
 
     val suggestionsEnabled: StateFlow<Boolean> = discoverSettings.suggestionsEnabled
 

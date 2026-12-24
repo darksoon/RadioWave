@@ -31,6 +31,7 @@ private const val LIBRARY_ROUTE = "podcasts/library"
 private const val SEARCH_ROUTE = "podcasts/search"
 private const val DETAIL_ROUTE = "podcasts/detail/{$PODCAST_ID_ARG}"
 private const val PLAYER_ROUTE = "podcasts/player"
+private const val QUEUE_ROUTE = "podcasts/queue"
 private const val PREVIEW_ROUTE =
     "podcasts/preview?$PREVIEW_FEED_ARG={$PREVIEW_FEED_ARG}&$PREVIEW_APPLE_ARG={$PREVIEW_APPLE_ARG}&$PREVIEW_GENRE_ARG={$PREVIEW_GENRE_ARG}"
 
@@ -56,6 +57,7 @@ fun NavGraphBuilder.podcastsGraph(navController: NavController) {
                 PodcastLibraryScreen(
                     onOpenSearch = { navController.navigate(SEARCH_ROUTE) },
                     onOpenPodcast = { id -> navController.navigate(detailRoute(id)) },
+                    onOpenQueue = { navController.navigate(QUEUE_ROUTE) { launchSingleTop = true } },
                     onOpenPreview = { feedUrl, appleId, genreId ->
                         navController.navigate(previewRoute(feedUrl, appleId, genreId))
                     },
@@ -104,7 +106,15 @@ fun NavGraphBuilder.podcastsGraph(navController: NavController) {
             }
         }
         composable(PLAYER_ROUTE) {
-            EpisodePlayerScreen(onBack = { navController.popBackStack() })
+            EpisodePlayerScreen(
+                onBack = { navController.popBackStack() },
+                onOpenQueue = { navController.navigate(QUEUE_ROUTE) { launchSingleTop = true } },
+            )
+        }
+        composable(QUEUE_ROUTE) {
+            WithMiniPlayer(onOpenPlayer = { navController.navigate(PLAYER_ROUTE) { launchSingleTop = true } }) {
+                EpisodeQueueScreen(onBack = { navController.popBackStack() })
+            }
         }
     }
 }

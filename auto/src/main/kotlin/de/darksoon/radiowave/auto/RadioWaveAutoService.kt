@@ -56,16 +56,21 @@ import de.darksoon.radiowave.core.player.preload.DeviceConditions
 import de.darksoon.radiowave.core.player.preload.StationPreloader
 import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
 import de.darksoon.radiowave.core.player.coordination.PlaybackSource
+import de.darksoon.radiowave.core.podcast.data.EpisodeQueue
 import de.darksoon.radiowave.core.podcast.data.PodcastRepository
 import de.darksoon.radiowave.core.podcast.model.Episode
 import de.darksoon.radiowave.core.podcast.model.Podcast
+import de.darksoon.radiowave.core.podcast.model.QueuedEpisode
 import de.darksoon.radiowave.core.podcast.playback.PodcastPlayer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Dispatchers
@@ -143,6 +148,9 @@ class RadioWaveAutoService : MediaLibraryService() {
     lateinit var podcastRepository: PodcastRepository
 
     @Inject
+    lateinit var episodeQueue: EpisodeQueue
+
+    @Inject
     lateinit var playbackCoordinator: PlaybackCoordinator
 
     // Home-screen widget taps start this service directly (see WidgetPlaybackRequests).
@@ -211,6 +219,8 @@ class RadioWaveAutoService : MediaLibraryService() {
     // Radio or podcast player in the session — see presentPodcast(). Main thread only.
     private var playerSwitch: SessionPlayerSwitch<Player>? = null
     private val podcastPresented: Boolean get() = playerSwitch?.podcastPresented == true
+    /** Something is up next: an episode gets the button "Next episode". Main thread only. */
+    private var episodeUpNext = false
     // Media key after process death: only one of the two cold-start paths starts the episode.
     private val episodeStartGate = StartGate(SystemClock::elapsedRealtime, EPISODE_START_GATE_MS)
     private val playbackStartListener = PlaybackCoordinator.StartListener { source ->
@@ -335,6 +345,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         )
         playbackCoordinator.addStartListener(playbackStartListener)
         observePodcastWhileShown()
+        observeEpisodeQueue()
         // Observe the OS-level car-projection state — see carConnectionObserver.
         // observeForever is correct here (Service has no LifecycleOwner); removed in
         // onDestroy. onCreate runs on the main thread, as LiveData requires.
@@ -757,6 +768,22 @@ class RadioWaveAutoService : MediaLibraryService() {
         }
     }
 
+    /** Keeps "Next episode" and an open "Up next" list in the car current, only while an episode is loaded. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private fun observeEpisodeQueue() {
+        serviceScope.launch {
+            podcastPlayer.state.map { it.episode != null }.distinctUntilChanged()
+                .flatMapLatest { loaded -> if (loaded) episodeQueue.episodeIds else flowOf(emptyList<Long>()) }
+                .catch { error -> Log.w(LOG_TAG, "Up next is not available", error) }
+                .collect { ids ->
+                    val hadNext = episodeUpNext
+                    episodeUpNext = ids.isNotEmpty()
+                    if (podcastPresented && episodeUpNext != hadNext) refreshConnectedAutoControllers()
+                    mediaLibrarySession?.notifyChildrenChanged(PodcastBrowse.QUEUE_ID, ids.size, null)
+                }
+        }
+    }
+
     @UnstableApi
     private fun sendPodcastError(error: de.darksoon.radiowave.core.podcast.playback.PodcastPlaybackError) {
         val session = mediaLibrarySession ?: return
@@ -862,6 +889,7 @@ class RadioWaveAutoService : MediaLibraryService() {
                         MediaButtons.COMMAND_NEXT,
                         CUSTOM_COMMAND_SKIP_BACK,
                         CUSTOM_COMMAND_SKIP_FORWARD,
+                        CUSTOM_COMMAND_NEXT_EPISODE,
                         SongBookmarkButton.COMMAND,
                     ),
                 ),
@@ -980,6 +1008,7 @@ class RadioWaveAutoService : MediaLibraryService() {
                     GENRES_ID -> asGenreChildren(loadGenresResult())
                     PodcastBrowse.PODCASTS_ID -> buildPodcastsChildren()
                     PodcastBrowse.CONTINUE_ID -> buildContinueEpisodesChildren()
+                    PodcastBrowse.QUEUE_ID -> buildUpNextChildren()
                     else -> PodcastBrowse.parsePodcastId(parentId)?.let { podcastId ->
                         buildPodcastEpisodesChildren(podcastId)
                     } ?: FavoriteFolderBrowse.parseFolderId(parentId)?.let { folderId ->
@@ -1275,6 +1304,7 @@ class RadioWaveAutoService : MediaLibraryService() {
                     // Episode shown: the back/forward buttons (also a stale radio layout) skip.
                     CUSTOM_ACTION_SKIP_BACK -> skipPodcast(forward = false)
                     CUSTOM_ACTION_SKIP_FORWARD -> skipPodcast(forward = true)
+                    CUSTOM_ACTION_NEXT_EPISODE -> playNextEpisode()
                     CUSTOM_ACTION_PREVIOUS.takeIf { podcastPresented } -> skipPodcast(forward = false)
                     CUSTOM_ACTION_NEXT.takeIf { podcastPresented } -> skipPodcast(forward = true)
 
@@ -1443,6 +1473,13 @@ class RadioWaveAutoService : MediaLibraryService() {
     private fun skipPodcast(forward: Boolean): Int {
         if (!podcastPresented) return SessionResult.RESULT_ERROR_NOT_SUPPORTED
         if (forward) podcastPlayer.skipForward() else podcastPlayer.skipBack()
+        return SessionResult.RESULT_SUCCESS
+    }
+
+    /** Previous/next keys keep skipping within the episode; this button leaves it for the next one. */
+    private fun playNextEpisode(): Int {
+        if (!podcastPresented || !episodeUpNext) return SessionResult.RESULT_ERROR_NOT_SUPPORTED
+        podcastPlayer.playNextInQueue()
         return SessionResult.RESULT_SUCCESS
     }
 
@@ -1755,7 +1792,7 @@ class RadioWaveAutoService : MediaLibraryService() {
     private suspend fun buildPodcastsChildren(): List<MediaItem> {
         val podcasts = loadPodcastsResult().getOrDefault(emptyList())
         val inProgress = PodcastBrowse.continueEpisodes(loadInProgressEpisodes(), MAX_CHILDREN)
-        val entries = PodcastBrowse.podcastsEntries(podcasts, inProgress, MAX_CHILDREN)
+        val entries = PodcastBrowse.podcastsEntries(podcasts, inProgress, MAX_CHILDREN, hasQueue = loadUpNext().isNotEmpty())
         if (entries.isEmpty()) {
             return listOf(infoItem("info:no-podcasts:${SystemClock.elapsedRealtime()}", getString(R.string.auto_podcast_no_episodes)))
         }
@@ -1763,6 +1800,8 @@ class RadioWaveAutoService : MediaLibraryService() {
             when (entry) {
                 PodcastBrowse.Entry.ContinueListening ->
                     browsableItem(PodcastBrowse.CONTINUE_ID, getString(R.string.auto_podcasts_continue))
+                PodcastBrowse.Entry.UpNext ->
+                    browsableItem(PodcastBrowse.QUEUE_ID, getString(R.string.auto_podcasts_up_next))
                 is PodcastBrowse.Entry.Show -> podcastItem(entry.podcast)
             }
         }
@@ -1771,6 +1810,19 @@ class RadioWaveAutoService : MediaLibraryService() {
     private suspend fun buildContinueEpisodesChildren(): List<MediaItem> {
         val episodes = PodcastBrowse.continueEpisodes(loadInProgressEpisodes(), MAX_CHILDREN)
         return episodeChildren(episodes, podcastTitles = podcastTitles())
+    }
+
+    private suspend fun loadUpNext(): List<QueuedEpisode> = withContext(Dispatchers.IO) {
+        runCatching { episodeQueue.episodes.first() }.getOrDefault(emptyList())
+    }
+
+    /** In the order they will play; tapping one plays it now and leaves the others in the list. */
+    private suspend fun buildUpNextChildren(): List<MediaItem> {
+        val queued = loadUpNext()
+        return episodeChildren(
+            PodcastBrowse.episodes(queued.map { it.episode }, MAX_CHILDREN),
+            podcastTitles = queued.associate { it.episode.podcastId to it.podcastTitle },
+        )
     }
 
     private suspend fun buildPodcastEpisodesChildren(podcastId: Long): List<MediaItem> {
@@ -1794,6 +1846,7 @@ class RadioWaveAutoService : MediaLibraryService() {
     private suspend fun resolvePodcastItem(mediaId: String): MediaItem? {
         if (mediaId == PodcastBrowse.PODCASTS_ID) return browsableItem(mediaId, getString(R.string.auto_podcasts))
         if (mediaId == PodcastBrowse.CONTINUE_ID) return browsableItem(mediaId, getString(R.string.auto_podcasts_continue))
+        if (mediaId == PodcastBrowse.QUEUE_ID) return browsableItem(mediaId, getString(R.string.auto_podcasts_up_next))
         PodcastBrowse.parsePodcastId(mediaId)?.let { podcastId ->
             val podcast = withContext(Dispatchers.IO) { runCatching { podcastRepository.getPodcast(podcastId) }.getOrNull() }
             return podcast?.let(::podcastItem)
@@ -2432,6 +2485,8 @@ class RadioWaveAutoService : MediaLibraryService() {
         const val CUSTOM_ACTION_SKIP_FORWARD = "de.darksoon.radiowave.auto.action.SKIP_FORWARD"
 
         val CUSTOM_COMMAND_SKIP_BACK = SessionCommand(CUSTOM_ACTION_SKIP_BACK, Bundle.EMPTY)
+        const val CUSTOM_ACTION_NEXT_EPISODE = "de.darksoon.radiowave.auto.action.NEXT_EPISODE"
+        val CUSTOM_COMMAND_NEXT_EPISODE = SessionCommand(CUSTOM_ACTION_NEXT_EPISODE, Bundle.EMPTY)
         val CUSTOM_COMMAND_SKIP_FORWARD = SessionCommand(CUSTOM_ACTION_SKIP_FORWARD, Bundle.EMPTY)
     }
 
@@ -2487,7 +2542,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         )
     }
 
-    private fun buildPodcastMediaButtons(): List<CommandButton> = listOf(
+    private fun buildPodcastMediaButtons(): List<CommandButton> = listOfNotNull(
         CommandButton.Builder(CommandButton.ICON_SKIP_BACK_15)
             .setSessionCommand(CUSTOM_COMMAND_SKIP_BACK)
             .setDisplayName(getString(R.string.auto_podcast_skip_back))
@@ -2500,6 +2555,16 @@ class RadioWaveAutoService : MediaLibraryService() {
             .setEnabled(true)
             .setSlots(CommandButton.SLOT_FORWARD)
             .build(),
+        if (episodeUpNext) {
+            CommandButton.Builder(CommandButton.ICON_NEXT)
+                .setSessionCommand(CUSTOM_COMMAND_NEXT_EPISODE)
+                .setDisplayName(getString(R.string.auto_podcast_next_episode))
+                .setEnabled(true)
+                .setSlots(CommandButton.SLOT_FORWARD_SECONDARY, CommandButton.SLOT_OVERFLOW)
+                .build()
+        } else {
+            null
+        },
     )
 
     private fun <K, V> boundedCache(maxSize: Int): MutableMap<K, V> =

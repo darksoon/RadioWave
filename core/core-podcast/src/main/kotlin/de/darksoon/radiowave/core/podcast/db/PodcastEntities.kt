@@ -126,6 +126,23 @@ data class EpisodeDownloadEntity(
     val generation: Long = 0L,
 )
 
+/** "Up next" (see EpisodeQueue). Goes with its episode when a podcast is unfollowed. */
+@Entity(
+    tableName = "episode_queue",
+    foreignKeys = [
+        ForeignKey(
+            entity = EpisodeEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["episodeId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class QueuedEpisodeEntity(
+    @PrimaryKey val episodeId: Long,
+    val position: Int,
+)
+
 data class PodcastWithUnplayed(
     @Embedded val podcast: PodcastEntity,
     @ColumnInfo(name = "unplayedCount") val unplayedCount: Int,
@@ -141,4 +158,10 @@ data class EpisodeWithState(
     @ColumnInfo(name = "downloadTotalBytes") val downloadTotalBytes: Long? = null,
     @ColumnInfo(name = "downloadFileName") val downloadFileName: String? = null,
     @ColumnInfo(name = "downloadError") val downloadError: String? = null,
+)
+
+data class QueuedEpisodeRow(
+    @Embedded val item: EpisodeWithState,
+    @ColumnInfo(name = "podcastTitle") val podcastTitle: String,
+    @ColumnInfo(name = "podcastArtworkUrl") val podcastArtworkUrl: String?,
 )

@@ -27,6 +27,8 @@ include(":core:core-cast")
 include(":core:core-ui")
 // Podcasts: own database, RSS/OPML/iTunes and a separate playback service.
 include(":core:core-podcast")
+// Full backup of settings, favorites, podcasts, alarm …
+include(":core:core-backup")
 
 // Feature modules
 include(":feature:feature-home")

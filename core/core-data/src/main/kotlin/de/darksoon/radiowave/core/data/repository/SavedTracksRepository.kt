@@ -126,6 +126,13 @@ class SavedTracksRepository @Inject constructor(
         return result
     }
 
+    /** Replaces the whole list with the songs of a backup; [SavedTracksBackup.MergeResult.notAdded] did not fit. */
+    suspend fun replaceAll(tracks: List<SavedTrack>): SavedTracksBackup.MergeResult {
+        val merged = mergeTracks(emptyList(), tracks, System.currentTimeMillis())
+        change { merged.tracks }
+        return merged.result
+    }
+
     /** [transform] returns the new list, or null to leave everything as it is. */
     private suspend fun change(transform: (List<SavedTrack>) -> List<SavedTrack>?) {
         changes.withLock {

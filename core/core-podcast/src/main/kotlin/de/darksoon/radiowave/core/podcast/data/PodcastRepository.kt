@@ -406,7 +406,7 @@ private fun PodcastEntity.toModel(unplayed: Int) = Podcast(
     autoDownload = autoDownload,
 )
 
-private fun EpisodeWithState.toModel() = Episode(
+internal fun EpisodeWithState.toModel() = Episode(
     id = episode.id,
     podcastId = episode.podcastId,
     guid = episode.guid,

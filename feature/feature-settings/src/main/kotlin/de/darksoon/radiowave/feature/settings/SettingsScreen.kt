@@ -314,6 +314,7 @@ fun SettingsScreen(
     // Podcast list backup; launchers and result toasts live in feature-podcasts.
     val podcastOpmlActions = rememberPodcastOpmlActions()
     val podcastDownloads = rememberPodcastDownloadSettings()
+    val fullBackup = rememberFullBackup()
     val importPlaylistLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -870,6 +871,25 @@ fun SettingsScreen(
             )
         },
         SettingsEntry(
+            key = "full_backup",
+            category = SettingsCategory.PRIVACY,
+            searchTerms = listOf(
+                R.string.settings_backup_title,
+                R.string.settings_backup_subtitle,
+                R.string.settings_backup_create,
+                R.string.settings_backup_restore,
+            ),
+        ) {
+            SettingActionRow(
+                title = stringResource(R.string.settings_backup_title),
+                subtitle = stringResource(R.string.settings_backup_subtitle),
+                actionLabel = stringResource(R.string.settings_backup_create),
+                onActionClick = fullBackup.create,
+                secondaryActionLabel = stringResource(R.string.settings_backup_restore),
+                onSecondaryActionClick = fullBackup.restore,
+            )
+        },
+        SettingsEntry(
             key = "privacy_policy",
             category = SettingsCategory.PRIVACY,
             searchTerms = listOf(R.string.settings_privacy_policy_title, R.string.settings_privacy_policy_subtitle),
@@ -1083,6 +1103,19 @@ fun SettingsScreen(
                     },
                 )
             }
+        },
+        SettingsEntry(
+            key = "podcast_cleanup",
+            category = SettingsCategory.PRIVACY,
+            searchTerms = listOf(
+                R.string.settings_podcast_cleanup_title,
+                R.string.settings_podcast_cleanup_played_title,
+                R.string.settings_podcast_cleanup_keep_title,
+                R.string.settings_podcast_cleanup_size_title,
+                R.string.settings_podcast_cleanup_manual_title,
+            ),
+        ) {
+            PodcastCleanupSettings(podcastDownloads)
         },
         SettingsEntry(
             key = "DATA_1",

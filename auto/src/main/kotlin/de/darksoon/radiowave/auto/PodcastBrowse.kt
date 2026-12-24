@@ -10,27 +10,36 @@ import de.darksoon.radiowave.core.podcast.model.Podcast
  * Shape of the Android Auto "Podcasts" branch and which source a media-button resume plays.
  *
  * Root → "Podcasts" (only with subscriptions) → "Continue listening" (only with started,
- * unfinished episodes) + one entry per podcast → its newest episodes. Episodes are playable
+ * unfinished episodes), "Up next" (only when something is in it) + one entry per podcast → its
+ * newest episodes. Episodes are playable
  * leaves; they play through the podcast player, never through the radio path.
  */
 internal object PodcastBrowse {
 
     const val PODCASTS_ID = "podcasts"
     const val CONTINUE_ID = "podcasts:continue"
+    const val QUEUE_ID = "podcasts:queue"
     const val PODCAST_PREFIX = "podcast:"
     const val EPISODE_PREFIX = "podcast_episode:"
 
     sealed interface Entry {
         data object ContinueListening : Entry
+        data object UpNext : Entry
         data class Show(val podcast: Podcast) : Entry
     }
 
     /** The root lists "Podcasts" only when there is something to open. */
     fun showInRoot(podcasts: List<Podcast>): Boolean = podcasts.isNotEmpty()
 
-    fun podcastsEntries(podcasts: List<Podcast>, inProgress: List<Episode>, maxChildren: Int): List<Entry> {
+    fun podcastsEntries(
+        podcasts: List<Podcast>,
+        inProgress: List<Episode>,
+        maxChildren: Int,
+        hasQueue: Boolean = false,
+    ): List<Entry> {
         val items = mutableListOf<Entry>()
         if (inProgress.isNotEmpty()) items += Entry.ContinueListening
+        if (hasQueue) items += Entry.UpNext
         podcasts.sortedBy { it.title.lowercase() }.mapTo(items) { Entry.Show(it) }
         return items.take(maxChildren)
     }

@@ -9,7 +9,9 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import de.darksoon.radiowave.core.podcast.data.EpisodeQueue
 import de.darksoon.radiowave.core.podcast.data.PodcastRepository
+import de.darksoon.radiowave.core.podcast.db.PodcastBackupDao
 import de.darksoon.radiowave.core.podcast.db.PodcastDao
 import de.darksoon.radiowave.core.podcast.db.PodcastDatabase
 import de.darksoon.radiowave.core.podcast.db.PodcastMigrations
@@ -23,10 +25,13 @@ import de.darksoon.radiowave.core.podcast.discover.PodcastCharts
 import de.darksoon.radiowave.core.podcast.discover.PodcastDiscovery
 import de.darksoon.radiowave.core.podcast.discover.PodcastSignalsStore
 import de.darksoon.radiowave.core.podcast.discover.PodrollPreviewLoader
+import de.darksoon.radiowave.core.podcast.download.CleanupLog
+import de.darksoon.radiowave.core.podcast.download.DownloadCleaner
 import de.darksoon.radiowave.core.podcast.download.DownloadFiles
 import de.darksoon.radiowave.core.podcast.download.DownloadRunner
 import de.darksoon.radiowave.core.podcast.download.DownloadSettings
 import de.darksoon.radiowave.core.podcast.download.EpisodeDownloader
+import de.darksoon.radiowave.core.podcast.download.EpisodeInUse
 import de.darksoon.radiowave.core.podcast.download.PodcastDownloadManager
 import de.darksoon.radiowave.core.podcast.feed.FeedFetcher
 import de.darksoon.radiowave.core.podcast.feed.OkHttpFeedFetcher
@@ -37,6 +42,7 @@ import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
 import javax.inject.Named
+import javax.inject.Provider
 import javax.inject.Singleton
 
 @Module
@@ -55,6 +61,9 @@ object PodcastModule {
 
     @Provides
     fun providePodcastDao(database: PodcastDatabase): PodcastDao = database.podcastDao()
+
+    @Provides
+    fun providePodcastBackupDao(database: PodcastDatabase): PodcastBackupDao = database.podcastBackupDao()
 
     /**
      * Client for feeds, the iTunes directory and episode audio: the app-wide client plus the
@@ -149,6 +158,29 @@ object PodcastModule {
     @Provides
     @Singleton
     fun provideDownloadSettings(@ApplicationContext context: Context): DownloadSettings = DownloadSettings(context)
+
+    @Provides
+    @Singleton
+    fun provideEpisodeQueue(@ApplicationContext context: Context, dao: PodcastDao): EpisodeQueue = EpisodeQueue(context, dao)
+
+    @Provides
+    @Singleton
+    fun provideEpisodeInUse(): EpisodeInUse = EpisodeInUse()
+
+    @Provides
+    @Singleton
+    fun provideCleanupLog(@ApplicationContext context: Context): CleanupLog = CleanupLog(context)
+
+    /** The database only on demand: with all cleanup rules off it stays closed. */
+    @Provides
+    @Singleton
+    fun provideDownloadCleaner(
+        dao: Provider<PodcastDao>,
+        files: DownloadFiles,
+        settings: DownloadSettings,
+        inUse: EpisodeInUse,
+        log: CleanupLog,
+    ): DownloadCleaner = DownloadCleaner({ dao.get() }, files, settings, inUse, log)
 
     @Provides
     @Singleton
