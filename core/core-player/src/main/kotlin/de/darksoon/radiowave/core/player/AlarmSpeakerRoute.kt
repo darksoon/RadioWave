@@ -153,7 +153,7 @@ object AlarmSpeakerRoute {
             .build()
         return runCatching {
             context.getSystemService(AudioManager::class.java)?.getAudioDevicesForAttributes(media)
-        }.getOrNull()?.firstOrNull { it.isSink && it.type != AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+        }.getOrNull()?.firstOrNull { it.type != AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
     }
 
     private fun builtInSpeaker(context: Context): AudioDeviceInfo? =
