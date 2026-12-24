@@ -113,6 +113,10 @@ This roadmap is intended for GitHub and keeps the public product status compact.
 - Favorite folders (e.g. Car, Work, Sleep): filter chips in Favorites, filing via the ⋮ menu or long-press, rename/reorder/delete folders (stations stay favorites); Android Auto lists the folders under Favorites and previous/next stays inside the folder; the backup includes folders (backwards compatible)
 - Voice control "Play <station> on RadioWave" (Google Assistant on the phone, voice command in Android Auto): best match from favorites, history, own stations, then Radio Browser search (name similarity, popularity, country/language); understands "eins live"/"1LIVE", "SWR drei", umlauts and small typos; an empty request resumes the last station, genre requests use tags
 - Opt-in "Preload neighbouring stations": the next/previous station is prepared on Wi-Fi (stream choice, redirects, DNS) so skipping starts faster; never on mobile data, not in battery saver or thermal mode
+- Podcasts as a dedicated area, radio alarm, and sleep timer with custom duration and fade-out
+- New search (1.0.25): steady while typing, forgives typos, combinable filters, qualities grouped
+- Save songs from the notification and Android Auto, choose your music app, export the list (1.0.25)
+- Similar stations, programme reminders and local listening statistics (1.0.25)
 
 ## In Progress
 
@@ -122,7 +126,6 @@ This roadmap is intended for GitHub and keeps the public product status compact.
 
 - Radio timeshift beyond MVP (longer buffer, optional seek/live)
 - Cold start still reads settings once synchronously (`initialSnapshotBlocking`); the read is now pre-warmed off the main thread. Removing the fallback needs a splash-gated first frame, because theme, onboarding and the player's data policy must not start from defaults
-- Sleep timer refinements: custom duration and gentle fade-out
 
 ## Later
 
@@ -131,10 +134,8 @@ This roadmap is intended for GitHub and keeps the public product status compact.
   - Voice-search suggestion chips seeded from local search history (no telemetry)
   - Verify MediaSession state (position, metadata, artwork) survives Android Auto Coolwalk's 2026 swipeable multi-media-card gesture — new car interaction pattern, not yet verified against it
 - Silent-retry reconnect state distinct from the existing manual error+retry banner — auto-retry N times after a longer stream drop (tunnel, WiFi<->cellular handoff) before falling back to asking the user to tap retry; recurring complaint on competing radio apps, framed as "dangerous while driving" since it currently needs the user to reopen the app
-- Podcasts MVP as a dedicated area
 - Android TV / Google TV base (Leanback launcher, D-pad/focus navigation, TV layout MVP)
 - Chromecast expansion
-- Local song bookmarks: save heard titles (metadata with station and time) to a list and share them — optional, deletable, no audio recording
 - More transitions, motion, and shimmer
 - More unit and UI tests
 - Baseline Profiles for cold-start performance
@@ -146,13 +147,7 @@ This roadmap is intended for GitHub and keeps the public product status compact.
 - Wear OS companion:
   - remote/companion use case rather than full radio client
   - focus on play/pause, favorites, recents, and player status
-- Separate podcast source:
-  - Radio Browser is station-focused, not episode-focused
-  - podcasts likely need a dedicated provider
 - Optional volume slider in addition to mute
-- Local-only listening stats (on-device only, no server) — fits the privacy-first positioning better than the account-gated insights competitors offer
-- "Similar stations" / discover row using Radio Browser tag/country/language metadata — no tracking or account needed, unlike most competitors' recommendation features
-- Alarm-clock / wake-to-radio — table stakes on some competing apps, currently absent
 - Note: offline stream recording was considered and explicitly rejected as a feature — stream recording rights vary by station license, treating it as a legal risk rather than a privacy one
 
 ## Note
