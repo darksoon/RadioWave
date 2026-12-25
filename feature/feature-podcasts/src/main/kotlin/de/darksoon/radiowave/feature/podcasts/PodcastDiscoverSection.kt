@@ -50,6 +50,7 @@ import de.darksoon.radiowave.core.ui.theme.CardCaptionStyle
 import de.darksoon.radiowave.core.ui.theme.SectionTitleStyle
 
 private val CardWidth = 128.dp
+private val CardTextInset = 4.dp
 private val RowPadding = PaddingValues(horizontal = 16.dp)
 
 /**
@@ -233,7 +234,7 @@ private fun ChartRow(
 }
 
 @Composable
-private fun DiscoverCard(
+internal fun DiscoverCard(
     title: String,
     subtitle: String?,
     artworkUrl: String?,
@@ -249,7 +250,9 @@ private fun DiscoverCard(
             .clickable(onClickLabel = clickLabel, onClick = onClick)
             .semantics(mergeDescendants = true) {
                 if (isFollowed) stateDescription = following
-            },
+            }
+            // With CardTextInset: the round corner must not cut into the last line of text.
+            .padding(bottom = 8.dp),
     ) {
         Box {
             PodcastArtwork(url = artworkUrl, contentDescription = null, size = CardWidth, cornerRadius = 16.dp)
@@ -280,6 +283,7 @@ private fun DiscoverCard(
             maxLines = 2,
             minLines = 2,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = CardTextInset),
         )
         Text(
             text = subtitle.orEmpty(),
@@ -287,6 +291,7 @@ private fun DiscoverCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = CardTextInset),
         )
     }
 }

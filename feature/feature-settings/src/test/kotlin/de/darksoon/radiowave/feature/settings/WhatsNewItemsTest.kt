@@ -8,31 +8,39 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WhatsNewItemsTest {
-    private val earlier = setOf(
-        R.string.whats_new_podcasts_title,
-        R.string.whats_new_alarm_title,
-        R.string.whats_new_voice_title,
-    )
-
     private fun titles(from: String?) = whatsNewItems(AppVersion.parse(from)).map { it.titleRes }
 
     @Test fun `every selection has four to six different points`() {
-        listOf(null, "0.0", "1.0.20", "1.0.23", "1.0.24", "1.0.25", "9.0.0").forEach { from ->
+        listOf(null, "0.0", "1.0.20", "1.0.23", "1.0.24", "1.0.25", "1.1.0", "9.0.0").forEach { from ->
             val titles = titles(from)
             assertTrue("$from: ${titles.size}", titles.size in 4..6)
             assertEquals(titles.distinct(), titles)
         }
     }
 
-    @Test fun `podcasts, alarm and voice search only for those coming from 1_0_23 or older`() {
-        assertTrue(titles("0.0").containsAll(earlier))
-        assertTrue(titles("1.0.23").containsAll(earlier))
-        assertTrue(titles("1.0.24").none { it in earlier })
-        assertTrue(titles(null).none { it in earlier })
+    private val newest = listOf(
+        R.string.whats_new_home_title,
+        R.string.whats_new_rewind_title,
+        R.string.whats_new_up_next_title,
+        R.string.whats_new_backup_title,
+        R.string.whats_new_cleanup_title,
+    )
+
+    @Test fun `someone up to date sees everything of 1_1_0`() {
+        assertEquals(newest, titles("1.0.25"))
+        assertEquals(newest, titles(null))
+        assertEquals(newest, titles("1.1.0"))
+    }
+
+    @Test fun `someone who skipped versions also sees the latest points of those`() {
+        val skipped = listOf(R.string.whats_new_search_title, R.string.whats_new_reminders_title, R.string.whats_new_songs_title)
+        assertEquals(newest.take(3) + skipped, titles("1.0.24"))
+        assertEquals(newest.take(3) + skipped, titles("1.0.23"))
     }
 
     @Test fun `appears by itself only when there is something new`() {
-        assertTrue(hasWhatsNewSince(AppVersion.parse("1.0.24")))
+        assertTrue(hasWhatsNewSince(AppVersion.parse("1.0.25")))
+        assertFalse(hasWhatsNewSince(AppVersion.parse("1.1.0")))
         assertFalse(hasWhatsNewSince(AppVersion.parse("9.0.0")))
         assertFalse(hasWhatsNewSince(null))
     }

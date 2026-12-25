@@ -11,4 +11,10 @@ android {
 dependencies {
     implementation(project(":core:core-podcast"))
     implementation(project(":core:core-model"))
+
+    testImplementation(libs.junit)
+    // Compose UI tests on the JVM (Robolectric), run with the other unit tests.
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.ui.test.junit4)
 }

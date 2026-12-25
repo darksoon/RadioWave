@@ -418,6 +418,16 @@
     <string name="whats_new_title">New in this version</string>
     <string name="whats_new_close">Got it</string>
     <string name="whats_new_again_hint">You can read this again anytime: Settings → About &amp; support.</string>
+    <string name="whats_new_home_title">New home screen</string>
+    <string name="whats_new_home_text">What you play often, podcasts, favorites and your next alarm at a glance.</string>
+    <string name="whats_new_rewind_title">Rewind the radio</string>
+    <string name="whats_new_rewind_text">Go back up to 60 minutes in the running program. Turn it on under Settings → Playback.</string>
+    <string name="whats_new_up_next_title">Podcasts: Up next</string>
+    <string name="whats_new_up_next_text">Line up episodes with ⋮ and they play one after the other.</string>
+    <string name="whats_new_backup_title">Full backup</string>
+    <string name="whats_new_backup_text">Save and restore everything in one file: favorites, podcasts, alarm, settings.</string>
+    <string name="whats_new_cleanup_title">Tidy up downloads</string>
+    <string name="whats_new_cleanup_text">If you like, podcast downloads are deleted after listening or above a storage limit.</string>
     <string name="whats_new_search_title">Better search</string>
     <string name="whats_new_search_text">Finds stations despite typos, stays calm while you type, and filters by country and genre.</string>
     <string name="whats_new_reminders_title">Program reminders</string>

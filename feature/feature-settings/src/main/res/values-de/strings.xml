@@ -418,6 +418,16 @@
     <string name="whats_new_title">Neu in dieser Version</string>
     <string name="whats_new_close">Alles klar</string>
     <string name="whats_new_again_hint">Jederzeit wieder zu finden: Einstellungen → Über RadioWave &amp; Support.</string>
+    <string name="whats_new_home_title">Neue Startseite</string>
+    <string name="whats_new_home_text">Häufig Gehörtes, Podcasts, Favoriten und dein nächster Wecker auf einen Blick.</string>
+    <string name="whats_new_rewind_title">Radio zurückspulen</string>
+    <string name="whats_new_rewind_text">Bis zu 60 Minuten zurück im laufenden Programm. Einschalten unter Einstellungen → Wiedergabe.</string>
+    <string name="whats_new_up_next_title">Podcasts: Als Nächstes</string>
+    <string name="whats_new_up_next_text">Folgen über ⋮ einreihen, dann geht es von selbst weiter.</string>
+    <string name="whats_new_backup_title">Gesamtsicherung</string>
+    <string name="whats_new_backup_text">Alles in einer Datei sichern und wiederherstellen: Favoriten, Podcasts, Wecker, Einstellungen.</string>
+    <string name="whats_new_cleanup_title">Downloads aufräumen</string>
+    <string name="whats_new_cleanup_text">Podcast-Downloads auf Wunsch nach dem Hören oder ab einer Speichergrenze löschen.</string>
     <string name="whats_new_search_title">Bessere Suche</string>
     <string name="whats_new_search_text">Findet Sender auch bei Tippfehlern, bleibt beim Tippen ruhig und filtert nach Land und Genre.</string>
     <string name="whats_new_reminders_title">Erinnerung an Sendungen</string>

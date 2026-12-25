@@ -12,12 +12,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Podcasts
+import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
@@ -51,6 +56,16 @@ internal class WhatsNewItem(
  * versions sees fewer points of the newest one ([WhatsNewPolicy.select]).
  */
 internal val WHATS_NEW_ITEMS: List<WhatsNewItem> = listOf(
+    WhatsNewItem("1.1.0", Icons.Filled.Home, R.string.whats_new_home_title, R.string.whats_new_home_text),
+    WhatsNewItem("1.1.0", Icons.Filled.Replay10, R.string.whats_new_rewind_title, R.string.whats_new_rewind_text),
+    WhatsNewItem(
+        "1.1.0",
+        Icons.AutoMirrored.Filled.QueueMusic,
+        R.string.whats_new_up_next_title,
+        R.string.whats_new_up_next_text,
+    ),
+    WhatsNewItem("1.1.0", Icons.Filled.Save, R.string.whats_new_backup_title, R.string.whats_new_backup_text),
+    WhatsNewItem("1.1.0", Icons.Filled.CleaningServices, R.string.whats_new_cleanup_title, R.string.whats_new_cleanup_text),
     WhatsNewItem("1.0.25", Icons.Filled.Search, R.string.whats_new_search_title, R.string.whats_new_search_text),
     WhatsNewItem(
         "1.0.25",

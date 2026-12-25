@@ -327,7 +327,8 @@ private fun FavoriteCircle(station: Station, isActive: Boolean, onClick: () -> U
             .clip(RoundedCornerShape(16.dp))
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { if (isActive) stateDescription = nowPlaying }
-            .padding(4.dp),
+            // A bit more below: a long name must not reach into the round corners.
+            .padding(start = 4.dp, top = 4.dp, end = 4.dp, bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(contentAlignment = Alignment.BottomEnd) {
