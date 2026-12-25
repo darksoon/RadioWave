@@ -16,6 +16,13 @@ interface RecentDao {
     @Query("SELECT * FROM recent_stations ORDER BY lastPlayedAt DESC LIMIT :limit")
     fun getRecent(limit: Int = 50): Flow<List<RecentEntity>>
 
+    /** Started at least [minPlays] times and heard since [sinceMs], most often started first. */
+    @Query(
+        "SELECT * FROM recent_stations WHERE playCount >= :minPlays AND lastPlayedAt >= :sinceMs " +
+            "ORDER BY playCount DESC, lastPlayedAt DESC LIMIT :limit",
+    )
+    fun getFrequent(minPlays: Int, sinceMs: Long, limit: Int): Flow<List<RecentEntity>>
+
     @Query("SELECT * FROM recent_stations WHERE stationUuid = :uuid LIMIT 1")
     suspend fun getByUuid(uuid: String): RecentEntity?
 

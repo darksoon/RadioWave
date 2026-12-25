@@ -2,28 +2,32 @@
 
 package de.darksoon.radiowave.core.data.repository
 
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
+import de.darksoon.radiowave.core.data.locale.WeekStart
 import de.darksoon.radiowave.core.database.dao.ListeningStatsDao
 import de.darksoon.radiowave.core.database.entity.ListeningDayEntity
 import de.darksoon.radiowave.core.database.entity.ListeningSongEntity
+import de.darksoon.radiowave.core.model.AppSettings
 import de.darksoon.radiowave.core.model.ListeningBatch
 import de.darksoon.radiowave.core.model.ListeningPeriod
 import de.darksoon.radiowave.core.model.ListeningStats
 import de.darksoon.radiowave.core.model.TitleStabilizer
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.util.Locale
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.time.DayOfWeek
-import java.time.LocalDate
-import java.time.temporal.WeekFields
-import java.util.Locale
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /** Where the player module hands over what was listened to. */
 interface ListeningStatsSink {
@@ -49,11 +53,24 @@ class ListeningStatsRepository internal constructor(
     private val dao: ListeningStatsDao,
     private val settingsRepository: SettingsRepository,
     private val today: () -> LocalDate,
-    private val firstDayOfWeek: () -> DayOfWeek,
+    /** For the app language in the settings. */
+    private val firstDayOfWeek: (appLanguage: String) -> DayOfWeek,
 ) : ListeningStatsSink {
     @Inject
-    constructor(dao: ListeningStatsDao, settingsRepository: SettingsRepository) :
-        this(dao, settingsRepository, LocalDate::now, { WeekFields.of(Locale.getDefault()).firstDayOfWeek })
+    constructor(
+        dao: ListeningStatsDao,
+        settingsRepository: SettingsRepository,
+        @ApplicationContext context: Context,
+    ) : this(
+        dao,
+        settingsRepository,
+        LocalDate::now,
+        { language ->
+            // Not only the default locale: before Android 13 it stays the phone's language.
+            val locale = if (language == AppSettings.LANGUAGE_SYSTEM) Locale.getDefault() else Locale.forLanguageTag(language)
+            WeekStart.firstDay(context, locale)
+        },
+    )
 
     private val writeLock = Mutex()
     private val _clearCount = MutableStateFlow(0)
@@ -94,8 +111,11 @@ class ListeningStatsRepository internal constructor(
     }
 
     /** Statistics of the calendar [period] that contains today. */
-    fun observe(period: ListeningPeriod): Flow<ListeningStats> {
-        val days = period.dayRange(today(), firstDayOfWeek())
+    fun observe(period: ListeningPeriod): Flow<ListeningStats> =
+        settingsRepository.data.map { it.appLanguage }.distinctUntilChanged()
+            .flatMapLatest { language -> observeDays(period.dayRange(today(), firstDayOfWeek(language))) }
+
+    private fun observeDays(days: LongRange): Flow<ListeningStats> {
         return combine(
             dao.observeDayTotals(days.first, days.last),
             dao.observeTopStations(days.first, days.last, TOP_COUNT),

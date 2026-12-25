@@ -12,6 +12,8 @@ object AppSettings {
     const val KEY_PAUSE_FOR_NAVIGATION = "pause_for_navigation"
     const val KEY_HOME_GENRES = "home_genres"
     const val KEY_HOME_START_GENRE = "home_start_genre"
+    const val KEY_HOME_SHOW_FREQUENT = "home_show_frequent"
+    const val KEY_HOME_SHOW_PODCASTS = "home_show_podcasts"
     const val KEY_HOME_SHOW_RECENT = "home_show_recent"
     const val KEY_HOME_SHOW_DISCOVER = "home_show_discover"
 

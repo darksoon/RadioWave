@@ -66,11 +66,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import de.darksoon.radiowave.core.data.locale.WeekStart
 import de.darksoon.radiowave.core.model.ListeningPeriod
 import de.darksoon.radiowave.core.model.ListeningStats
 import java.time.DayOfWeek
 import java.time.format.TextStyle
-import java.time.temporal.WeekFields
 
 const val LISTENING_STATS_ROUTE = "listening_stats"
 
@@ -354,10 +354,8 @@ private fun Total(totalMs: Long) {
 private fun WeekdayChart(weekdayMs: Map<DayOfWeek, Long>) {
     val resources = LocalResources.current
     val locale = LocalConfiguration.current.locales[0]
-    val days = remember(locale) {
-        val first = WeekFields.of(locale).firstDayOfWeek
-        List(DayOfWeek.entries.size) { first.plus(it.toLong()) }
-    }
+    val context = LocalContext.current
+    val days = remember(context, locale) { WeekStart.weekDays(context, locale) }
     val highest = days.maxBy { weekdayMs[it] ?: 0L }
     val maxMs = (weekdayMs[highest] ?: 0L).coerceAtLeast(1L)
     var tapped by rememberSaveable { mutableStateOf<DayOfWeek?>(null) }

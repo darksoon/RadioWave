@@ -6,9 +6,15 @@ import de.darksoon.radiowave.core.model.Station
 
 data class HomeUiState(
     val recentStations: List<Station> = emptyList(),
+    /** The first favorites in the user's order. */
     val favoriteStations: List<Station> = emptyList(),
     val topStations: List<Station> = emptyList(),
+    /** History and favorites were read; they don't wait for the station directory. */
+    val isLocalReady: Boolean = false,
+    /** The top stations are being loaded. */
     val isLoading: Boolean = false,
+    /** [isLoading] because the user pulled to refresh or tapped "Try again". */
+    val isRefreshing: Boolean = false,
     val hasError: Boolean = false,
 )
 

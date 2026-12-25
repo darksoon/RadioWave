@@ -52,6 +52,22 @@ data class Episode(
         }
 }
 
+/** An episode in a list across all followed podcasts (Home), without description and chapters. */
+data class EpisodeTeaser(
+    val id: Long,
+    val podcastId: Long,
+    val title: String,
+    val podcastTitle: String,
+    /** The podcast's cover: the one the library shows, so it is usually stored already. */
+    val artworkUrl: String?,
+    val publishedAtMs: Long?,
+    val durationMs: Long?,
+    val positionMs: Long,
+) {
+    /** What is left to hear, or null without a known duration. */
+    val remainingMs: Long? get() = durationMs?.let { (it - positionMs).coerceAtLeast(0L) }
+}
+
 enum class EpisodeStatus { NEW, IN_PROGRESS, PLAYED }
 
 /** One chapter mark: where it starts, its title and an optional http(s) link. */

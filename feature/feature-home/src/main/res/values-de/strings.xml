@@ -8,10 +8,6 @@
     <string name="home_section_similar_because_earlier">Weil du %1$s gehört hast</string>
     <string name="home_section_similar_because">Weil du %1$s hörst</string>
     <string name="home_favorite_now_playing">Läuft gerade</string>
-    <plurals name="home_favorites_show_all">
-        <item quantity="one">Alle %1$d Favoriten anzeigen</item>
-        <item quantity="other">Alle %1$d Favoriten anzeigen</item>
-    </plurals>
 
     <string name="home_cancel">Abbrechen</string>
     <string name="home_continue_connecting">Verbinde …</string>
@@ -37,4 +33,28 @@
     <string name="home_update_action">Aktualisieren</string>
     <string name="home_update_restart">Jetzt neu starten</string>
     <string name="home_update_dismiss">Für diese Version nicht mehr zeigen</string>
+
+    <string name="home_section_frequent">Häufig gehört</string>
+    <string name="home_section_podcasts">Podcasts</string>
+    <string name="home_favorites_hint">Tippe im Player auf das Herz, dann steht der Sender hier.</string>
+    <string name="home_welcome_title">Schön, dass du da bist</string>
+    <string name="home_welcome_text">Such dir oben einen Sender oder nimm ein Genre. Was du hörst, findest du hier wieder.</string>
+    <string name="home_welcome_podcasts">Podcasts entdecken</string>
+    <string name="home_upcoming_alarm">Nächster Wecker</string>
+    <string name="home_upcoming_reminder">Nächste Erinnerung</string>
+    <string name="home_upcoming_today">Heute, %1$s</string>
+    <string name="home_upcoming_tomorrow">Morgen, %1$s</string>
+    <string name="home_upcoming_titled">%1$s · %2$s</string>
+    <string name="home_alarm_blocked">Kann so nicht klingeln. Tippen zum Prüfen.</string>
+    <string name="home_reminder_blocked">Benachrichtigungen sind aus. Tippen zum Prüfen.</string>
+    <string name="home_episode_new">Neu</string>
+    <string name="home_episode_remaining">Noch %1$s</string>
+    <string name="home_episode_open">Podcast öffnen</string>
+    <string name="home_episode_play">%1$s abspielen</string>
+    <string name="home_episode_pause">%1$s pausieren</string>
+    <string name="home_episode_error_mobile_data">Mobile Daten sind in den Einstellungen aus.</string>
+    <string name="home_episode_error">Die Folge konnte nicht geladen werden.</string>
+    <string name="home_week">Deine Woche: %1$s</string>
+    <string name="home_duration_hours">%1$d Std. %2$d Min.</string>
+    <string name="home_duration_minutes">%1$d Min.</string>
 </resources>

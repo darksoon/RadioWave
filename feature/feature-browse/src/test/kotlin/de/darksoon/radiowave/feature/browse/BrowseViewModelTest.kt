@@ -131,6 +131,7 @@ class BrowseViewModelTest {
 
     private class Recents : RecentRepository {
         override fun getRecentStations(limit: Int): Flow<List<Station>> = flowOf(emptyList())
+        override fun getFrequentStations(sinceMs: Long, limit: Int): Flow<List<Station>> = flowOf(emptyList())
         override suspend fun addRecentStation(station: Station) = Unit
         override suspend fun clearHistory() = Unit
     }

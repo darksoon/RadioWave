@@ -35,7 +35,12 @@ class ListeningStatsRepositoryTest {
     private val dao = FakeListeningStatsDao()
     private val settings = StatsSettings()
     private var today = LocalDate.of(2026, 12, 24) // Thursday
-    private val repository = ListeningStatsRepository(dao, settings, { today }, { DayOfWeek.MONDAY })
+    private val repository = ListeningStatsRepository(
+        dao,
+        settings,
+        { today },
+        { language -> if (language == "en") DayOfWeek.SUNDAY else DayOfWeek.MONDAY },
+    )
 
     private fun batch(day: LocalDate, ms: Long, vararg songs: ListeningBatch.SongDay) =
         ListeningBatch(listOf(ListeningBatch.StationDay(day.toEpochDay(), "s1", "Radio Bob", ms)), songs.toList())
@@ -44,6 +49,16 @@ class ListeningStatsRepositoryTest {
     fun `statistics are off by default`() = runTest {
         assertFalse(AppSettingsState().listeningStatsEnabled)
         assertFalse(repository.enabled.first())
+    }
+
+    @Test
+    fun `the week starts as in the app language`() = runTest {
+        // Sunday before today's Thursday
+        repository.add(batch(today.minusDays(4), 9_000), repository.clearCount.value)
+        settings.data.value = AppSettingsState(appLanguage = "de")
+        assertEquals(0L, repository.observe(ListeningPeriod.WEEK).first().totalMs)
+        settings.data.value = AppSettingsState(appLanguage = "en")
+        assertEquals(9_000L, repository.observe(ListeningPeriod.WEEK).first().totalMs)
     }
 
     @Test

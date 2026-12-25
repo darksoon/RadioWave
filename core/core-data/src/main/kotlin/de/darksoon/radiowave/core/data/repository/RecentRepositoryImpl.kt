@@ -20,11 +20,16 @@ class RecentRepositoryImpl @Inject constructor(
     private val customStationDao: CustomStationDao,
 ) : RecentRepository {
 
-    override fun getRecentStations(limit: Int): Flow<List<Station>> {
+    override fun getRecentStations(limit: Int): Flow<List<Station>> = withCustomStations(recentDao.getRecent(limit))
+
+    override fun getFrequentStations(sinceMs: Long, limit: Int): Flow<List<Station>> =
+        withCustomStations(recentDao.getFrequent(RecentRepository.MIN_FREQUENT_PLAYS, sinceMs, limit))
+
+    private fun withCustomStations(recents: Flow<List<RecentEntity>>): Flow<List<Station>> {
         // Combine recents with all custom stations in a single Flow merge instead of
         // running N suspend queries (one per recent entry) on every emission.
         // This eliminates the N+1 DAO call pattern and reduces DB pressure.
-        return recentDao.getRecent(limit).combine(
+        return recents.combine(
             customStationDao.getAllCustomStations(),
         ) { recentList, customs ->
             val byUuid = customs.associateBy { it.uuid }
