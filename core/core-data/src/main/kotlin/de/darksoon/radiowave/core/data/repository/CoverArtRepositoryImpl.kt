@@ -146,13 +146,13 @@ internal object CoverArtMatcher {
 
     /**
      * Artwork of the best candidate, upscaled to 600px, or null: first a hit with the same
-     * song title, where one of several artists is enough, then any song of the same [artist].
+     * song title, where one of several artists is enough, then any song with all of them.
      */
     fun pickArtworkUrl(artist: String, title: String, results: List<ITunesSearchResult>): String? {
         val sameSong = results.filter { result ->
             titleMatches(title, result.trackName) && artists(artist).any { artistMatches(it, result.artistName) }
         }
-        val sameArtist = results.filter { artistMatches(artist, it.artistName) }
+        val sameArtist = results.filter { result -> artists(artist).all { artistMatches(it, result.artistName) } }
         return (sameSong + sameArtist).asSequence()
             .mapNotNull { it.artworkUrl600 ?: it.artworkUrl100?.replace("100x100", "600x600") }
             .firstOrNull { it.isNotBlank() }
