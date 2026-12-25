@@ -16,7 +16,8 @@ import kotlinx.coroutines.flow.first
  * Implementation of [CoverArtRepository] that uses the iTunes Search API.
  * Includes an in-memory cache to avoid redundant API calls.
  *
- * Privacy: every lookup sends the song's artist and title to Apple. Returns null without
+ * Privacy: every lookup sends the song's artist and title to Apple, plus the country whose
+ * catalogue is searched (from the system language settings). Returns null without
  * any request when the user turned off [AppSettingsState.onlineCoverLookup], so callers
  * (player controller, player screen) need no guard of their own.
  */
@@ -25,12 +26,13 @@ class CoverArtRepositoryImpl internal constructor(
     private val iTunesSearchApi: ITunesSearchApi,
     private val settingsRepository: SettingsRepository,
     private val elapsedRealtimeMs: () -> Long,
+    private val homeCountry: () -> String = { Locale.getDefault().country },
 ) : CoverArtRepository {
 
     @Inject constructor(
         iTunesSearchApi: ITunesSearchApi,
         settingsRepository: SettingsRepository,
-    ) : this(iTunesSearchApi, settingsRepository, SystemClock::elapsedRealtime)
+    ) : this(iTunesSearchApi, settingsRepository, elapsedRealtimeMs = SystemClock::elapsedRealtime)
 
     /** [artworkUrl] null = iTunes answered but had no matching artwork ("no match"). */
     private class CacheEntry(val artworkUrl: String?, val storedAtMs: Long)
@@ -54,6 +56,9 @@ class CoverArtRepositoryImpl internal constructor(
 
         // A few candidates so a wrong-artist first hit doesn't win by default.
         const val SEARCH_RESULT_LIMIT = 5
+
+        // Largest catalogue, and the store every country without its own one falls back to.
+        const val FALLBACK_COUNTRY = "US"
     }
 
     override suspend fun fetchCoverArt(artist: String?, title: String?): String? {
@@ -74,24 +79,37 @@ class CoverArtRepositoryImpl internal constructor(
             }
         }
 
-        val response = try {
-            iTunesSearchApi.search(
-                term = "${artist.trim()} ${title.trim()}",
-                limit = SEARCH_RESULT_LIMIT,
-            )
-        } catch (e: CancellationException) {
-            // Song/station changed while the lookup ran — not an answer about this song.
-            throw e
-        } catch (e: Exception) {
-            // Offline, timeout, HTTP or parse error: not cached, so the next play retries.
-            return null
+        val term = CoverArtMatcher.searchTerm(artist, title)
+        var artworkUrl: String? = null
+        var answered = false
+        for (country in searchCountries()) {
+            val response = try {
+                iTunesSearchApi.search(term = term, limit = SEARCH_RESULT_LIMIT, country = country)
+            } catch (e: CancellationException) {
+                // Song/station changed while the lookup ran — not an answer about this song.
+                throw e
+            } catch (e: Exception) {
+                // Offline, timeout, parse error, or a country without a store.
+                answered = false
+                continue
+            }
+            answered = true
+            artworkUrl = CoverArtMatcher.pickArtworkUrl(artist, title, response.results)
+            if (artworkUrl != null) break
         }
+        // Without an answer from the last catalogue nothing is cached, so the next play retries.
+        if (!answered) return null
 
-        val artworkUrl = CoverArtMatcher.pickArtworkUrl(artist, response.results)
         synchronized(cacheLock) {
             cache[cacheKey] = CacheEntry(artworkUrl, elapsedRealtimeMs())
         }
         return artworkUrl
+    }
+
+    /** Many songs are only in the listener's own catalogue, so that one comes first. */
+    private fun searchCountries(): List<String> {
+        val home = homeCountry().uppercase(Locale.ROOT).takeIf { code -> code.length == 2 && code.all { it in 'A'..'Z' } }
+        return listOfNotNull(home, FALLBACK_COUNTRY).distinct()
     }
 
     override fun clearCache() {
@@ -114,12 +132,47 @@ internal object CoverArtMatcher {
     // Featured artists: "A feat. B", "A ft B", "A (featuring B)" -> "A".
     private val featuredArtists = Regex("[(\\[]?\\s*\\b(feat|ft|featuring)\\b.*$", RegexOption.IGNORE_CASE)
 
-    /** First candidate by [artist] that carries artwork, upscaled to 600px, or null. */
-    fun pickArtworkUrl(artist: String, results: List<ITunesSearchResult>): String? =
-        results.asSequence()
-            .filter { artistMatches(artist, it.artistName) }
+    // Between several artists: "A x B", "A vs. B", "A & B", "A, B".
+    private val artistSeparators = Regex("\\s+(?:x|vs\\.?)\\s+|\\s*[&,;+]\\s*", RegexOption.IGNORE_CASE)
+    // "(Extended Mix)", "[Radio Edit]"
+    private val bracketed = Regex("\\s*[(\\[][^)\\]]*[)\\]]")
+
+    /**
+     * iTunes needs every word to match, so an "x" between two artists or a mix name the
+     * catalogue does not carry would hide the song.
+     */
+    fun searchTerm(artist: String, title: String): String =
+        (artists(artist) + plainTitle(title)).joinToString(" ")
+
+    /**
+     * Artwork of the best candidate, upscaled to 600px, or null: first a hit with the same
+     * song title, where one of several artists is enough, then any song of the same [artist].
+     */
+    fun pickArtworkUrl(artist: String, title: String, results: List<ITunesSearchResult>): String? {
+        val sameSong = results.filter { result ->
+            titleMatches(title, result.trackName) && artists(artist).any { artistMatches(it, result.artistName) }
+        }
+        val sameArtist = results.filter { artistMatches(artist, it.artistName) }
+        return (sameSong + sameArtist).asSequence()
             .mapNotNull { it.artworkUrl600 ?: it.artworkUrl100?.replace("100x100", "600x600") }
             .firstOrNull { it.isNotBlank() }
+    }
+
+    private fun artists(artist: String): List<String> =
+        artist.replace(featuredArtists, "").split(artistSeparators).map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .ifEmpty { listOf(artist.trim()) }
+
+    private fun plainTitle(title: String): String =
+        title.replace(bracketed, "").trim().ifEmpty { title.trim() }
+
+    private fun titleMatches(queryTitle: String, resultTitle: String?): Boolean {
+        if (resultTitle.isNullOrBlank()) return false
+        val query = normalize(plainTitle(queryTitle))
+        val result = normalize(plainTitle(resultTitle))
+        return query.isNotEmpty() && result.isNotEmpty() &&
+            (query == result || " $result ".contains(" $query ") || " $query ".contains(" $result "))
+    }
 
     /**
      * Case/diacritics/punctuation-insensitive; featured artists are ignored on both sides;

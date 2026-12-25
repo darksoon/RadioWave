@@ -22,6 +22,7 @@ All notable changes to this project will be documented in this file.
 - “New in this version”: a short overview once after an update, and anytime under Settings → About & support, “What's new?”.
 
 ### Changed
+- Song covers: found more often. The search looks in the catalogue of your country first (taken from the language settings) and then in the US one, and several artists (“A x B”) or mix names no longer hide a song.
 - The APK on GitHub is the GitHub edition of the app again (since 1.0.2 it was the Play edition). It has the same signature and installs over the existing one.
 - Search with the locally stored directory: genre and country now cover the whole directory instead of a random part of it, popular stations and those of your country come first, and a cut off list says so (“Over 200 stations”).
 - Search: sorting by country uses the country names in the app language.
