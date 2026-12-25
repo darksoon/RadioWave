@@ -94,9 +94,14 @@ internal fun rememberFullBackup(viewModel: FullBackupViewModel = hiltViewModel()
             onDismiss = viewModel::dismiss,
         )
         is FullBackupUiState.Finished -> FinishedDialog(current, onDismiss = viewModel::dismiss)
-        is FullBackupUiState.Message -> LaunchedEffect(current) {
-            Toast.makeText(context, resources.getString(current.text), Toast.LENGTH_LONG).show()
-            viewModel.dismiss()
+        is FullBackupUiState.Message -> if (current.text == R.string.settings_backup_created) {
+            LaunchedEffect(current) {
+                Toast.makeText(context, resources.getString(current.text), Toast.LENGTH_SHORT).show()
+                viewModel.dismiss()
+            }
+        } else {
+            // Not a toast: Android cuts those off after two lines, together with the advice.
+            MessageDialog(current.text, onDismiss = viewModel::dismiss)
         }
     }
     return FullBackupActions(
@@ -107,6 +112,18 @@ internal fun rememberFullBackup(viewModel: FullBackupViewModel = hiltViewModel()
         },
         // Broad filter: many file apps know no type for .json and would grey the file out.
         restore = { openLauncher.launch(arrayOf("*/*")) },
+    )
+}
+
+@Composable
+internal fun MessageDialog(@StringRes text: Int, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_backup_title)) },
+        text = { Text(stringResource(text)) },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.settings_ok)) }
+        },
     )
 }
 
