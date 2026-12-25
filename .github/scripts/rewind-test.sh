@@ -21,6 +21,8 @@ adb root >/dev/null 2>&1 || true
 sleep 3
 adb wait-for-device
 adb uninstall "$P" >/dev/null 2>&1 || true
+# The other tests crash the app on purpose.
+adb logcat -b crash -c
 adb install "$APK" >/dev/null || { echo "::error::install of the debug app failed"; exit 1; }
 adb shell pm grant "$P" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
 
@@ -93,9 +95,10 @@ adb shell dumpsys media_session | grep -A40 "$P" | grep -oE 'state=(PLAYING|PAUS
 
 echo "== network loss while 30 s back" | tee -a "$LOG"
 ( sleep 4; ctl down >/dev/null; sleep 12; ctl up >/dev/null ) &
-steps "watch:40000,state:afterloss" 70
+# Long enough to hear what came after the gap as well.
+steps "watch:52000,state:afterloss" 80
 between "$(echo "$RESULT" | sed -n 's/.*watched silentMs=\([0-9]*\).*/\1/p')" 0 300; check $? "no interruption"
-between "$(field afterloss behindMs)" 26000 46000; check $? "still behind live ($(field afterloss behindMs) ms)"
+between "$(field afterloss behindMs)" 28000 33500; check $? "still behind live ($(field afterloss behindMs) ms)"
 
 echo "== song, live, pause" | tee -a "$LOG"
 steps "firstsong,wait:3000,state:song,live,wait:4000,state:live2,toggle,wait:20000,state:paused,toggle,wait:3000,state:resumed,wait:40000,state:caughtup" 110

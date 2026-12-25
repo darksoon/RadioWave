@@ -38,15 +38,27 @@ class LiveTrackerTest {
     }
 
     @Test
-    fun `catching up or crossing the gap is live again`() {
+    fun `catching up or crossing the gap of a pause is live again`() {
         tracker.update(12_000L, paused = false)
         tracker.leaveLive()
         assertEquals(0L, tracker.update(12_500L, paused = false))
         assertTrue(tracker.isLive)
 
-        tracker.leaveLive()
+        // Behind because of a pause, not by going back.
+        tracker.update(60_000L, paused = true)
+        assertFalse(tracker.isLive)
         assertEquals(0L, tracker.update(17_000L, paused = false, afterGap = true))
         assertTrue(tracker.isLive)
         assertEquals(17_000L, tracker.liveDelayMs)
+    }
+
+    @Test
+    fun `a gap makes nobody live who went back on purpose`() {
+        tracker.update(6_000L, paused = false)
+        tracker.leaveLive()
+        // The connection was lost and came back while the user listened 24 s further back.
+        assertEquals(24_000L, tracker.update(30_000L, paused = false, afterGap = true))
+        assertFalse(tracker.isLive)
+        assertEquals(6_000L, tracker.liveDelayMs)
     }
 }

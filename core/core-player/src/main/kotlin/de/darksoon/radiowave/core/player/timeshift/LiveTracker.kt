@@ -12,6 +12,9 @@ internal class LiveTracker {
     var isLive = true
         private set
 
+    /** The user went back on purpose, so only catching up or [goLive] ends it. */
+    private var isRewound = false
+
     /** Delay between the broadcast and the audible moment when live. */
     var liveDelayMs = 0L
         private set
@@ -19,7 +22,8 @@ internal class LiveTracker {
     /**
      * @param delayMs time since the audible moment was on air
      * @param paused the user does not want playback right now
-     * @param afterGap the audible moment is the first audio after a gap (nothing newer was missed)
+     * @param afterGap the audible moment is the first audio after a gap. After a pause that is the
+     * live stream again; for somebody who went back it is just as far behind as before.
      * @return how far behind live the audible moment is; 0 when live
      */
     fun update(delayMs: Long, paused: Boolean, afterGap: Boolean = false): Long {
@@ -31,7 +35,7 @@ internal class LiveTracker {
             }
             if (behindMs <= SHORT_PAUSE_MS) return 0L
             isLive = false
-        } else if (!paused && (behindMs < CAUGHT_UP_MS || afterGap)) {
+        } else if (!paused && (behindMs < CAUGHT_UP_MS || (afterGap && !isRewound))) {
             goLive()
             liveDelayMs = delayMs
             return 0L
@@ -41,10 +45,12 @@ internal class LiveTracker {
 
     fun leaveLive() {
         isLive = false
+        isRewound = true
     }
 
     fun goLive() {
         isLive = true
+        isRewound = false
     }
 
     private companion object {
