@@ -1957,6 +1957,8 @@ class PlayerControllerImpl @Inject constructor(
                 holdsAudioFocus = false
                 pausePlaybackForAudioFocus(resumeWhenFocusReturns = false)
                 abandonAudioFocus()
+                // A start that waited for the focus is off now.
+                _playerState.update { it.copy(isLoading = false, isBuffering = false) }
             }
 
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
@@ -2026,7 +2028,8 @@ class PlayerControllerImpl @Inject constructor(
         val shouldResume = resumeWhenFocusReturns &&
             !userPausedPlayback &&
             _playerState.value.currentStation != null &&
-            (player.isPlaying || player.playWhenReady)
+            // The last one: waiting already, e.g. the call that rang is answered now.
+            (player.isPlaying || player.playWhenReady || shouldResumeAfterAudioFocusGain)
         cancelNetworkRetry()
         reconnectJob?.cancel()
         bufferingWatchdogJob?.cancel()
@@ -2341,6 +2344,7 @@ class PlayerControllerImpl @Inject constructor(
         if (station.uuid != alarmSoundStationUuid) tryLeaveAlarmSound()
         val focus = requestAudioFocus()
         if (focus == AudioFocusResult.FAILED) {
+            exoPlayer?.let { holdStationPaused(it, station) }
             _playerState.update {
                 it.copy(
                     currentStation = station,
@@ -2385,10 +2389,30 @@ class PlayerControllerImpl @Inject constructor(
             // starts the stream once the grant arrives. Keeps the UI in "loading"
             // rather than flipping to an error the user has to recover from manually.
             shouldResumeAfterAudioFocusGain = true
+            holdStationPaused(player, station)
             return
         }
 
         restartStream(player, station)
+    }
+
+    /**
+     * [station] was chosen but may not sound yet (phone call). A player still holding the
+     * previous one gets the new stream, paused: whatever resumes it later (focus, notification,
+     * car, app) would otherwise play the old station under the new name. It stays prepared, so
+     * Media3 keeps the notification and the foreground service through the call.
+     */
+    private fun holdStationPaused(player: ExoPlayer, station: Station) {
+        if (player.mediaItemCount == 0) return
+        player.pause()
+        val mediaItem = createMediaItemOrNull(station)
+        if (mediaItem != null) {
+            player.setMediaItem(mediaItem)
+        } else {
+            // Unusable address: the resume reports it.
+            markInternalRestart()
+            player.stop()
+        }
     }
 
     private fun persistLastStation(station: Station) {
