@@ -29,7 +29,10 @@ import java.util.concurrent.atomic.AtomicReference
  * away, stations are tapped without success, the network returns. From then on every tap has to
  * start its station.
  *
- * Instrumentation arguments: `offlineS` (length of the dead spot), `tapOffline` (tap meanwhile).
+ * Instrumentation arguments: `offlineS` (length of the dead spot), `tapOffline` (tap meanwhile),
+ * `mode`: `off` (no network at all), `blackhole` (the caller drops RadioWave's packets between the
+ * two "--- network" log lines, Android still sees a working network) or `car` (the network stays,
+ * the connection to the car is lost and comes back).
  */
 @RunWith(AndroidJUnit4::class)
 class AutoNetworkReturnTest {
@@ -38,6 +41,7 @@ class AutoNetworkReturnTest {
     private val args = InstrumentationRegistry.getArguments()
     private val offlineS = args.getString("offlineS")?.toLong() ?: 60L
     private val tapOffline = args.getString("tapOffline")?.toBoolean() ?: true
+    private val mode = args.getString("mode") ?: "off"
     private val mainHandler = Handler(Looper.getMainLooper())
     private val started = SystemClock.elapsedRealtime()
 
@@ -48,8 +52,8 @@ class AutoNetworkReturnTest {
     fun stationsStartAfterTheNetworkReturned() {
         network(true)
         shell("am force-stop $TARGET_PACKAGE")
-        val browser = connect()
-        val controller = onMain { MediaControllerCompat(context, browser.sessionToken) }
+        var browser = connect()
+        var controller = onMain { MediaControllerCompat(context, browser.sessionToken) }
         onMain { controller.registerCallback(logger) }
         val stations = playableStations(browser)
         assertTrue("needs stations, got $stations", stations.size >= MIN_STATIONS)
@@ -57,17 +61,23 @@ class AutoNetworkReturnTest {
         val working = stations.take(MAX_TRIES).filter { play(controller, it) }.take(MIN_STATIONS)
         assertTrue("needs $MIN_STATIONS working stations, got $working", working.size == MIN_STATIONS)
 
-        log("--- network off for $offlineS s")
-        network(false)
+        log("--- network off for $offlineS s, mode $mode")
+        if (mode == "off") network(false)
+        if (mode == "car") onMain { browser.disconnect() }
         val offlineUntil = SystemClock.elapsedRealtime() + offlineS * 1_000
         var next = 0
         while (SystemClock.elapsedRealtime() < offlineUntil) {
             SystemClock.sleep(OFFLINE_TAP_INTERVAL_MS)
-            if (tapOffline) tap(controller, working[next++ % working.size])
+            if (tapOffline && mode != "car") tap(controller, working[next++ % working.size])
         }
         log("--- network on")
-        network(true)
-        SystemClock.sleep(NETWORK_SETTLE_MS)
+        if (mode == "off") network(true)
+        if (mode == "car") {
+            browser = connect()
+            controller = onMain { MediaControllerCompat(context, browser.sessionToken) }
+            onMain { controller.registerCallback(logger) }
+        }
+        SystemClock.sleep(if (mode == "car") 1_000 else NETWORK_SETTLE_MS)
         val failed = (working + working).filterNot { play(controller, it) }
         log("--- done, not started: $failed")
         onMain { controller.transportControls.stop(); browser.disconnect() }

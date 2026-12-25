@@ -2459,7 +2459,7 @@ class RadioWaveAutoService : MediaLibraryService() {
 
     /** True if [controller] belongs to an Android Auto / Automotive package. */
     private fun isAutomotiveController(controller: MediaSession.ControllerInfo): Boolean {
-        return controller.packageName in AUTOMOTIVE_CONTROLLER_PACKAGES
+        return controller.packageName in AUTOMOTIVE_CONTROLLER_PACKAGES || controller.packageName == testControllerPackage
     }
 
     /**
