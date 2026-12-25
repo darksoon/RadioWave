@@ -75,6 +75,7 @@ fun PodcastDetailScreen(
     val podcast by viewModel.podcast.collectAsStateWithLifecycle()
     val episodes by viewModel.episodes.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+    val queuedIds by viewModel.queuedIds.collectAsStateWithLifecycle()
     val playback by playbackViewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val resources = LocalResources.current
@@ -164,6 +165,10 @@ fun PodcastDetailScreen(
                             onSetPlayed = { played -> viewModel.setPlayed(episode.id, played) },
                             onDownload = { viewModel.download(episode.id) },
                             onDeleteDownload = { viewModel.deleteDownload(episode.id) },
+                            isQueued = episode.id in queuedIds,
+                            onPlayNext = { viewModel.playNext(episode.id) },
+                            onPlayLast = { viewModel.playLast(episode.id) },
+                            onRemoveFromQueue = { viewModel.removeFromQueue(episode.id) },
                         )
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     }
@@ -255,6 +260,10 @@ private fun EpisodeRow(
     onSetPlayed: (Boolean) -> Unit,
     onDownload: () -> Unit,
     onDeleteDownload: () -> Unit,
+    isQueued: Boolean,
+    onPlayNext: () -> Unit,
+    onPlayLast: () -> Unit,
+    onRemoveFromQueue: () -> Unit,
 ) {
     var showMenu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -271,6 +280,7 @@ private fun EpisodeRow(
                 episode.publishedAtMs?.let(::formatDate),
                 episode.durationMs?.let { formatDuration(it) },
                 downloadStatusText(episode.download),
+                if (isQueued) stringResource(R.string.podcasts_queue_title) else null,
             ).joinToString(" · ")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 when (episode.status) {
@@ -346,6 +356,23 @@ private fun EpisodeRow(
                 Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.podcasts_more))
             }
             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                val menuItem: @Composable (Int, () -> Unit) -> Unit = { label, action ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(label)) },
+                        onClick = {
+                            showMenu = false
+                            action()
+                        },
+                    )
+                }
+                if (!isCurrent) {
+                    menuItem(R.string.podcasts_queue_add_first, onPlayNext)
+                    if (isQueued) {
+                        menuItem(R.string.podcasts_queue_remove, onRemoveFromQueue)
+                    } else {
+                        menuItem(R.string.podcasts_queue_add_last, onPlayLast)
+                    }
+                }
                 DropdownMenuItem(
                     text = {
                         Text(stringResource(if (episode.played) R.string.podcasts_mark_unplayed else R.string.podcasts_mark_played))

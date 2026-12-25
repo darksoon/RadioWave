@@ -50,6 +50,18 @@ class PodcastBrowseTest {
         assertEquals(listOf(Entry.Show(podcasts[1]), Entry.Show(podcasts[2])), without)
     }
 
+    @Test fun `up next comes after continue listening and only when something is lined up`() {
+        val podcasts = listOf(podcast(1, "A"))
+        assertEquals(
+            listOf(Entry.ContinueListening, Entry.UpNext, Entry.Show(podcasts[0])),
+            PodcastBrowse.podcastsEntries(podcasts, listOf(episode(9, positionMs = 1)), maxChildren = 50, hasQueue = true),
+        )
+        assertEquals(listOf(Entry.Show(podcasts[0])), PodcastBrowse.podcastsEntries(podcasts, emptyList(), maxChildren = 50))
+        // Not mistaken for a podcast or an episode.
+        assertNull(PodcastBrowse.parsePodcastId(PodcastBrowse.QUEUE_ID))
+        assertNull(PodcastBrowse.parseEpisodeId(PodcastBrowse.QUEUE_ID))
+    }
+
     @Test fun `continue listening holds only started, unfinished, playable episodes`() {
         val episodes = listOf(
             episode(1, positionMs = 5_000),

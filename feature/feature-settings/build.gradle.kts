@@ -16,6 +16,10 @@ dependencies {
     implementation(project(":feature:feature-player"))
     // OPML export/import of the podcast list (entry in Storage & Data).
     implementation(project(":feature:feature-podcasts"))
+    // Cleanup rules of the podcast downloads.
+    implementation(project(":core:core-podcast"))
+    // Full backup.
+    implementation(project(":core:core-backup"))
     // Overview of the programme reminders.
     implementation(project(":feature:feature-reminders"))
 

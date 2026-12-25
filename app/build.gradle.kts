@@ -96,6 +96,7 @@ dependencies {
     implementation(project(":core:core-cast"))
     implementation(project(":core:core-ui"))
     implementation(project(":core:core-podcast"))
+    implementation(project(":core:core-backup"))
 
     implementation(libs.media3.cast)
     // Shared OkHttpClient (core-network) handed to the homepage-logo image loader.

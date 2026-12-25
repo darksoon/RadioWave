@@ -8,6 +8,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.PowerManager
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.content.edit
@@ -29,9 +30,11 @@ import de.darksoon.radiowave.core.data.repository.SettingsRepository
 import de.darksoon.radiowave.core.player.PlayerController
 import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
 import de.darksoon.radiowave.core.player.coordination.PlaybackSource
+import de.darksoon.radiowave.core.podcast.data.EpisodeQueue
 import de.darksoon.radiowave.core.podcast.data.PodcastRepository
 import de.darksoon.radiowave.core.podcast.di.PodcastModule
 import de.darksoon.radiowave.core.podcast.download.DownloadFiles
+import de.darksoon.radiowave.core.podcast.download.EpisodeInUse
 import de.darksoon.radiowave.core.podcast.download.EpisodeSource
 import de.darksoon.radiowave.core.podcast.model.Episode
 import kotlinx.coroutines.CoroutineScope
@@ -85,6 +88,9 @@ data class PodcastPlaybackState(
  * - Starting an episode pauses the radio; the radio starting pauses this player
  *   ([PlaybackCoordinator]). Both also hold audio focus, which is the backstop.
  * - The "Wi-Fi only" setting of the app applies to podcast playback as well.
+ * - After an episode has played to its end the next one of "Up next" ([EpisodeQueue]) starts on
+ *   the same player, so the media session, its notification and Android Auto stay as they are.
+ *   Whatever pauses the podcast (user, radio start, sleep timer, car left) stops that as well.
  */
 @Singleton
 @OptIn(UnstableApi::class)
@@ -96,13 +102,21 @@ class PodcastPlayer @Inject constructor(
     private val playerController: PlayerController,
     private val settingsRepository: SettingsRepository,
     private val downloadFiles: DownloadFiles,
+    private val inUse: EpisodeInUse,
+    private val queue: EpisodeQueue,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefs by lazy { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
     private val _state = MutableStateFlow(PodcastPlaybackState())
     val state: StateFlow<PodcastPlaybackState> = _state.asStateFlow()
 
-    private var exoPlayer: ExoPlayer? = null
+    private var exoPlayer: Player? = null
+
+    /** Replaceable in tests. */
+    internal var createPlayer: () -> Player = ::createExoPlayer
+
+    // One start at a time: a tap during the change to the next episode comes after it, and wins.
+    private val startMutex = Mutex()
     private var progressJob: Job? = null
     private val writeMutex = Mutex()
 
@@ -172,53 +186,134 @@ class PodcastPlayer @Inject constructor(
 
     /** Plays [episodeId] from its saved position, or resumes it when it is already loaded. */
     fun play(episodeId: Long) {
+        scope.launch { startMutex.withLock { start(episodeId) } }
+    }
+
+    /** Plays the first episode of "Up next" now; the current one keeps its position. */
+    fun playNextInQueue() {
         scope.launch {
-            val current = _state.value.episode
-            val player = ensurePlayer()
-            val loadedUri = player.currentMediaItem?.localConfiguration?.uri?.toString()
-            // The downloaded file of the loaded episode was deleted meanwhile: reload (stream).
-            val loadedFileGone = EpisodeSource.isLocalUri(loadedUri) && !EpisodeSource.localFileExists(loadedUri)
-            val alreadyLoaded = player.currentMediaItem?.mediaId == episodeId.toString() && !loadedFileGone
-            // A downloaded episode needs no network, so the Wi-Fi-only rule doesn't apply.
-            val playsLocally = if (alreadyLoaded) {
-                EpisodeSource.isLocalUri(loadedUri)
-            } else {
-                repository.getEpisode(episodeId)?.let { EpisodeSource.select(it, downloadFiles).isLocal } == true
-            }
-            if (!playsLocally && isBlockedByMobileDataPolicy()) {
-                // Show the episode with the reason instead of silently doing nothing.
-                val episode = if (current?.id == episodeId) current else repository.getEpisode(episodeId)
-                val podcast = episode?.let { repository.getPodcast(it.podcastId) }
-                pause()
-                _state.update {
-                    if (episode == null || current?.id == episodeId) {
-                        it.copy(error = PodcastPlaybackError.MOBILE_DATA_BLOCKED)
-                    } else {
-                        it.copy(
-                            episode = episode,
-                            podcastTitle = podcast?.title,
-                            artworkUrl = episode.artworkUrl ?: podcast?.artworkUrl,
-                            positionMs = episode.positionMs,
-                            durationMs = episode.durationMs,
-                            isPlaying = false,
-                            isBuffering = false,
-                            error = PodcastPlaybackError.MOBILE_DATA_BLOCKED,
-                        )
-                    }
-                }
-                return@launch
-            }
-            // Resume only when exactly this episode is loaded in the player.
-            if (alreadyLoaded) {
-                if (player.playbackState == Player.STATE_ENDED) player.seekTo(0L)
-                if (player.playbackState == Player.STATE_IDLE) player.prepare()
-                startPlayback(player)
-                return@launch
-            }
-            val prepared = loadEpisode(episodeId) ?: return@launch
-            player.setMediaItem(prepared.item, prepared.startPositionMs)
-            player.prepare()
+            startMutex.withLock { queue.firstId()?.let { start(it) } }
+        }
+    }
+
+    private suspend fun start(episodeId: Long) {
+        val player = ensurePlayer()
+        // Before looking for its file: from here on the cleanup leaves this episode alone.
+        inUse.claim(episodeId)
+        val loadedUri = player.currentMediaItem?.localConfiguration?.uri?.toString()
+        // The downloaded file of the loaded episode was deleted meanwhile: reload (stream).
+        val loadedFileGone = EpisodeSource.isLocalUri(loadedUri) && !EpisodeSource.localFileExists(loadedUri)
+        val alreadyLoaded = player.currentMediaItem?.mediaId == episodeId.toString() && !loadedFileGone
+        // A downloaded episode needs no network, so the Wi-Fi-only rule doesn't apply.
+        val playsLocally = if (alreadyLoaded) EpisodeSource.isLocalUri(loadedUri) else isDownloaded(episodeId)
+        if (!playsLocally && isBlockedByMobileDataPolicy()) {
+            showBlocked(episodeId)
+            return
+        }
+        // Resume only when exactly this episode is loaded in the player.
+        if (alreadyLoaded) {
+            if (player.playbackState == Player.STATE_ENDED) player.seekTo(0L)
+            if (player.playbackState == Player.STATE_IDLE) player.prepare()
             startPlayback(player)
+            return
+        }
+        val prepared = loadEpisode(episodeId) ?: return
+        player.setMediaItem(prepared.item, prepared.startPositionMs)
+        player.prepare()
+        startPlayback(player)
+    }
+
+    private suspend fun isDownloaded(episodeId: Long): Boolean =
+        repository.getEpisode(episodeId)?.let { EpisodeSource.select(it, downloadFiles).isLocal } == true
+
+    /** "Wi-Fi only" and no Wi-Fi: shows the episode with the reason instead of silently doing nothing. */
+    private suspend fun showBlocked(episodeId: Long) {
+        val current = _state.value.episode
+        val episode = if (current?.id == episodeId) current else repository.getEpisode(episodeId)
+        val podcast = episode?.let { repository.getPodcast(it.podcastId) }
+        pause()
+        markLoadedInUse()
+        _state.update {
+            if (episode == null || current?.id == episodeId) {
+                it.copy(error = PodcastPlaybackError.MOBILE_DATA_BLOCKED)
+            } else {
+                it.copy(
+                    episode = episode,
+                    podcastTitle = podcast?.title,
+                    artworkUrl = episode.artworkUrl ?: podcast?.artworkUrl,
+                    positionMs = episode.positionMs,
+                    durationMs = episode.durationMs,
+                    isPlaying = false,
+                    isBuffering = false,
+                    error = PodcastPlaybackError.MOBILE_DATA_BLOCKED,
+                )
+            }
+        }
+    }
+
+    /**
+     * [finishedId] played to its end on [player]: goes on with "Up next". Returns false when
+     * playback ends here (nothing next, switched off, or paused meanwhile, e.g. by the sleep timer).
+     */
+    private suspend fun continueWithQueue(player: Player, finishedId: Long): Boolean = startMutex.withLock {
+        fun isStillLoaded() = exoPlayer === player && player.currentMediaItem?.mediaId == finishedId.toString()
+        // Another episode was started, or the player was freed: that decided what happens now.
+        if (!isStillLoaded() || player.playbackState != Player.STATE_ENDED) return@withLock true
+        if (!queue.autoContinue.value || !player.playWhenReady) return@withLock false
+        val nextId = queue.firstId() ?: return@withLock false
+        val blocked = !isDownloaded(nextId) && isBlockedByMobileDataPolicy()
+        val next = loadEpisode(nextId) ?: return@withLock false
+        if (!isStillLoaded()) {
+            _state.update { it.copy(isBuffering = false) }
+            return@withLock true
+        }
+        if (blocked) {
+            // There, but not loading anything: a play key later tries this one, not the old one.
+            player.pause()
+            player.stop()
+            player.setMediaItem(next.item, next.startPositionMs)
+            _state.update { it.copy(isBuffering = false, error = PodcastPlaybackError.MOBILE_DATA_BLOCKED) }
+            return@withLock true
+        }
+        CrashRecorder.step(CrashStep.PODCAST_PLAY)
+        // No play(): paused in this very moment, the next episode is there but stays paused.
+        player.setMediaItem(next.item, next.startPositionMs)
+        player.prepare()
+        true
+    }
+
+    // The player lets go of its own wake lock at the end of an episode. Without one the phone may
+    // fall asleep before the next episode is loaded.
+    private val nextEpisodeWakeLock by lazy {
+        context.getSystemService(PowerManager::class.java)
+            ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "RadioWave:nextEpisode")
+            ?.apply { setReferenceCounted(false) }
+    }
+
+    private fun onEpisodeEnded(player: Player, episodeId: Long) {
+        val mayContinue = queue.autoContinue.value && player.playWhenReady
+        if (mayContinue) runCatching { nextEpisodeWakeLock?.acquire(NEXT_EPISODE_WAKE_LOCK_MS) }
+        // Loading until it is clear whether another one follows: nothing else may start meanwhile.
+        _state.update { it.copy(isPlaying = false, isBuffering = mayContinue) }
+        scope.launch {
+            try {
+                safeWrite { repository.setPlayed(episodeId, true) }
+                val goesOn = try {
+                    continueWithQueue(player, episodeId)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(LOG_TAG, "Could not go on with the next episode", e)
+                    false
+                }
+                if (!goesOn) {
+                    // Played to its end: the cleanup may delete its file ("delete after listening").
+                    inUse.release(episodeId)
+                    _state.update { it.copy(isPlaying = false, isBuffering = false, positionMs = 0L, ended = true) }
+                }
+            } finally {
+                runCatching { nextEpisodeWakeLock?.release() }
+            }
         }
     }
 
@@ -232,7 +327,12 @@ class PodcastPlayer @Inject constructor(
      */
     suspend fun loadEpisode(episodeId: Long): PreparedEpisode? {
         saveProgress()
-        val episode = repository.getEpisode(episodeId) ?: return null
+        inUse.claim(episodeId)
+        val episode = repository.getEpisode(episodeId)
+        if (episode == null) {
+            markLoadedInUse()
+            return null
+        }
         val podcast = repository.getPodcast(episode.podcastId)
         val artwork = episode.artworkUrl ?: podcast?.artworkUrl
         val startMs = if (episode.played) 0L else (episode.positionMs - RESUME_REWIND_MS).coerceAtLeast(0L)
@@ -250,6 +350,8 @@ class PodcastPlayer @Inject constructor(
             )
         }
         rememberLastEpisode(episode.id)
+        // Its turn has come, or the user picked it: either way it is no longer up next.
+        safeWrite { queue.remove(episode.id) }
         val item = MediaItem.Builder()
             .setMediaId(episode.id.toString())
             .setUri(source.uri)
@@ -271,6 +373,11 @@ class PodcastPlayer @Inject constructor(
             )
             .build()
         return PreparedEpisode(item, startMs)
+    }
+
+    /** Back to the episode that is still loaded, after another one could not be started. */
+    private fun markLoadedInUse() {
+        exoPlayer?.currentMediaItem?.mediaId?.toLongOrNull()?.let(inUse::mark)
     }
 
     /**
@@ -299,7 +406,7 @@ class PodcastPlayer @Inject constructor(
         prefs.edit { putLong(KEY_LAST_EPISODE, episodeId) }
     }
 
-    private fun startPlayback(player: ExoPlayer) {
+    private fun startPlayback(player: Player) {
         CrashRecorder.step(CrashStep.PODCAST_PLAY)
         _state.update { it.copy(error = null, ended = false) }
         player.playWhenReady = true
@@ -363,6 +470,7 @@ class PodcastPlayer @Inject constructor(
             // Unloaded, so the pause can't store a position over "played".
             player.clearMediaItems()
         }
+        inUse.release(episode.id)
         scope.launch { safeWrite { repository.setPlayed(episode.id, true) } }
         _state.update { it.copy(isPlaying = false, isBuffering = false, positionMs = 0L) }
     }
@@ -425,13 +533,21 @@ class PodcastPlayer @Inject constructor(
         }
     }
 
-    private fun ensurePlayer(): ExoPlayer {
+    private fun ensurePlayer(): Player {
         exoPlayer?.let { return it }
+        val player = createPlayer()
+        player.setPlaybackSpeed(_state.value.speed)
+        player.addListener(playerListener)
+        exoPlayer = player
+        return player
+    }
+
+    private fun createExoPlayer(): Player {
         val dataSourceFactory = DefaultDataSource.Factory(
             context,
             OkHttpDataSource.Factory(httpClient).setUserAgent(PodcastModule.USER_AGENT),
         )
-        val player = ExoPlayer.Builder(context)
+        return ExoPlayer.Builder(context)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -446,10 +562,6 @@ class PodcastPlayer @Inject constructor(
             .setSeekBackIncrementMs(SEEK_BACK_MS)
             .setSeekForwardIncrementMs(SEEK_FORWARD_MS)
             .build()
-        player.setPlaybackSpeed(_state.value.speed)
-        player.addListener(playerListener)
-        exoPlayer = player
-        return player
     }
 
     private val playerListener = object : Player.Listener {
@@ -472,6 +584,8 @@ class PodcastPlayer @Inject constructor(
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             CrashRecorder.setPlaying(CrashRecorder.PODCAST, isPlaying)
             _state.update { it.copy(isPlaying = isPlaying) }
+            // Also replayed after its end by a media button, which never passes through play().
+            if (isPlaying) markLoadedInUse()
             if (isPlaying) startProgressUpdates() else {
                 stopProgressUpdates()
                 refreshPosition()
@@ -490,18 +604,24 @@ class PodcastPlayer @Inject constructor(
                 )
             }
             if (playbackState == Player.STATE_ENDED) {
-                // Sleep timer "until the end of the episode": playback stops here (there is
-                // no queue to continue with), the timer ends.
+                // Sleep timer "until the end of the episode": it pauses this player right here,
+                // so "Up next" does not go on, and the timer ends.
                 coordinator.onEpisodeEnded()
                 val episodeId = player.currentMediaItem?.mediaId?.toLongOrNull() ?: return
-                scope.launch { safeWrite { repository.setPlayed(episodeId, true) } }
-                _state.update { it.copy(isPlaying = false, positionMs = 0L, ended = true) }
+                onEpisodeEnded(player, episodeId)
             }
         }
 
         override fun onPlayerError(error: PlaybackException) {
             CrashRecorder.step(CrashStep.PODCAST_ERROR)
             Log.w(LOG_TAG, "Podcast playback error ${error.errorCodeName}", error)
+            // The finished episode's file was cleaned up and a media button plays it again.
+            val item = exoPlayer?.currentMediaItem
+            val uri = item?.localConfiguration?.uri?.toString()
+            if (EpisodeSource.isLocalUri(uri) && !EpisodeSource.localFileExists(uri)) {
+                item?.mediaId?.toLongOrNull()?.let { play(it) }
+                return
+            }
             val kind = when (error.errorCode) {
                 in 2000..2999 -> PodcastPlaybackError.SOURCE // IO errors
                 in 3000..3999 -> PodcastPlaybackError.SOURCE // parsing errors
@@ -594,6 +714,7 @@ class PodcastPlayer @Inject constructor(
         private const val RESUME_REWIND_MS = 3_000L
         private const val TICK_MS = 1_000L
         private const val SAVE_EVERY_TICKS = 10
+        private const val NEXT_EPISODE_WAKE_LOCK_MS = 30_000L
         val SPEEDS = listOf(0.8f, 1.0f, 1.2f, 1.5f, 1.75f, 2.0f)
     }
 }

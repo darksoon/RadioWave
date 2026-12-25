@@ -382,6 +382,27 @@ open class SettingsRepository @Inject constructor(
         it[Keys.STATION_MIRROR_STATION_COUNT] = stationCount
     }
 
+    /** The stored values of [keys] as they are (Boolean, Int, String), for a backup; unset ones are absent. */
+    suspend fun storedValues(keys: Set<String>): Map<String, Any> =
+        context.settingsDataStore.data.first().asMap()
+            .mapKeys { (key, _) -> key.name }
+            .filterKeys { it in keys }
+
+    /**
+     * Stores [values] (checked by SettingsBackupSchema) in one step. Keys of [reset] that are not
+     * among them go back to their default.
+     */
+    suspend fun storeValues(values: Map<String, Any>, reset: Set<String> = emptySet()) = edit { prefs ->
+        prefs.asMap().keys.filter { it.name in reset && it.name !in values }.forEach { prefs.remove(it) }
+        for ((name, value) in values) {
+            when (value) {
+                is Boolean -> prefs[booleanPreferencesKey(name)] = value
+                is Int -> prefs[intPreferencesKey(name)] = value
+                is String -> prefs[stringPreferencesKey(name)] = value
+            }
+        }
+    }
+
     /** Atomically persist the last played station's identification fields. */
     open suspend fun setLastStation(
         uuid: String?,

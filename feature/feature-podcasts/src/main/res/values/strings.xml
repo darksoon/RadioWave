@@ -99,6 +99,45 @@
     <string name="podcasts_download_not_possible">This episode can\'t be downloaded (live stream or unknown address).</string>
     <string name="podcasts_auto_download">Download newest episode automatically</string>
     <string name="podcasts_auto_download_on">New episodes of this podcast are downloaded automatically when it is refreshed.</string>
+    <plurals name="podcasts_cleanup_notice">
+        <item quantity="one">%1$d download tidied up, %2$s freed</item>
+        <item quantity="other">%1$d downloads tidied up, %2$s freed</item>
+    </plurals>
+    <string name="podcasts_cleanup_show">Show</string>
+    <string name="podcasts_cleanup_dismiss">Close this note</string>
+    <string name="podcasts_cleanup_history_title">Downloads deleted automatically</string>
+    <string name="podcasts_cleanup_reason_played">Deleted because you listened to it</string>
+    <string name="podcasts_cleanup_reason_older">Deleted because there are newer episodes</string>
+    <string name="podcasts_cleanup_reason_storage">Deleted because the storage limit was reached</string>
+    <string name="podcasts_cleanup_confirm_title">Tidy up now?</string>
+    <plurals name="podcasts_cleanup_confirm_body">
+        <item quantity="one">This setting deletes %1$d downloaded episode right away (%2$s). You can still stream it.</item>
+        <item quantity="other">This setting deletes %1$d downloaded episodes right away (%2$s). You can still stream them.</item>
+    </plurals>
+    <string name="podcasts_cleanup_confirm_action">Apply and delete</string>
+    <string name="podcasts_close">Close</string>
+    <string name="podcasts_queue_title">Up next</string>
+    <plurals name="podcasts_queue_count">
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episodes</item>
+    </plurals>
+    <string name="podcasts_queue_add_first">Play next</string>
+    <string name="podcasts_queue_add_last">Add to the end of “Up next”</string>
+    <string name="podcasts_queue_remove">Remove from “Up next”</string>
+    <string name="podcasts_queue_added_first">Plays next.</string>
+    <string name="podcasts_queue_added_last">Added to “Up next”.</string>
+    <string name="podcasts_queue_full">“Up next” is full. Remove an episode first.</string>
+    <string name="podcasts_queue_auto_title">Keep playing</string>
+    <string name="podcasts_queue_auto_subtitle">When an episode ends, the next one from this list starts.</string>
+    <string name="podcasts_queue_empty_title">Nothing lined up</string>
+    <string name="podcasts_queue_empty_body">Tap ⋮ next to an episode, then “Play next”.</string>
+    <string name="podcasts_queue_move_up">Move %1$s up</string>
+    <string name="podcasts_queue_move_down">Move %1$s down</string>
+    <string name="podcasts_queue_remove_episode">Remove %1$s</string>
+    <string name="podcasts_queue_play_next">Play the next episode</string>
+    <string name="podcasts_queue_clear">Clear the list</string>
+    <string name="podcasts_queue_clear_title">Clear “Up next”?</string>
+    <string name="podcasts_queue_clear_body">The episodes stay in their podcasts, with downloads and listening progress.</string>
 
     <string name="podcasts_chapters">Chapters</string>
     <string name="podcasts_chapter_number">Chapter %1$d</string>

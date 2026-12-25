@@ -46,6 +46,8 @@
     <string name="auto_podcast_no_episodes">No episodes</string>
     <string name="auto_podcast_skip_back">Back 15 seconds</string>
     <string name="auto_podcast_skip_forward">Forward 30 seconds</string>
+    <string name="auto_podcast_next_episode">Next episode</string>
+    <string name="auto_podcasts_up_next">Up next</string>
     <string name="auto_podcast_minutes_left">%1$d min left</string>
     <string name="auto_podcast_error_wifi_only">Wi-Fi only – mobile data is off. Download the episode or allow mobile data in the settings.</string>
     <string name="auto_podcast_error_source">This episode can\'t be played right now.</string>

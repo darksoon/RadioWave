@@ -11,6 +11,8 @@ import android.os.Bundle
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import de.darksoon.radiowave.core.backup.BackupManager
+import de.darksoon.radiowave.core.backup.BackupModule
 import de.darksoon.radiowave.core.cast.CastManager
 import de.darksoon.radiowave.core.data.bluetooth.BluetoothAutoplayStore
 import de.darksoon.radiowave.core.data.crash.CrashRecorder
@@ -30,6 +32,7 @@ import de.darksoon.radiowave.core.player.ListeningStatsRecorder
 import de.darksoon.radiowave.core.player.RadioPlayerManager
 import de.darksoon.radiowave.core.player.SongHistoryRecorder
 import de.darksoon.radiowave.core.player.reminder.ProgramReminders
+import de.darksoon.radiowave.core.podcast.download.DownloadCleaner
 import de.darksoon.radiowave.core.ui.logo.HomepageLogoLoader
 import de.darksoon.radiowave.core.ui.logo.HomepageLogos
 import de.darksoon.radiowave.core.ui.shortcut.StationShortcuts
@@ -46,6 +49,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 
 @HiltAndroidApp
@@ -91,6 +95,13 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
 
     @Inject
     lateinit var programReminders: ProgramReminders
+
+    @Inject
+    lateinit var downloadCleaner: DownloadCleaner
+
+    /** Lazy: creating it reads the settings, which must not happen before applyPersistedLanguage(). */
+    @Inject
+    lateinit var backupManager: dagger.Lazy<BackupManager>
 
     @Inject
     lateinit var crashReports: CrashReports
@@ -258,6 +269,14 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
             runCatching { programReminders.sync() }
                 .onFailure { error -> Log.w("RadioWaveApp", "Could not plan the programme reminders", error) }
         }
+        // A restore the app did not survive is completed first thing at the next start.
+        applicationScope.launch {
+            if (BackupModule.hasInterruptedRestore(this@RadioWaveApp)) {
+                withContext(Dispatchers.Main) { backupManager.get() }.finishInterrupted()
+            }
+        }
+        // Podcast downloads the user wants to have tidied up; idle while those settings are off.
+        downloadCleaner.start(applicationScope)
         // Refresh the local station-directory mirror when it's enabled and due
         // (interval + Wi-Fi-only constraints checked inside; cheap no-op otherwise).
         applicationScope.launch {
