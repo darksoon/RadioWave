@@ -11,6 +11,10 @@ All notable changes to this project will be documented in this file.
 - Podcast downloads can tidy up themselves (Settings → Privacy & data, all off by default): delete after listening, keep only the latest episodes of each podcast, storage limit. The episode in the player, started episodes and those in “Up next” always stay; episodes you downloaded yourself only go if you say so. Before a new rule deletes something right away RadioWave asks, and the podcast page tells you what was deleted and why.
 - Full backup (Settings → Privacy & data): settings, favorites with folders, your own stations, saved songs, podcasts with listening progress and “Up next”, alarm and reminders in one file; recently played and the listening statistics only if you tick them, downloads and crash reports never. Before restoring RadioWave shows what is in the file, lets you choose the parts, and whether they are merged with what you have or replace it. If something goes wrong everything stays as it was. Favorites backups of older versions can be restored here, too.
 
+### Fixed
+- Favorites: the pause symbol on the card of the running station pauses it; before, it started the station again.
+- Without a connection the player no longer shows “Paused” between two attempts to reconnect.
+
 ## [Unreleased]
 
 ### Added

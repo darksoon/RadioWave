@@ -798,12 +798,7 @@ class PlayerControllerImpl @Inject constructor(
                     }
                 }
 
-                _playerState.update { current ->
-                    current.copy(
-                        isBuffering = state == Player.STATE_BUFFERING,
-                        isLoading = state == Player.STATE_BUFFERING,
-                    )
-                }
+                publishBuffering(state)
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -1596,6 +1591,17 @@ class PlayerControllerImpl @Inject constructor(
         logDebug("Network restored. Triggering fast stream recovery.")
         reconnectAttempts = 0
         scheduleReconnect(station, delayOverrideMs = networkRecoveryDelayMs, countAttempt = false)
+    }
+
+    /**
+     * After an error the player is idle until the next try, and it reports that only after
+     * [scheduleReconnect] has said "connecting": the wait must not look like a pause.
+     */
+    private fun publishBuffering(playbackState: Int) {
+        val recovering = playbackState == Player.STATE_IDLE && !isStopping && !userPausedPlayback &&
+            (reconnectJob?.isActive == true || streamFailoverJob?.isActive == true || playbackLostRecoveryJob?.isActive == true)
+        val connecting = playbackState == Player.STATE_BUFFERING || recovering
+        _playerState.update { it.copy(isBuffering = connecting, isLoading = connecting) }
     }
 
     private fun scheduleReconnect(
@@ -3089,6 +3095,9 @@ class PlayerControllerImpl @Inject constructor(
 
     @VisibleForTesting
     internal fun testPlaybackLostRecoveryAttempts(): Int = playbackLostRecoveryAttempts
+
+    @VisibleForTesting
+    internal fun testPublishBuffering(playbackState: Int) = publishBuffering(playbackState)
 
     @VisibleForTesting
     internal fun testScheduleReconnect(

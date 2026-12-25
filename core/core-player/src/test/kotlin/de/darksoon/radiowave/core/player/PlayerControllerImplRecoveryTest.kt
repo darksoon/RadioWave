@@ -67,6 +67,30 @@ class PlayerControllerImplRecoveryTest {
         assertTrue(controller.playerState.value.isBuffering)
     }
 
+    // Found on the emulator: without network the player showed "Paused" between two tries.
+    @Test
+    fun `the wait between two tries does not look like a pause`() = runTest {
+        val controller = createController()
+        controller.testSetPlaybackWanted()
+        controller.testScheduleReconnect(station = station(uuid = "s1"), delayOverrideMs = 5_000L, countAttempt = true)
+        runCurrent()
+        // ExoPlayer reports the state after the error itself.
+        controller.testPublishBuffering(Player.STATE_IDLE)
+        assertTrue(controller.playerState.value.isLoading)
+        assertTrue(controller.playerState.value.isBuffering)
+
+        controller.testPublishBuffering(Player.STATE_READY)
+        assertEquals(false, controller.playerState.value.isLoading)
+    }
+
+    @Test
+    fun `an idle player without a pending try is not loading`() = runTest {
+        val controller = createController()
+        controller.testPublishBuffering(Player.STATE_IDLE)
+        assertEquals(false, controller.playerState.value.isLoading)
+        assertEquals(false, controller.playerState.value.isBuffering)
+    }
+
     @Test
     fun `triggerPlaybackLostRecovery sets network error when max attempts reached`() = runTest {
         val controller = createController()
