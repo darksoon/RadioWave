@@ -5,11 +5,13 @@ package de.darksoon.radiowave.core.player
 import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
 import de.darksoon.radiowave.core.player.visualizer.AudioVisualizerTap
 import android.media.AudioManager
+import androidx.media3.common.PlaybackException
 import androidx.test.core.app.ApplicationProvider
 import de.darksoon.radiowave.core.data.repository.StationRepository
 import de.darksoon.radiowave.core.model.Country
 import de.darksoon.radiowave.core.model.Genre
 import de.darksoon.radiowave.core.model.PlayerState
+import de.darksoon.radiowave.core.model.RewindState
 import de.darksoon.radiowave.core.model.Station
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -20,11 +22,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -232,6 +236,128 @@ class PlayerControllerImplBehaviorTest {
 
         assertTrue(player.playWhenReady)
         assertTrue(controller.testHoldsAudioFocus())
+    }
+
+    // Rewind -------------------------------------------------------------------------------
+
+    private val rewindStation = Station(uuid = "r", name = "Radio", streamUrl = "https://127.0.0.1:1/live", codec = "MP3")
+
+    private fun rewindFolder() =
+        java.io.File(ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "timeshift")
+
+    @Test
+    fun `with rewinding off a start never touches the buffer`() = runTest {
+        val controller = createController(stations = emptyList())
+        controller.playStation(rewindStation)
+        runCurrent()
+
+        controller.rewindBy(-10_000L)
+        controller.returnToLive()
+
+        assertEquals(RewindState(), controller.rewindState.value)
+        assertFalse(rewindFolder().exists())
+        assertEquals(0, controller.playerState.value.jumpCount)
+        assertEquals(1, controller.sessionPlayer()?.mediaItemCount)
+        controller.stop()
+    }
+
+    @Test
+    fun `rewinding prepares with the station and ends with it`() = runTest {
+        val settings = PlaybackTestSettings().apply { update { it.copy(rewindEnabled = true) } }
+        val controller = createController(stations = emptyList(), settings = settings)
+        controller.playStation(rewindStation)
+        runCurrent()
+        assertEquals(RewindState.Status.PREPARING, controller.rewindState.value.status)
+
+        controller.stop()
+        assertEquals(RewindState.Status.OFF, controller.rewindState.value.status)
+    }
+
+    @Test
+    fun `the radio alarm starts without the buffer even when rewinding is on`() = runTest {
+        val settings = PlaybackTestSettings().apply { update { it.copy(rewindEnabled = true) } }
+        val controller = createController(stations = emptyList(), settings = settings)
+        controller.playStation(rewindStation, allowRewind = false)
+        runCurrent()
+
+        assertEquals(RewindState.Status.OFF, controller.rewindState.value.status)
+        controller.stop()
+    }
+
+    @Test
+    fun `a station with another format plays on and says so`() = runTest {
+        val settings = PlaybackTestSettings().apply { update { it.copy(rewindEnabled = true) } }
+        val controller = createController(stations = emptyList(), settings = settings)
+        controller.playStation(rewindStation.copy(codec = "OGG"))
+        runCurrent()
+
+        assertEquals(RewindState.Status.UNSUPPORTED, controller.rewindState.value.status)
+        assertEquals(1, controller.sessionPlayer()?.mediaItemCount)
+        controller.stop()
+    }
+
+    @Test
+    fun `switching it on leaves the radio alarm and other formats alone`() = runTest {
+        listOf(rewindStation to false, rewindStation.copy(codec = "OGG") to true).forEach { (station, allowed) ->
+            val settings = PlaybackTestSettings()
+            val controller = createController(stations = emptyList(), settings = settings)
+            controller.playStation(station, allowRewind = allowed)
+            runCurrent()
+            val running = controller.sessionPlayer()?.currentMediaItem
+
+            settings.update { it.copy(rewindEnabled = true) }
+            runCurrent()
+
+            // The very same item: the stream was not started again.
+            assertSame(running, controller.sessionPlayer()?.currentMediaItem)
+            assertEquals(
+                if (allowed) RewindState.Status.UNSUPPORTED else RewindState.Status.OFF,
+                controller.rewindState.value.status,
+            )
+            controller.stop()
+        }
+    }
+
+    @Test
+    fun `off or not possible, errors and pauses are handled as without rewinding`() = runTest {
+        listOf(false to "MP3", true to "HLS").forEach { (enabled, codec) ->
+            val settings = PlaybackTestSettings().apply { update { it.copy(rewindEnabled = enabled) } }
+            val controller = createController(stations = emptyList(), settings = settings)
+            controller.playStation(rewindStation.copy(codec = codec))
+            runCurrent()
+
+            controller.testPlayerError(
+                PlaybackException("no network", null, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED),
+            )
+            assertTrue(controller.testIsReconnectPending())
+            controller.togglePlayPause()
+            assertFalse(controller.testIsReconnectPending())
+            controller.togglePlayPause()
+            controller.rewindBy(-10_000L)
+            controller.returnToLive()
+
+            assertTrue(controller.sessionPlayer()!!.playWhenReady)
+            assertEquals(0, controller.playerState.value.jumpCount)
+            assertFalse(controller.playerState.value.isReplay)
+            assertFalse(rewindFolder().exists())
+            controller.stop()
+        }
+    }
+
+    @Test
+    fun `without audio focus for the next station the running one keeps its buffer`() = runTest {
+        val settings = PlaybackTestSettings().apply { update { it.copy(rewindEnabled = true) } }
+        val controller = createController(stations = emptyList(), settings = settings)
+        controller.playStation(rewindStation)
+        runCurrent()
+        val audioManager = ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSystemService(AudioManager::class.java)
+        shadowOf(audioManager).setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        controller.playStation(rewindStation.copy(uuid = "other", streamUrl = "https://127.0.0.1:1/other"))
+        runCurrent()
+
+        assertEquals(RewindState.Status.PREPARING, controller.rewindState.value.status)
+        controller.stop()
     }
 
     private fun createController(

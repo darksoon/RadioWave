@@ -29,6 +29,8 @@ data class LocalIssueReport(
  */
 object LocalIssueReporter {
     private const val REPORT_DIR = "issue-reports"
+    // The only folder the FileProvider can share (file_paths.xml).
+    private const val SHARE_DIR = "shared_reports"
     private const val SHARE_FILE = "radiowave-crash-report.txt"
     private const val ISSUE_URL = "https://github.com/darksoon/RadioWave/issues/new"
 
@@ -54,9 +56,13 @@ object LocalIssueReporter {
      * the app it was shared with may still have to read it.
      */
     internal fun deleteSharedCopy(context: Context, olderThanMs: Long = 0) {
-        val copy = File(context.cacheDir, SHARE_FILE)
-        if (System.currentTimeMillis() - copy.lastModified() >= olderThanMs) copy.delete()
+        // The second place is where versions up to 1.0.25 put it.
+        listOf(sharedCopy(context), File(context.cacheDir, SHARE_FILE)).forEach { copy ->
+            if (System.currentTimeMillis() - copy.lastModified() >= olderThanMs) copy.delete()
+        }
     }
+
+    internal fun sharedCopy(context: Context) = File(File(context.cacheDir, SHARE_DIR), SHARE_FILE)
 
     fun buildIssueUrl(context: Context): String? {
         val report = getLatestReport(context) ?: return null
@@ -67,7 +73,7 @@ object LocalIssueReporter {
 
     fun buildShareIntent(context: Context): Intent? {
         val report = getLatestReport(context) ?: return null
-        val cacheFile = File(context.cacheDir, SHARE_FILE).apply {
+        val cacheFile = sharedCopy(context).apply {
             parentFile?.mkdirs()
             writeText(report.body)
         }

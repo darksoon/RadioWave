@@ -225,7 +225,11 @@ internal class RadioAlarmRequests(
     ): Boolean {
         if (alarmSound) playerController.enterAlarmSound(station.uuid)
         try {
-            radioPlayerManager.playStation(station, automotiveMode = isAutomotiveSession())
+            radioPlayerManager.playStation(
+                station,
+                automotiveMode = isAutomotiveSession(),
+                allowRewind = false,
+            )
         } catch (e: Exception) {
             Log.w(LOG_TAG, "Alarm playStation failed", e)
             return false

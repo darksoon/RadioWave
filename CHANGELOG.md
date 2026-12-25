@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.1.0] – planned
+
+### Added
+- Rewind (Settings → Playback, off by default): go back up to 15, 30 or 60 minutes in the running station. The player gets a timeline with song marks, 10 seconds back and forward and “Back to LIVE”; “Recently played” starts a song that is still in the window. Title, cover and the bookmark belong to the moment you hear. The last minutes are kept only in the app's cache (at most about 40, 80 or 160 MB, always leaving 300 MB free) and are deleted when you switch or stop the station, after a pause longer than the window and when the app ends; they cannot be saved or shared. Nothing is downloaded twice. Pausing disconnects as before unless you allow buffering during a pause, which never uses mobile data. Works with MP3 and AAC stations; for others (HLS, Ogg) the player says so. The radio alarm and casting are not included.
+
 ## [Unreleased]
 
 ### Added

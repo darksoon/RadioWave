@@ -103,4 +103,15 @@ class SongHistoryRecorderTest {
             changes.map { "${it.stationUuid}:${it.title}" },
         )
     }
+
+    @Test
+    fun `a song replayed by rewinding is not recorded again`() = runBlocking {
+        val first = state(bob, "Song A", "Artist A")
+        val second = state(bob, "Song B", "Artist B")
+        val changes = SongHistoryRecorder.songChanges(
+            flowOf(first, second, first.copy(isReplay = true), second.copy(isReplay = true)),
+        ).toList()
+
+        assertEquals(listOf("Song A", "Song B"), changes.map { it.title })
+    }
 }

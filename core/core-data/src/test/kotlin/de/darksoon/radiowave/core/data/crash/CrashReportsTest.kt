@@ -239,8 +239,12 @@ class CrashReportsTest {
         val old = File(context.filesDir, "issue-reports/last_crash_report.txt")
         old.parentFile!!.mkdirs()
         old.writeText("Radio Paloma")
-        val copy = File(context.cacheDir, "radiowave-crash-report.txt")
+        val copy = LocalIssueReporter.sharedCopy(context)
+        copy.parentFile!!.mkdirs()
+        val copyOf1025 = File(context.cacheDir, "radiowave-crash-report.txt")
+        copyOf1025.writeText("report")
         started()
+        assertFalse(copyOf1025.exists())
         assertFalse(old.exists())
         assertNull(LocalIssueReporter.getLatestReport(context))
 

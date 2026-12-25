@@ -71,6 +71,12 @@ data class AppSettingsState(
     val allowMobileData: Boolean = true,
     val bufferProfile: String = AppSettings.BUFFER_MEDIUM,
     val timeshiftGuard: Boolean = true,
+    // Opt-in: buffer the running station on the device so the user can go back.
+    val rewindEnabled: Boolean = false,
+    /** One of [AppSettings.REWIND_WINDOWS]. */
+    val rewindWindowMinutes: Int = AppSettings.DEFAULT_REWIND_WINDOW,
+    /** Go on buffering during a pause (never on mobile data). */
+    val rewindWhilePaused: Boolean = false,
     val thermalMode: Boolean = false,
     // Opt-in: prepare the next/previous favourite while playing on Wi-Fi (see StationPreloader).
     val preloadNeighbors: Boolean = false,
@@ -183,6 +189,9 @@ open class SettingsRepository @Inject constructor(
         val ALLOW_MOBILE_DATA = booleanPreferencesKey(AppSettings.KEY_ALLOW_MOBILE_DATA)
         val BUFFER_PROFILE = stringPreferencesKey(AppSettings.KEY_BUFFER_PROFILE)
         val TIMESHIFT_GUARD = booleanPreferencesKey(AppSettings.KEY_TIMESHIFT_GUARD)
+        val REWIND_ENABLED = booleanPreferencesKey(AppSettings.KEY_REWIND_ENABLED)
+        val REWIND_WINDOW_MINUTES = intPreferencesKey(AppSettings.KEY_REWIND_WINDOW_MINUTES)
+        val REWIND_WHILE_PAUSED = booleanPreferencesKey(AppSettings.KEY_REWIND_WHILE_PAUSED)
         val THERMAL_MODE = booleanPreferencesKey(AppSettings.KEY_THERMAL_MODE)
         val PRELOAD_NEIGHBORS = booleanPreferencesKey(AppSettings.KEY_PRELOAD_NEIGHBORS)
         val AUTO_PLAY_ON_ANDROID_AUTO_CONNECT = booleanPreferencesKey(AppSettings.KEY_AUTO_PLAY_ON_ANDROID_AUTO_CONNECT)
@@ -337,6 +346,11 @@ open class SettingsRepository @Inject constructor(
     suspend fun setAllowMobileData(v: Boolean) = edit { it[Keys.ALLOW_MOBILE_DATA] = v }
     suspend fun setBufferProfile(v: String) = edit { it[Keys.BUFFER_PROFILE] = v }
     suspend fun setTimeshiftGuard(v: Boolean) = edit { it[Keys.TIMESHIFT_GUARD] = v }
+    suspend fun setRewindEnabled(v: Boolean) = edit { it[Keys.REWIND_ENABLED] = v }
+    suspend fun setRewindWindowMinutes(minutes: Int) = edit {
+        it[Keys.REWIND_WINDOW_MINUTES] = AppSettings.sanitizeRewindWindow(minutes)
+    }
+    suspend fun setRewindWhilePaused(v: Boolean) = edit { it[Keys.REWIND_WHILE_PAUSED] = v }
     suspend fun setThermalMode(v: Boolean) = edit { it[Keys.THERMAL_MODE] = v }
     suspend fun setPreloadNeighbors(v: Boolean) = edit { it[Keys.PRELOAD_NEIGHBORS] = v }
     suspend fun setAutoPlayOnAndroidAutoConnect(v: Boolean) = edit { it[Keys.AUTO_PLAY_ON_ANDROID_AUTO_CONNECT] = v }
@@ -456,6 +470,11 @@ open class SettingsRepository @Inject constructor(
             allowMobileData = this[Keys.ALLOW_MOBILE_DATA] ?: true,
             bufferProfile = this[Keys.BUFFER_PROFILE] ?: AppSettings.BUFFER_MEDIUM,
             timeshiftGuard = this[Keys.TIMESHIFT_GUARD] ?: true,
+            rewindEnabled = this[Keys.REWIND_ENABLED] ?: false,
+            rewindWindowMinutes = AppSettings.sanitizeRewindWindow(
+                this[Keys.REWIND_WINDOW_MINUTES] ?: AppSettings.DEFAULT_REWIND_WINDOW,
+            ),
+            rewindWhilePaused = this[Keys.REWIND_WHILE_PAUSED] ?: false,
             thermalMode = this[Keys.THERMAL_MODE] ?: false,
             preloadNeighbors = this[Keys.PRELOAD_NEIGHBORS] ?: false,
             autoPlayOnAndroidAutoConnect = this[Keys.AUTO_PLAY_ON_ANDROID_AUTO_CONNECT] ?: false,

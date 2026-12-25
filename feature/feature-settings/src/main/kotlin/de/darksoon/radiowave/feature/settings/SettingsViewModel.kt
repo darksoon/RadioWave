@@ -97,6 +97,9 @@ class SettingsViewModel @Inject constructor(
     fun setEqPreset(v: String) = viewModelScope.launch { settingsRepository.setEqPreset(v) }
     fun setAllowMobileData(v: Boolean) = viewModelScope.launch { settingsRepository.setAllowMobileData(v) }
     fun setBufferProfile(v: String) = viewModelScope.launch { settingsRepository.setBufferProfile(v) }
+    fun setRewindEnabled(v: Boolean) = viewModelScope.launch { settingsRepository.setRewindEnabled(v) }
+    fun setRewindWindowMinutes(v: Int) = viewModelScope.launch { settingsRepository.setRewindWindowMinutes(v) }
+    fun setRewindWhilePaused(v: Boolean) = viewModelScope.launch { settingsRepository.setRewindWhilePaused(v) }
     fun setTimeshiftGuard(v: Boolean) = viewModelScope.launch { settingsRepository.setTimeshiftGuard(v) }
     fun setThermalMode(v: Boolean) = viewModelScope.launch { settingsRepository.setThermalMode(v) }
     fun setPreloadNeighbors(v: Boolean) = viewModelScope.launch { settingsRepository.setPreloadNeighbors(v) }
