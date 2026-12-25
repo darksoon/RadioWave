@@ -137,6 +137,63 @@ class StationChangeDuringCallTest {
         controller.release()
     }
 
+    @Test fun `after a long pause play in the app goes on live`() = runTest {
+        controller.playStation(a)
+        runCurrent()
+        controller.togglePlayPause()
+        runCurrent()
+        assertFalse(player.playWhenReady)
+        val reconnects = countReconnects()
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
+        controller.togglePlayPause()
+        runCurrent()
+        assertEquals(1, reconnects())
+        assertPlays(a)
+        controller.release()
+    }
+
+    @Test fun `after a long pause play from notification, car or headset goes on live`() = runTest {
+        controller.playStation(a)
+        runCurrent()
+        player.pause()
+        runCurrent()
+        val reconnects = countReconnects()
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
+        player.play()
+        runCurrent()
+        assertEquals(1, reconnects())
+        assertPlays(a)
+        controller.release()
+    }
+
+    @Test fun `a short pause goes on seamlessly`() = runTest {
+        controller.playStation(a)
+        runCurrent()
+        controller.togglePlayPause()
+        runCurrent()
+        val reconnects = countReconnects()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(3))
+        controller.togglePlayPause()
+        runCurrent()
+        assertEquals(0, reconnects())
+        assertPlays(a)
+        controller.release()
+    }
+
+    @Test fun `another station after a long pause connects only once`() = runTest {
+        controller.playStation(a)
+        runCurrent()
+        controller.togglePlayPause()
+        runCurrent()
+        val reconnects = countReconnects()
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
+        controller.playStation(b)
+        runCurrent()
+        assertEquals(1, reconnects())
+        assertPlays(b)
+        controller.release()
+    }
+
     @Test fun `the car's queue survives the new connection after a long call`() = runTest {
         controller.playStation(a)
         runCurrent()
