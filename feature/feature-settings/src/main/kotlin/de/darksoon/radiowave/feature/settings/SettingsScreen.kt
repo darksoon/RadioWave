@@ -812,6 +812,55 @@ fun SettingsScreen(
             )
         },
         SettingsEntry(
+            key = "rewind",
+            category = SettingsCategory.PLAYBACK,
+            searchTerms = listOf(R.string.settings_rewind_title, R.string.settings_rewind_subtitle),
+        ) {
+            SettingToggleRow(
+                title = stringResource(R.string.settings_rewind_title),
+                subtitle = stringResource(R.string.settings_rewind_subtitle),
+                checked = settingsFlow.value.rewindEnabled,
+                onCheckedChange = { checked -> viewModel.setRewindEnabled(checked) },
+            )
+        },
+        SettingsEntry(
+            key = "rewind_window",
+            category = SettingsCategory.PLAYBACK,
+            searchTerms = listOf(R.string.settings_rewind_window_title, R.string.settings_rewind_title),
+        ) {
+            SettingChoiceRow(
+                title = stringResource(R.string.settings_rewind_window_title),
+                options = AppSettings.REWIND_WINDOWS.map { minutes ->
+                    ChoiceOption(
+                        minutes.toString(),
+                        stringResource(
+                            R.string.settings_rewind_window_option,
+                            minutes,
+                            AppSettings.rewindStorageMegabytes(minutes),
+                        ),
+                    )
+                },
+                selectedValue = settingsFlow.value.rewindWindowMinutes.toString(),
+                onSelected = { value -> viewModel.setRewindWindowMinutes(value.toInt()) },
+                enabled = settingsFlow.value.rewindEnabled,
+                disabledHint = stringResource(R.string.settings_rewind_disabled_hint),
+            )
+        },
+        SettingsEntry(
+            key = "rewind_paused",
+            category = SettingsCategory.PLAYBACK,
+            searchTerms = listOf(R.string.settings_rewind_paused_title, R.string.settings_rewind_paused_subtitle),
+        ) {
+            SettingToggleRow(
+                title = stringResource(R.string.settings_rewind_paused_title),
+                subtitle = stringResource(R.string.settings_rewind_paused_subtitle),
+                checked = settingsFlow.value.rewindWhilePaused,
+                onCheckedChange = { checked -> viewModel.setRewindWhilePaused(checked) },
+                enabled = settingsFlow.value.rewindEnabled,
+                disabledHint = stringResource(R.string.settings_rewind_disabled_hint),
+            )
+        },
+        SettingsEntry(
             key = "preload_neighbors",
             category = SettingsCategory.NETWORK,
             searchTerms = listOf(R.string.settings_preload_neighbors_title, R.string.settings_preload_neighbors_subtitle),

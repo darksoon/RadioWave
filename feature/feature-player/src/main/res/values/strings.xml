@@ -81,4 +81,17 @@
     <string name="player_share_recognized_track">I\'m listening to %3$s on RadioWave — my phone recognized \"%1$s – %2$s\"</string>
     <string name="player_error_audio_busy">The audio is in use right now, for example by a call or another app. Try again in a moment.</string>
     <string name="player_more_actions">More actions</string>
+    <!-- Rewinding the live stream -->
+    <string name="player_rewind_back">Back 10 seconds</string>
+    <string name="player_rewind_forward">Forward 10 seconds</string>
+    <string name="player_rewind_return_to_live">Back to LIVE</string>
+    <string name="player_rewind_position">Position in the live stream</string>
+    <string name="player_rewind_behind">%1$s behind LIVE</string>
+    <string name="player_rewind_unsupported">Rewinding isn’t possible with this station.</string>
+    <string name="player_rewind_no_space">Not enough free storage for rewinding.</string>
+    <string name="player_rewind_play_song">Play “%1$s” from here</string>
+    <plurals name="player_rewind_songs_hint">
+        <item quantity="one">The last minute, only on your phone</item>
+        <item quantity="other">The last %1$d minutes, only on your phone</item>
+    </plurals>
 </resources>

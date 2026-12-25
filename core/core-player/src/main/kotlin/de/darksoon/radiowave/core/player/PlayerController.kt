@@ -4,8 +4,10 @@ package de.darksoon.radiowave.core.player
 
 import de.darksoon.radiowave.core.model.PlayerError
 import de.darksoon.radiowave.core.model.PlayerState
+import de.darksoon.radiowave.core.model.RewindState
 import de.darksoon.radiowave.core.model.Station
 import androidx.media3.common.Player
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -14,7 +16,28 @@ import kotlinx.coroutines.flow.StateFlow
 interface PlayerController {
     val playerState: StateFlow<PlayerState>
 
+    /** Rewinding the live stream; stays OFF while the setting is off. */
+    val rewindState: StateFlow<RewindState> get() = REWIND_OFF
+
     suspend fun playStation(station: Station)
+
+    /** [allowRewind] false: never buffer this playback (radio alarm). */
+    suspend fun playStation(station: Station, allowRewind: Boolean) {
+        playStation(station)
+    }
+
+    /** Moves the audible moment by [deltaMs]; past the live moment means [returnToLive]. */
+    fun rewindBy(deltaMs: Long) = Unit
+
+    /** Jumps to a time between [RewindState.startMs] and [RewindState.liveMs]. */
+    fun rewindToTime(broadcastMs: Long) = Unit
+
+    /** Jumps to the start of a song of [RewindState.songs]. */
+    fun rewindToSong(songId: Long) = Unit
+
+    /** Goes on with the live moment; also resumes a paused stream. */
+    fun returnToLive() = Unit
+
     fun playPreviousStation()
     fun playNextStation()
     fun togglePlayPause()
@@ -56,3 +79,4 @@ interface PlayerController {
     fun release()
 }
 
+private val REWIND_OFF: StateFlow<RewindState> = MutableStateFlow(RewindState())

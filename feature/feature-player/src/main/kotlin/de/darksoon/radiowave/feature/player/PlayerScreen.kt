@@ -107,6 +107,7 @@ import com.google.android.gms.cast.framework.CastButtonFactory
 import de.darksoon.radiowave.core.model.PlayerError
 import de.darksoon.radiowave.core.model.PlayerNotice
 import de.darksoon.radiowave.core.model.PlayerState
+import de.darksoon.radiowave.core.model.RewindState
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.player.RadioPlayerManager
 import de.darksoon.radiowave.core.player.SleepTimerMode
@@ -164,6 +165,7 @@ fun PlayerScreen(
     /** Non-null while any favorite exists; shows the "next" button. */
     onNextFavoriteClick: (() -> Unit)? = null,
     viewModel: PlayerViewModel = hiltViewModel(),
+    rewindViewModel: RewindViewModel = hiltViewModel(),
 ) {
     val station = playerState.currentStation ?: return
     val context = LocalContext.current
@@ -174,6 +176,9 @@ fun PlayerScreen(
     val addToHomeScreen = rememberAddToHomeScreen()
     var showCustomSleepTimerDialog by rememberSaveable { mutableStateOf(false) }
     val isPlaying = playerState.isPlaying
+    val phoneRewind by rewindViewModel.state.collectAsStateWithLifecycle()
+    // The TV or speaker plays its own live stream.
+    val rewind = if (isCasting) RewindState() else phoneRewind
     // "Previous" walks the favorites while one plays, otherwise the playback history.
     val previousDescription = if (onPreviousFavoriteClick != null) {
         R.string.player_cd_previous_favorite
@@ -429,6 +434,8 @@ fun PlayerScreen(
                         stationUuid = station.uuid,
                         stationName = station.name,
                         tint = Color.White,
+                        rewind = rewind,
+                        onPlaySong = rewindViewModel::playSong,
                     )
                 }
 
@@ -569,7 +576,9 @@ fun PlayerScreen(
                             connectedForMs = connectedForMs,
                             isCasting = isCasting,
                             sleepTimerText = sleepTimerText,
+                            behindLiveMs = rewind.behindLiveMs,
                         )
+                        RewindSection(rewind, rewindViewModel, Modifier.padding(top = 6.dp))
                         StationActions(
                             station = station,
                             favoriteStationIds = favoriteStationIds,
@@ -704,6 +713,7 @@ fun PlayerScreen(
                     connectedForMs = connectedForMs,
                     isCasting = isCasting,
                     sleepTimerText = sleepTimerText,
+                    behindLiveMs = rewind.behindLiveMs,
                 )
 
                 StationActions(
@@ -716,6 +726,8 @@ fun PlayerScreen(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 } // end portrait scroll Column
+                // Always in reach, right above the playback buttons.
+                RewindSection(rewind, rewindViewModel, Modifier.padding(vertical = 4.dp))
                 controls()
             }
         }
@@ -958,9 +970,9 @@ private fun PlayerArtwork(
 }
 
 /**
- * Live stream status in place of a position bar: a LIVE badge plus a short state text
- * ("Connected for 12:34", "Reconnecting…", "Wi-Fi only…"). A seek bar only makes sense
- * once there is real timeshift.
+ * Live stream status: a LIVE badge plus a short state text ("Connected for 12:34",
+ * "Reconnecting…", "Wi-Fi only…", or how far behind live). The timeline below it
+ * ([RewindSection]) only exists while rewinding is switched on.
  */
 @Composable
 private fun LiveStatusRow(
@@ -969,9 +981,11 @@ private fun LiveStatusRow(
     isCasting: Boolean,
     sleepTimerText: String?,
     modifier: Modifier = Modifier,
+    behindLiveMs: Long = 0L,
 ) {
     val statusText = when (status) {
         LiveStatus.Live -> when {
+            behindLiveMs > 0L -> stringResource(R.string.player_rewind_behind, formatRewindOffset(behindLiveMs))
             isCasting -> stringResource(R.string.player_casting_to_tv)
             connectedForMs != null -> stringResource(R.string.player_status_connected_for, formatRuntime(connectedForMs))
             else -> stringResource(R.string.player_live_stream)
@@ -996,7 +1010,7 @@ private fun LiveStatusRow(
             .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LiveBadge(isLive = status == LiveStatus.Live)
+        LiveBadge(isLive = status == LiveStatus.Live && behindLiveMs == 0L)
         Spacer(modifier = Modifier.width(8.dp))
         when (status) {
             LiveStatus.Connecting, LiveStatus.Reconnecting -> {

@@ -39,6 +39,10 @@ object AppSettings {
     const val KEY_ALLOW_MOBILE_DATA = "allow_mobile_data"
     const val KEY_BUFFER_PROFILE = "buffer_profile"
     const val KEY_TIMESHIFT_GUARD = "timeshift_guard"
+    // Rewinding the live stream; off until the user turns it on.
+    const val KEY_REWIND_ENABLED = "rewind_enabled"
+    const val KEY_REWIND_WINDOW_MINUTES = "rewind_window_minutes"
+    const val KEY_REWIND_WHILE_PAUSED = "rewind_while_paused"
     const val KEY_THERMAL_MODE = "thermal_mode"
     const val KEY_PRELOAD_NEIGHBORS = "preload_neighbor_stations"
     const val KEY_AUTO_PLAY_ON_ANDROID_AUTO_CONNECT = "auto_play_on_android_auto_connect"
@@ -107,5 +111,16 @@ object AppSettings {
     const val BUFFER_SMALL = "small"
     const val BUFFER_MEDIUM = "medium"
     const val BUFFER_LARGE = "large"
+
+    const val DEFAULT_REWIND_WINDOW = 30
+
+    /** Minutes that can be rewound. */
+    val REWIND_WINDOWS = listOf(15, 30, 60)
+
+    fun sanitizeRewindWindow(minutes: Int): Int =
+        minutes.takeIf { it in REWIND_WINDOWS } ?: DEFAULT_REWIND_WINDOW
+
+    /** Upper limit of the rewind buffer: 40, 80 or 160 MB, enough for 320 kbit/s. */
+    fun rewindStorageMegabytes(minutes: Int): Int = (minutes * 8 + 2) / 3
 }
 

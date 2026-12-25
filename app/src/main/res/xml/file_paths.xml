@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
+    <!-- Only the report folder: the rest of the cache (rewind buffer, logos) must not be shareable. -->
     <cache-path
         name="crash_reports"
-        path="" />
+        path="shared_reports/" />
 </paths>
