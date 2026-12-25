@@ -12,6 +12,7 @@ import de.darksoon.radiowave.core.model.SimilarStationRanker
 import de.darksoon.radiowave.core.model.SimilarStationsResult
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.network.RadioBrowserApi
+import de.darksoon.radiowave.core.model.search.SuggestionPolicy
 import de.darksoon.radiowave.core.model.search.hasTag
 import de.darksoon.radiowave.core.model.search.streamsOfSameStation
 import de.darksoon.radiowave.core.model.search.tagSpellings
@@ -155,7 +156,11 @@ class OfflineFirstStationRepository @Inject constructor(
 
     private fun Station.fits(query: DirectoryQuery): Boolean =
         (query.countryCode == null || countryCode.equals(query.countryCode, ignoreCase = true)) &&
-            (query.tag == null || hasTag(query.tag))
+            (query.tag == null || hasTag(query.tag)) &&
+            // Nobody asked for this station by name: a genre or country list, see SuggestionPolicy.
+            (query.name.isNotBlank() || wantsAdult(query.tag) || !SuggestionPolicy.isAdult(this))
+
+    private fun wantsAdult(tag: String?): Boolean = tag != null && SuggestionPolicy.isAdultTag(tag)
 
     override suspend fun findInDirectory(query: DirectoryQuery, forceRefresh: Boolean): DirectoryAnswer {
         val name = query.name.trim()
@@ -237,6 +242,7 @@ class OfflineFirstStationRepository @Inject constructor(
     override fun getStationsByTag(tag: String, forceRefresh: Boolean): Flow<List<Station>> = listWithTtl(
         cacheKey = "tag:${tag.trim().lowercase()}",
         forceRefresh = forceRefresh,
+        keepAdult = wantsAdult(tag),
         loadLocal = {
             stationDao.getStationsByTag(
                 tag = tag.trim().lowercase(),
@@ -258,10 +264,12 @@ class OfflineFirstStationRepository @Inject constructor(
         forceRefresh: Boolean,
         loadLocal: suspend () -> List<Station>,
         fetchRemote: suspend () -> List<Station>,
+        keepAdult: Boolean = false,
         onFetched: suspend (List<Station>) -> Unit = {},
     ): Flow<List<Station>> = flow {
+        fun List<Station>.presentable() = scrubbed().filter { keepAdult || !SuggestionPolicy.isAdult(it) }
         val now = nowMs()
-        val local = attempt { loadLocal().scrubbed() }.getOrDefault(emptyList())
+        val local = attempt { loadLocal().presentable() }.getOrDefault(emptyList())
         if (local.isNotEmpty()) {
             emit(local)
         }
@@ -272,7 +280,7 @@ class OfflineFirstStationRepository @Inject constructor(
             return@flow
         }
 
-        val fresh = attempt { fetchRemote().scrubbed() }
+        val fresh = attempt { fetchRemote().presentable() }
             .onFailure {
                 android.util.Log.w("RadioWave", "list fetch '$cacheKey' failed: ${it.message}")
                 _directoryAvailable.value = false
@@ -406,6 +414,7 @@ class OfflineFirstStationRepository @Inject constructor(
         val candidates = found
             .distinctBy { it.uuid }
             .scrubbed()
+            .filterNot(SuggestionPolicy::isAdult)
             .filter { key.insecureAllowed || !it.streamUrl.startsWith("http://", ignoreCase = true) }
         val topStations = attemptOrNull { topStationsStore.read().toSet() }.orEmpty()
 

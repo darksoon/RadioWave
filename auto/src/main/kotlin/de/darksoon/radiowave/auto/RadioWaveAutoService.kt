@@ -43,6 +43,7 @@ import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.model.FavoriteFolder
 import de.darksoon.radiowave.core.model.GroupedFavorites
 import de.darksoon.radiowave.core.model.Genre
+import de.darksoon.radiowave.core.model.search.SuggestionPolicy
 import de.darksoon.radiowave.core.model.voice.StationNameMatcher
 import de.darksoon.radiowave.core.model.voice.StationNameNormalizer
 import de.darksoon.radiowave.core.model.voice.VoiceSearchRequest
@@ -2128,6 +2129,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         val artworkUri = station.faviconUrl
             ?.trim()
             .takeUnless { it.isNullOrBlank() }
+            ?.takeUnless(SuggestionPolicy::isHiddenLogo)
             ?.let(Uri::parse)
             ?.takeIf { it.scheme?.lowercase() in setOf("http", "https") }
 

@@ -76,16 +76,18 @@ class ProgramReminders @Inject constructor(
 
     private suspend fun syncLocked() {
         // The stored station copies bypass the directory: the content policy applies here too.
-        val allowed = store.reminders.first().filterNot { StationDirectoryBlocklist.isBlocked(it.toStation()) }
+        val (blocked, allowed) = store.reminders.first().partition { StationDirectoryBlocklist.isBlocked(it.toStation()) }
+        val blockedIds = blocked.map { it.id }
         val plan = ProgramReminderPlanner.evaluate(allowed, now())
         // Shown before it is ticked off: a crash in between repeats a reminder, never loses one.
         val notShown = plan.due.filterNot { ReminderNotices.show(context, it) }.associateBy { it.id }
-        store.update {
-            plan.reminders.map { reminder ->
-                val due = notShown[reminder.id]
-                if (due == null || reminder.isRepeating) reminder else ProgramReminderPlanner.missed(reminder, due.plannedAtMs)
-            }
-        }
+        val planned = plan.reminders.map { reminder ->
+            val due = notShown[reminder.id]
+            if (due == null || reminder.isRepeating) reminder else ProgramReminderPlanner.missed(reminder, due.plannedAtMs)
+        }.associateBy { it.id }
+        // Changes what was read, never replaces the list: a failed read looks like an empty one
+        // and must not delete everything.
+        store.update { stored -> stored.filterNot { it.id in blockedIds }.map { planned[it.id] ?: it } }
         ReminderAlarms.register(context, plan.nextAtMs)
     }
 

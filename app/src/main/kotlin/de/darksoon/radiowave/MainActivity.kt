@@ -163,7 +163,10 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        shortcutTarget = intent.shortcutTarget
+        // Each intent counts once: not again after a rotation or a restored process (there only a
+        // target not reached yet), and not when the app is opened from the recent apps.
+        val isNewRequest = savedInstanceState == null && !intent.isFromRecents
+        shortcutTarget = if (isNewRequest) intent.shortcutTarget else savedInstanceState?.getString(STATE_SHORTCUT_TARGET)
         // Only a fresh launcher start may auto-play — not rotation/process restore
         // (savedInstanceState) and not shortcuts, which carry their own intent.
         val isColdLauncherStart = savedInstanceState == null &&
@@ -171,7 +174,7 @@ class MainActivity : AppCompatActivity() {
             shortcutTarget == null
         // "Hey Google, spiele SWR3 auf RadioWave" — only on a fresh start, not when the
         // activity is recreated with the same intent (rotation, process restore).
-        if (savedInstanceState == null && voicePlayIntentHandler.isVoicePlayIntent(intent)) {
+        if (isNewRequest && voicePlayIntentHandler.isVoicePlayIntent(intent)) {
             voicePlayIntentHandler.handle(intent)
         }
         enableEdgeToEdge()
@@ -263,10 +266,19 @@ class MainActivity : AppCompatActivity() {
         shortcutRequestNonce++
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_SHORTCUT_TARGET, shortcutTarget)
+    }
+
     override fun onDestroy() {
         // Rotation keeps a running voice request; closing the app drops it and its result.
         if (isFinishing) voicePlayIntentHandler.onActivityFinishing()
         super.onDestroy()
+    }
+
+    private companion object {
+        const val STATE_SHORTCUT_TARGET = "shortcut_target"
     }
 }
 
@@ -1164,6 +1176,10 @@ private object ShortcutTarget {
     const val SETTINGS = "settings"
     const val RELIABILITY = "reliability"
 }
+
+/** Android repeats the intent the task began with, however long ago that was. */
+internal val Intent?.isFromRecents: Boolean
+    get() = this != null && flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
 
 private val Intent?.shortcutTarget: String?
     get() = this

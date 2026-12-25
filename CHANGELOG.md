@@ -25,6 +25,7 @@ All notable changes to this project will be documented in this file.
 - The APK on GitHub is the GitHub edition of the app again (since 1.0.2 it was the Play edition). It has the same signature and installs over the existing one.
 - Search with the locally stored directory: genre and country now cover the whole directory instead of a random part of it, popular stations and those of your country come first, and a cut off list says so (“Over 200 stations”).
 - Search: sorting by country uses the country names in the app language.
+- Popular stations, genre and country lists, similar stations and Android Auto leave out stations that call themselves erotic or 18+. Searching for them by name still finds them.
 - Home, favourites and car mode show country names in the app language as well, and no “UNKNOWN” where the directory does not know the format.
 - Search: rebuilt so that nothing jumps while you type. The search field stays at the top with the keyboard open, the previous results stay until new ones arrive, and compact lines show more stations above the keyboard with the matching part of the name marked.
 - Search: better order and more hits. The name decides first (same name, beginning of the name, beginning of a word, part of it, similar spelling), popularity and country only after that. “hard base”, “hardbase fm”, the typo “harbase” and “eins live” find their stations, and a genre or country (“Hardstyle”, “Austria”) also finds stations that don't have it in their name.
@@ -46,6 +47,7 @@ All notable changes to this project will be documented in this file.
 - Radio alarm on Android 17: with the app closed and the screen locked, Android refused the station and only the alarm tone rang. The station now plays as an alarm sound there, at the phone's alarm volume instead of the media volume, until you pause it or open the app. Older Android versions work as before.
 - Radio alarm: the message above the alarm tone gives the real reason; “could not be reached” only appears when that is true. A volume the alarm had set comes back even if Android ended the app during the alarm.
 - Widget, tile, shortcuts and “Listen now” of a reminder say so when a station can't be started, instead of doing nothing.
+- Opening the app in different ways (icon, shortcut, voice search, notification) could stack several copies of it and use more and more memory; there is only one now. Turning the phone or opening the app from the recent apps no longer repeats a shortcut or voice request.
 - Player: the Cast button was black on the dark player when the phone uses light mode.
 - Station logos and podcast covers are loaded at the size they are shown, which saves a lot of memory in lists.
 - A damaged settings file no longer keeps the app from starting: settings start over with their defaults. Damaged saved songs or reminders are reported in the app instead of vanishing silently.

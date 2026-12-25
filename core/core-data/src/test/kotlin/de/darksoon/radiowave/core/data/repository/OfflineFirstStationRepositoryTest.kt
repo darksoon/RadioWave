@@ -243,6 +243,25 @@ class OfflineFirstStationRepositoryTest {
         assertEquals(emptyList<Station>(), repository().findCached(DirectoryQuery()).stations)
     }
 
+    @Test fun `adult stations are in no list but found by name`() = runTest {
+        topDirectory = listOf("t1", "porno", "t2")
+        assertEquals(listOf("t1", "t2"), repository().top())
+        // Stored by an earlier version, whose list still contains it.
+        cacheMirrorPage("porno")
+        TopStationsStore(storeFile).write(listOf("porno", "t2"))
+        directoryDown = true
+        assertEquals(listOf("t2"), repository().top())
+
+        rows.clear()
+        rows["ok"] = StationEntity(uuid = "ok", name = "Night Lounge", streamUrl = "https://example.test/ok", tags = "lounge", countryCode = "DE")
+        rows["xx"] = StationEntity(uuid = "xx", name = "Night Radio", streamUrl = "https://example.test/xx", tags = "lounge,erotic", countryCode = "DE")
+        suspend fun find(query: DirectoryQuery) = repository().findCached(query).stations.map(Station::uuid)
+        assertEquals(listOf("ok"), find(DirectoryQuery(tag = "lounge")))
+        assertEquals(listOf("ok"), find(DirectoryQuery(countryCode = "DE")))
+        assertEquals(listOf("ok", "xx"), find(DirectoryQuery("night", tag = "lounge")))
+        assertEquals(listOf("xx"), find(DirectoryQuery(tag = "erotic")))
+    }
+
     @Test fun `other streams of a station never include a namesake`() = runTest {
         fun kiss(uuid: String, state: String, stream: String) = StationEntity(
             uuid = uuid, name = "96.1 KISS FM", streamUrl = "https://stream.revma.ihrhls.com/$stream",
