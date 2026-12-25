@@ -4,6 +4,7 @@ package de.darksoon.radiowave.core.player
 import android.content.Context
 import android.media.AudioManager
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.test.core.app.ApplicationProvider
 import de.darksoon.radiowave.core.model.PlayerError
 import de.darksoon.radiowave.core.model.Station
@@ -23,6 +24,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 /** Another station is chosen while a phone call holds the audio focus: that one plays afterwards. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -86,6 +89,66 @@ class StationChangeDuringCallTest {
         callWhilePlaying()
         hangUp()
         assertPlays(a)
+        controller.release()
+    }
+
+    /** Counts new connections of the current entry from now on. */
+    private fun countReconnects(): () -> Int {
+        var count = 0
+        player.addListener(
+            object : Player.Listener {
+                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) count++
+                }
+            },
+        )
+        return { count }
+    }
+
+    @Test fun `after a long call the station is connected again and live`() = runTest {
+        callWhilePlaying()
+        val reconnects = countReconnects()
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
+        hangUp()
+        assertEquals(1, reconnects())
+        assertPlays(a)
+        controller.release()
+    }
+
+    @Test fun `answering late does not make a long call look short`() = runTest {
+        callWhilePlaying()
+        val reconnects = countReconnects()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(20))
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(5))
+        hangUp()
+        assertEquals(1, reconnects())
+        assertPlays(a)
+        controller.release()
+    }
+
+    @Test fun `a short interruption goes on seamlessly`() = runTest {
+        callWhilePlaying()
+        val reconnects = countReconnects()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(3))
+        hangUp()
+        assertEquals(0, reconnects())
+        assertPlays(a)
+        controller.release()
+    }
+
+    @Test fun `the car's queue survives the new connection after a long call`() = runTest {
+        controller.playStation(a)
+        runCurrent()
+        player.addMediaItems(0, listOf(MediaItem.fromUri(b.streamUrl)))
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        val reconnects = countReconnects()
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
+        hangUp()
+        assertEquals(1, reconnects())
+        assertPlays(a)
+        assertEquals(2, player.mediaItemCount)
+        assertEquals(1, player.currentMediaItemIndex)
         controller.release()
     }
 
