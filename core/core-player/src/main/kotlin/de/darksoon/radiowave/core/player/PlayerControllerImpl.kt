@@ -232,6 +232,10 @@ class PlayerControllerImpl @Inject constructor(
     // fault (see shouldCountRebuffer).
     private var lastNetworkChangeAtElapsedMs = 0L
     private var lastResumeAtElapsedMs = 0L
+
+    // Since when nothing has been heard; null while playing. A second loss (the ringing call
+    // is answered) or a refused play in between does not start it anew.
+    private var silentSinceElapsedMs: Long? = null
     // HLS #EXTINF titles: playlist refreshes seen without ICY/ID3/Vorbis titles.
     private var hlsRefreshesWithoutTitleSource = 0
     // Low-load metadata throttle: the newest title that arrived inside the window, offered
@@ -610,7 +614,11 @@ class PlayerControllerImpl @Inject constructor(
         exoPlayerListener?.let { player.removeListener(it) }
         val listener = object : Player.Listener {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                if (playWhenReady) lastResumeAtElapsedMs = SystemClock.elapsedRealtime()
+                if (playWhenReady) {
+                    lastResumeAtElapsedMs = SystemClock.elapsedRealtime()
+                } else if (silentSinceElapsedMs == null) {
+                    silentSinceElapsedMs = SystemClock.elapsedRealtime()
+                }
                 // MediaSession commands can reach ExoPlayer without togglePlayPause().
                 if (playWhenReady && blockPlaybackIfMobileDataForbidden()) return
                 if (playWhenReady &&
@@ -671,6 +679,7 @@ class PlayerControllerImpl @Inject constructor(
                     lastPlaybackResumedAtElapsedMs = null
                 }
                 if (isPlaying) {
+                    silentSinceElapsedMs = null
                     userPausedPlayback = false
                     playbackLostRecoveryAttempts = 0
                     playbackLostRecoveryJob?.cancel()
@@ -2081,9 +2090,24 @@ class PlayerControllerImpl @Inject constructor(
         if (currentStation != null && (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED)) {
             restartStream(player, currentStation)
         } else {
+            reconnectLiveIfBehind(player)
             player.playWhenReady = true
             player.play()
         }
+    }
+
+    /**
+     * After a phone call the buffer still holds the seconds from before it: they would play
+     * first, then the stale connection breaks and the station jumps to live. Connect again
+     * instead. The whole playlist is set, so Android Auto keeps its queue, and the player stays
+     * prepared, so the notification and the foreground service stay too.
+     */
+    private fun reconnectLiveIfBehind(player: ExoPlayer) {
+        val silentSince = silentSinceElapsedMs ?: return
+        if (SystemClock.elapsedRealtime() - silentSince < RECONNECT_LIVE_AFTER_SILENCE_MS) return
+        if (player.mediaItemCount == 0) return
+        val items = List(player.mediaItemCount, player::getMediaItemAt)
+        player.setMediaItems(items, player.currentMediaItemIndex, C.TIME_UNSET)
     }
 
     private enum class AudioFocusResult { GRANTED, DELAYED, FAILED }
@@ -3020,6 +3044,9 @@ class PlayerControllerImpl @Inject constructor(
 
         /** Until the player has switched from the alarm to the media sound. */
         const val ALARM_SOUND_SETTLE_MS = 500L
+
+        /** Shorter interruptions go on seamlessly from the buffer. */
+        const val RECONNECT_LIVE_AFTER_SILENCE_MS = 10_000L
 
         /**
          * Output [AudioDeviceInfo] types that represent an *external* audio route the
