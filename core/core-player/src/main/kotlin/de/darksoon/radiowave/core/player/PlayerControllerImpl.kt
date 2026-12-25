@@ -627,6 +627,9 @@ class PlayerControllerImpl @Inject constructor(
                     !acquireAudioFocusForSessionPlay(player)
                 ) return
                 if (playWhenReady) {
+                    // Here and not at the callers: play also comes from the notification, the
+                    // car and headset keys. A start of our own has just connected anyway.
+                    if (!isProgrammaticPlayWhenReady) reconnectLiveIfBehind(player)
                     registerNetworkCallbackIfNeeded()
                 } else if (networkRetryStartedAtMs != 0L) {
                     // Paused from outside while waiting for the network.
@@ -2090,14 +2093,13 @@ class PlayerControllerImpl @Inject constructor(
         if (currentStation != null && (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED)) {
             restartStream(player, currentStation)
         } else {
-            reconnectLiveIfBehind(player)
             player.playWhenReady = true
             player.play()
         }
     }
 
     /**
-     * After a phone call the buffer still holds the seconds from before it: they would play
+     * After a phone call or a pause the buffer still holds the seconds from before: they would play
      * first, then the stale connection breaks and the station jumps to live. Connect again
      * instead. The whole playlist is set, so Android Auto keeps its queue, and the player stays
      * prepared, so the notification and the foreground service stay too.
@@ -2105,7 +2107,8 @@ class PlayerControllerImpl @Inject constructor(
     private fun reconnectLiveIfBehind(player: ExoPlayer) {
         val silentSince = silentSinceElapsedMs ?: return
         if (SystemClock.elapsedRealtime() - silentSince < RECONNECT_LIVE_AFTER_SILENCE_MS) return
-        if (player.mediaItemCount == 0) return
+        if (player.playbackState != Player.STATE_READY && player.playbackState != Player.STATE_BUFFERING) return
+        silentSinceElapsedMs = null
         val items = List(player.mediaItemCount, player::getMediaItemAt)
         player.setMediaItems(items, player.currentMediaItemIndex, C.TIME_UNSET)
     }

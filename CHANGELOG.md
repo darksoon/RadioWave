@@ -50,7 +50,7 @@ All notable changes to this project will be documented in this file.
 - Widget, tile, shortcuts and “Listen now” of a reminder say so when a station can't be started, instead of doing nothing.
 - Opening the app in different ways (icon, shortcut, voice search, notification) could stack several copies of it and use more and more memory; there is only one now. Turning the phone or opening the app from the recent apps no longer repeats a shortcut or voice request.
 - Phone calls: a station chosen during a call now really plays after you hang up. Before, the previous one went on under the name of the new one.
-- Phone calls: after a longer call the radio goes on live. Before, it first played the seconds from before the call and jumped to live later.
+- After a phone call or a pause of 10 seconds or more the radio goes on live. Before, it first played the seconds from before and jumped to live later.
 - Player: the Cast button was black on the dark player when the phone uses light mode.
 - Station logos and podcast covers are loaded at the size they are shown, which saves a lot of memory in lists.
 - A damaged settings file no longer keeps the app from starting: settings start over with their defaults. Damaged saved songs or reminders are reported in the app instead of vanishing silently.
