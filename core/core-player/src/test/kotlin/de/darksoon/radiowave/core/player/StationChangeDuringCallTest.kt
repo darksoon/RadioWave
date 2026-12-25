@@ -1,0 +1,213 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package de.darksoon.radiowave.core.player
+
+import android.content.Context
+import android.media.AudioManager
+import androidx.media3.common.MediaItem
+import androidx.test.core.app.ApplicationProvider
+import de.darksoon.radiowave.core.model.PlayerError
+import de.darksoon.radiowave.core.model.Station
+import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
+import de.darksoon.radiowave.core.player.visualizer.AudioVisualizerTap
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/** Another station is chosen while a phone call holds the audio focus: that one plays afterwards. */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class StationChangeDuringCallTest {
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val audio = shadowOf(context.getSystemService(AudioManager::class.java))
+    private val a = Station(uuid = "a", name = "A", streamUrl = "https://example.test/a")
+    private val b = Station(uuid = "b", name = "B", streamUrl = "https://example.test/b")
+    private val controller by lazy {
+        PlayerControllerImpl(
+            context,
+            PlaybackTestStations(),
+            PlaybackTestSettings(),
+            FakeCoverArtRepository(),
+            AudioVisualizerTap(),
+            PlaybackCoordinator(),
+        )
+    }
+
+    @After fun release() {
+        audio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        controller.release()
+    }
+
+    private val player get() = controller.sessionPlayer()!!
+    private fun loadedUrl() = player.currentMediaItem?.localConfiguration?.uri?.toString()
+    private fun shownStation() = controller.playerState.value.currentStation?.uuid
+
+    private suspend fun TestScope.focus(change: Int) {
+        controller.testHandleAudioFocusChange(change)
+        runCurrent()
+    }
+
+    /** [a] plays, then the phone rings; Android answers requests during the call with [answer]. */
+    private suspend fun TestScope.callWhilePlaying(answer: Int = AudioManager.AUDIOFOCUS_REQUEST_DELAYED) {
+        controller.playStation(a)
+        runCurrent()
+        assertTrue(player.playWhenReady)
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertFalse(player.playWhenReady)
+        audio.setNextFocusRequestResponse(answer)
+    }
+
+    private suspend fun TestScope.hangUp() {
+        audio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        focus(AudioManager.AUDIOFOCUS_GAIN)
+    }
+
+    private fun assertPlays(station: Station) {
+        assertEquals(station.uuid, shownStation())
+        assertEquals("shown is ${station.name}, heard is", station.streamUrl, loadedUrl())
+        assertTrue(player.playWhenReady)
+    }
+
+    @Test fun `without a change the station goes on after the call`() = runTest {
+        callWhilePlaying()
+        hangUp()
+        assertPlays(a)
+        controller.release()
+    }
+
+    @Test fun `a station chosen in the app plays after the call`() = runTest {
+        callWhilePlaying()
+        controller.playStation(b)
+        runCurrent()
+        assertFalse("silent during the call", player.playWhenReady)
+        assertEquals(b.streamUrl, loadedUrl())
+        hangUp()
+        assertPlays(b)
+        controller.release()
+    }
+
+    @Test fun `previous in the notification plays after the call`() = runTest {
+        controller.playStation(b)
+        runCurrent()
+        callWhilePlaying()
+        controller.playPreviousStation()
+        runCurrent()
+        assertFalse(player.playWhenReady)
+        hangUp()
+        assertPlays(b)
+        controller.release()
+    }
+
+    @Test fun `play in the notification during the call waits for its end`() = runTest {
+        callWhilePlaying()
+        controller.playStation(b)
+        runCurrent()
+        player.play()
+        runCurrent()
+        assertFalse(player.playWhenReady)
+        hangUp()
+        assertPlays(b)
+        controller.release()
+    }
+
+    @Test fun `the car's queue is kept and plays the chosen entry`() = runTest {
+        callWhilePlaying()
+        controller.playStation(b)
+        runCurrent()
+        // As AutoQueuePlaylist does right after the start.
+        player.addMediaItems(0, listOf(MediaItem.fromUri(a.streamUrl)))
+        runCurrent()
+        assertFalse(player.playWhenReady)
+        hangUp()
+        assertPlays(b)
+        assertEquals(2, player.mediaItemCount)
+        controller.release()
+    }
+
+    @Test fun `answering the call is a second loss and does not cancel the start`() = runTest {
+        callWhilePlaying()
+        controller.playStation(b)
+        runCurrent()
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        hangUp()
+        assertPlays(b)
+        controller.release()
+    }
+
+    @Test fun `pause during the call - nothing starts by itself, play then starts the chosen station`() = runTest {
+        callWhilePlaying()
+        controller.playStation(b)
+        runCurrent()
+        controller.pauseForExternalPlayback()
+        hangUp()
+        assertFalse(player.playWhenReady)
+
+        controller.togglePlayPause()
+        runCurrent()
+        assertPlays(b)
+        controller.release()
+    }
+
+    @Test fun `play from the session after a pause starts the chosen station`() = runTest {
+        callWhilePlaying()
+        controller.playStation(b)
+        runCurrent()
+        controller.pauseForExternalPlayback()
+        audio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        player.play()
+        runCurrent()
+        assertPlays(b)
+        controller.release()
+    }
+
+    @Test fun `after a permanent loss only the user starts the chosen station`() = runTest {
+        callWhilePlaying()
+        controller.playStation(b)
+        runCurrent()
+        focus(AudioManager.AUDIOFOCUS_LOSS)
+        hangUp()
+        assertFalse(player.playWhenReady)
+        assertFalse("still connecting", controller.playerState.value.isLoading)
+
+        controller.togglePlayPause()
+        runCurrent()
+        assertPlays(b)
+        controller.release()
+    }
+
+    @Test fun `refused focus - the old station is not heard under the new name`() = runTest {
+        callWhilePlaying(answer = AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        controller.playStation(b)
+        runCurrent()
+        assertEquals(PlayerError.AudioBusy, controller.playerState.value.error)
+        assertFalse(player.playWhenReady)
+        hangUp()
+        assertPlays(b)
+        controller.release()
+    }
+
+    @Test fun `refused focus while a station plays silences it`() = runTest {
+        controller.playStation(a)
+        runCurrent()
+        audio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        controller.playStation(b)
+        runCurrent()
+        assertFalse(player.playWhenReady)
+        assertEquals(b.streamUrl, loadedUrl())
+        controller.release()
+    }
+}
