@@ -192,6 +192,11 @@ class FavoritesViewModel @Inject constructor(
         viewModelScope.launch { playerManager.playStation(station) }
     }
 
+    /** The pause symbol on the card of the running station. */
+    fun pause() {
+        if (playerManager.playerState.value.isPlaying) playerManager.togglePlayPause()
+    }
+
     fun toggleFavorite(station: Station) {
         viewModelScope.launch { favoriteRepository.toggleFavorite(station) }
     }

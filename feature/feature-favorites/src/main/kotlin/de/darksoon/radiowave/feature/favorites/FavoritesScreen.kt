@@ -153,6 +153,7 @@ fun FavoritesScreen(
             playingUuid = playerState.currentStation?.uuid,
             isAudioPlaying = playerState.isPlaying,
             onPlayClick = viewModel::playStation,
+            onPauseClick = viewModel::pause,
             onToggleFavorite = { station ->
                 if (confirmRemove || carLayout) {
                     pendingUnfavoriteUuid = station.uuid
@@ -372,6 +373,7 @@ private fun FavoritesContent(
     playingUuid: String?,
     isAudioPlaying: Boolean,
     onPlayClick: (Station) -> Unit,
+    onPauseClick: () -> Unit,
     onToggleFavorite: (Station) -> Unit,
     onMoveFavoriteUp: (Station) -> Unit,
     onMoveFavoriteToTop: (Station) -> Unit,
@@ -452,6 +454,7 @@ private fun FavoritesContent(
                 isActive = isActive,
                 isAudioPlaying = isAudioPlaying,
                 onPlayClick = { onPlayClick(station) },
+                onPauseClick = onPauseClick,
                 onToggleFavorite = { onToggleFavorite(station) },
                 onMoveUpClick = { onMoveFavoriteUp(station) },
                 onMoveToTopClick = { onMoveFavoriteToTop(station) },
@@ -510,6 +513,7 @@ private fun FavoritesContent(
                 isAudioPlaying = isAudioPlaying,
                 isCustom = true,
                 onPlayClick = { onPlayClick(station) },
+                onPauseClick = onPauseClick,
                 onToggleFavorite = { onDeleteCustomStation(station) },
                 onMoveUpClick = {},
                 onMoveToTopClick = {},
@@ -588,6 +592,7 @@ private fun FavoriteStationCard(
     isActive: Boolean,
     isAudioPlaying: Boolean,
     onPlayClick: () -> Unit,
+    onPauseClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     onMoveUpClick: () -> Unit,
     onMoveToTopClick: () -> Unit,
@@ -765,7 +770,7 @@ private fun FavoriteStationCard(
                     }
 
                     Surface(
-                        onClick = onPlayClick,
+                        onClick = if (isActive && isAudioPlaying) onPauseClick else onPlayClick,
                         shape = CircleShape,
                         color = if (isActive) RadioAccent.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surface,
                         border = BorderStroke(
