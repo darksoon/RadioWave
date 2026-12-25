@@ -11,10 +11,19 @@ import de.darksoon.radiowave.core.network.RadioBrowserApi
 import de.darksoon.radiowave.core.network.dto.RadioBrowserStation
 import java.io.File
 import java.lang.reflect.Proxy
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -33,10 +42,23 @@ class OfflineFirstStationRepositoryTest {
     private var topDirectory = listOf("t1", "t2", "t3")
     private var directoryDown = false
     private var topRequests = 0
+    private var searchRequests = 0
+    private var exactNames = emptyList<RadioBrowserStation>()
+    private var directoryHangs = false
+    private var requestStarted = CompletableDeferred<Unit>()
     private var nowMs = 1_000_000L
     private lateinit var storeFile: File
 
-    private val api = Proxy.newProxyInstance(RadioBrowserApi::class.java.classLoader, arrayOf(RadioBrowserApi::class.java)) { _, method, _ ->
+    private val api = Proxy.newProxyInstance(RadioBrowserApi::class.java.classLoader, arrayOf(RadioBrowserApi::class.java)) { _, method, args ->
+        if (directoryHangs) return@newProxyInstance hang(args)
+        if (method.name == "search") {
+            searchRequests++
+            if (directoryDown) throw IllegalStateException("Directory unreachable")
+            return@newProxyInstance listOf(
+                RadioBrowserStation(uuid = "s1", name = "Radio ${args[0]}", url = "https://example.test/s1", countryCode = "DE"),
+            )
+        }
+        if (method.name == "searchByNameExact") return@newProxyInstance exactNames
         check(method.name == "getTopStations") { "Unexpected API call: ${method.name}" }
         topRequests++
         if (directoryDown) throw IllegalStateException("Directory unreachable")
@@ -52,10 +74,23 @@ class OfflineFirstStationRepositoryTest {
             }
             // Deliberately unordered, like SQL IN () — the repository must restore the ranking.
             "getStationsByUuids" -> (args[0] as List<String>).mapNotNull { rows[it] }.reversed()
+            "getStationsByExactName" -> rows.values.filter { it.name.equals(args[0] as String, ignoreCase = true) }
+            "findStations" -> rows.values.take(args.last { it is Int } as Int)
+            "getNameIndex" -> emptyList<Any>()
             "getLatestStations" -> rows.values.sortedByDescending { it.cachedAt }.take(args[0] as Int)
             else -> error("Unexpected DAO operation: ${method.name}")
         }
     } as StationDao
+
+    /** Behaves like a request in flight: suspends until the caller is cancelled. */
+    @Suppress("UNCHECKED_CAST")
+    private fun hang(args: Array<Any?>): Any? {
+        val request: suspend () -> Any? = {
+            requestStarted.complete(Unit)
+            awaitCancellation()
+        }
+        return request.startCoroutineUninterceptedOrReturn(args.last() as Continuation<Any?>)
+    }
 
     @Before fun setUp() {
         storeFile = File(tmp.root, "top_stations.txt")
@@ -67,6 +102,7 @@ class OfflineFirstStationRepositoryTest {
         dao,
         StationMirrorRepository(api, dao, IdleSettings(), context),
         TopStationsStore(storeFile),
+        IdleSettings(),
     ).also { it.nowMs = { nowMs } }
 
     private suspend fun OfflineFirstStationRepository.top(force: Boolean = false): List<String> =
@@ -140,6 +176,117 @@ class OfflineFirstStationRepositoryTest {
         directoryDown = true
         assertEquals(listOf("t1", "t2", "t3"), repo.top(force = true))
         assertEquals(2, topRequests)
+    }
+
+    @Test fun `cancelled requests do not mark the directory as unreachable`() = runTest {
+        directoryHangs = true
+        val repo = repository()
+        val requests = listOf<suspend () -> Unit>(
+            { repo.searchStations("ha").collect() },
+            { repo.findInDirectory(DirectoryQuery("ha")) },
+            { repo.getTopStations().collect() },
+            { repo.getStationsByTag("rock").collect() },
+            { repo.getTags().collect() },
+            { repo.getCountries().collect() },
+            { repo.findSimilarStations(Station(uuid = "s", name = "S", streamUrl = "https://example.test/s", tags = listOf("jazz"), countryCode = "DE")) },
+            { repo.registerClick("s") },
+        )
+        for (request in requests) {
+            requestStarted = CompletableDeferred()
+            var continued = false
+            val job = launch {
+                request()
+                continued = true
+            }
+            requestStarted.await()
+            job.cancelAndJoin()
+            assertFalse("the cancellation was swallowed", continued)
+            assertTrue(repo.directoryAvailable.value)
+        }
+    }
+
+    @Test fun `a failed search marks the directory as unreachable until the next success`() = runTest {
+        val repo = repository()
+        directoryDown = true
+        assertTrue(repo.findInDirectory(DirectoryQuery("hardbase")).failed)
+        assertFalse(repo.directoryAvailable.value)
+
+        directoryDown = false
+        val answer = repo.findInDirectory(DirectoryQuery("hardbase"))
+        assertFalse(answer.failed)
+        assertEquals(listOf("Radio hardbase"), answer.stations.map(Station::name))
+        assertTrue(repo.directoryAvailable.value)
+    }
+
+    @Test fun `repeated searches are answered from memory, per filter`() = runTest {
+        val repo = repository()
+        repo.findInDirectory(DirectoryQuery("hardbase"))
+        repo.findInDirectory(DirectoryQuery(" HardBase "))
+        assertEquals(1, searchRequests)
+        repo.findInDirectory(DirectoryQuery("hardbase", countryCode = "DE"))
+        assertEquals(2, searchRequests)
+    }
+
+    @Test fun `stored stations keep to the filters and tell when there are more`() = runTest {
+        repeat(300) { rows["r$it"] = StationEntity(uuid = "r$it", name = "Rock $it", streamUrl = "https://example.test/$it", tags = "rock", countryCode = "DE") }
+        TopStationsStore(storeFile).write(listOf("r7"))
+        val many = repository().findCached(DirectoryQuery(tag = "rock"))
+        assertTrue(many.limitReached)
+        assertEquals(setOf("r7"), many.popularIds)
+        assertEquals(many.stations.size, many.stations.map(Station::uuid).toSet().size)
+
+        rows.keys.retainAll(setOf("r1", "r2"))
+        val few = repository().findCached(DirectoryQuery("rock", countryCode = "DE"))
+        assertFalse(few.limitReached)
+        assertEquals(listOf("r1", "r2"), few.stations.map(Station::uuid))
+        assertEquals(emptyList<Station>(), repository().findCached(DirectoryQuery("rock", countryCode = "AT")).stations)
+        assertEquals(emptyList<Station>(), repository().findCached(DirectoryQuery()).stations)
+    }
+
+    @Test fun `adult stations are in no list but found by name`() = runTest {
+        topDirectory = listOf("t1", "porno", "t2")
+        assertEquals(listOf("t1", "t2"), repository().top())
+        // Stored by an earlier version, whose list still contains it.
+        cacheMirrorPage("porno")
+        TopStationsStore(storeFile).write(listOf("porno", "t2"))
+        directoryDown = true
+        assertEquals(listOf("t2"), repository().top())
+
+        rows.clear()
+        rows["ok"] = StationEntity(uuid = "ok", name = "Night Lounge", streamUrl = "https://example.test/ok", tags = "lounge", countryCode = "DE")
+        rows["xx"] = StationEntity(uuid = "xx", name = "Night Radio", streamUrl = "https://example.test/xx", tags = "lounge,erotic", countryCode = "DE")
+        suspend fun find(query: DirectoryQuery) = repository().findCached(query).stations.map(Station::uuid)
+        assertEquals(listOf("ok"), find(DirectoryQuery(tag = "lounge")))
+        assertEquals(listOf("ok"), find(DirectoryQuery(countryCode = "DE")))
+        assertEquals(listOf("ok", "xx"), find(DirectoryQuery("night", tag = "lounge")))
+        assertEquals(listOf("xx"), find(DirectoryQuery(tag = "erotic")))
+    }
+
+    @Test fun `other streams of a station never include a namesake`() = runTest {
+        fun kiss(uuid: String, state: String, stream: String) = StationEntity(
+            uuid = uuid, name = "96.1 KISS FM", streamUrl = "https://stream.revma.ihrhls.com/$stream",
+            homepageUrl = "https://$state.iheart.com/", countryCode = "US",
+        )
+        val stored = listOf(kiss("pa", "961kiss", "zc2021"), kiss("ne", "961kissonline", "zc1333"), kiss("pa2", "961kiss", "zc2021-hd"))
+        stored.forEach { rows[it.uuid] = it }
+        exactNames = stored.map {
+            RadioBrowserStation(uuid = it.uuid, name = it.name, url = it.streamUrl, homepage = it.homepageUrl, countryCode = "US")
+        }
+        // A favourite whose stream address is outdated and one without a country.
+        val favourite = Station(uuid = "pa", name = "96.1 KISS FM", streamUrl = "https://old.example/kiss", countryCode = "US")
+        for (station in listOf(favourite, favourite.copy(countryCode = null))) {
+            for (variants in listOf(repository().getCachedStationVariants(station), repository().getStationVariants(station))) {
+                assertEquals(
+                    listOf("https://old.example/kiss", "https://stream.revma.ihrhls.com/zc2021", "https://stream.revma.ihrhls.com/zc2021-hd"),
+                    variants.map(Station::streamUrl),
+                )
+                assertEquals("the stored stream stays first", station, variants.first())
+            }
+        }
+        // Nothing provable: only the stored stream.
+        val unknown = favourite.copy(uuid = "unknown")
+        assertEquals(listOf(unknown), repository().getCachedStationVariants(unknown))
+        assertEquals(listOf(unknown), repository().getStationVariants(unknown))
     }
 
     @Test fun `top list store survives a restart and drops duplicates`() = runTest {

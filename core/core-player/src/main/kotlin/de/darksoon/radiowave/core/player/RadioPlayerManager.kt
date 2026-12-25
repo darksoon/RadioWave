@@ -112,7 +112,9 @@ class RadioPlayerManager @Inject constructor(
                 if (changed != null) fadeOut(TRACK_END_FADE_MS) else fadeOutUntil(endsAt)
                 fadeStarted = false
                 val radio = playerState.value
-                if (radio.isPlaying || radio.isLoading || radio.isBuffering) {
+                // Also while the player waits for the network: it would go on by itself later.
+                val waiting = playerController.sessionPlayer()?.playWhenReady == true
+                if (radio.isPlaying || radio.isLoading || radio.isBuffering || waiting) {
                     stop(pauseOtherPlayers = false)
                 } else {
                     // Paused meanwhile (e.g. a podcast took over): just end the timer.
@@ -213,16 +215,27 @@ class RadioPlayerManager @Inject constructor(
         startSleepTimer(base + minutes * 60_000L)
     }
 
+    /**
+     * [pickedFrom]: the user picked this very stream among these of the station. It plays as it
+     * is and stays the choice for the station until the app process ends, see
+     * [StreamQualityResolver.choose].
+     */
     suspend fun playStation(
         station: Station,
         automotiveMode: Boolean = false,
+        pickedFrom: List<Station>? = null,
     ) {
         // An episode end can't come while the radio plays: don't let it linger.
         if (_sleepTimerMode.value == SleepTimerMode.END_OF_EPISODE) setSleepTimer(null)
-        val selectedStation = streamQualityResolver.resolve(
-            station = station,
-            automotiveMode = automotiveMode,
-        )
+        val selectedStation = if (pickedFrom != null) {
+            streamQualityResolver.choose(station, pickedFrom)
+            station
+        } else {
+            streamQualityResolver.resolve(
+                station = station,
+                automotiveMode = automotiveMode,
+            )
+        }
         playerController.playStation(selectedStation)
     }
 
@@ -252,6 +265,36 @@ class RadioPlayerManager @Inject constructor(
     /** The active remote output registers its stop command without a Cast dependency here. */
     fun setExternalPlaybackStopper(stopper: (() -> Unit)?) {
         externalPlaybackStopper = stopper
+    }
+
+    private var externalSessionEnder: (() -> Unit)? = null
+
+    /** A remote output registers how to end its session without stopping the phone's radio. */
+    fun setExternalSessionEnder(ender: (() -> Unit)?) {
+        externalSessionEnder = ender
+    }
+
+    /**
+     * True while the radio alarm starts or rings: it belongs on the phone, so a remote output
+     * must not take the station over by itself.
+     */
+    var isAlarmActive: Boolean = false
+        private set
+
+    /** Call before the alarm's station starts; ends a remote session left over from before. */
+    fun beginAlarm() {
+        isAlarmActive = true
+        runCatching { externalSessionEnder?.invoke() }
+    }
+
+    fun endAlarm() {
+        isAlarmActive = false
+        playerController.onAlarmOver()
+    }
+
+    /** The app is in front (called on every return to it). */
+    fun onAppVisible() {
+        playerController.onAppVisible()
     }
 
     fun togglePlayPause() {

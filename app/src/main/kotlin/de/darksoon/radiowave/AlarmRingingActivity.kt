@@ -216,7 +216,7 @@ private fun AlarmRingingScreen(state: AlarmRinging.State, onSnooze: () -> Unit, 
                         when (state.phase) {
                             AlarmRinging.Phase.STARTING -> R.string.alarm_screen_starting
                             AlarmRinging.Phase.PLAYING -> R.string.alarm_screen_playing
-                            AlarmRinging.Phase.TONE -> R.string.alarm_screen_tone
+                            AlarmRinging.Phase.TONE -> state.toneCause.textRes
                         },
                     ),
                     style = MaterialTheme.typography.bodyMedium,

@@ -80,6 +80,11 @@ class CastManager @Inject constructor(
         override fun onSessionResuming(session: CastSession, sessionId: String) = Unit
 
         override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) {
+            if (radioPlayerManager.isAlarmActive) {
+                // An old session comes back while the alarm rings: stay on the phone.
+                endSessionForAlarm()
+                return
+            }
             loadTracker.reset()
             attachRemoteMediaClient(session.remoteMediaClient)
             loadCurrentStationIntoSession(session)
@@ -105,6 +110,7 @@ class CastManager @Inject constructor(
         }.getOrNull() ?: return
 
         castContext = sharedCastContext
+        radioPlayerManager.setExternalSessionEnder(::endSessionForAlarm)
         attachRemoteMediaClient(sharedCastContext.sessionManager.currentCastSession?.remoteMediaClient)
         if (!didRegisterListener) {
             sharedCastContext.sessionManager.addSessionManagerListener(
@@ -128,6 +134,7 @@ class CastManager @Inject constructor(
      */
     fun release() {
         scope.cancel()
+        radioPlayerManager.setExternalSessionEnder(null)
         castContext?.sessionManager?.let { sm ->
             if (didRegisterListener) {
                 runCatching { sm.removeSessionManagerListener(sessionListener, CastSession::class.java) }
@@ -148,16 +155,24 @@ class CastManager @Inject constructor(
     }
 
     private fun loadCurrentStationIntoSession(session: CastSession) {
-        loadStationIntoSessionIfNeeded(session, radioPlayerManager.playerState.value, force = true)
+        // Also during an alarm: connecting now is the user's own choice.
+        loadStationIntoSessionIfNeeded(session, radioPlayerManager.playerState.value, force = true, alarmActive = false)
     }
 
     private fun loadStationIntoSessionIfNeeded(
         session: CastSession,
         playerState: PlayerState,
         force: Boolean = false,
+        alarmActive: Boolean = radioPlayerManager.isAlarmActive,
     ) {
         val station = playerState.currentStation ?: return
-        if (!loadTracker.shouldLoad(station.uuid, force, isLocalLoading = playerState.isLoading)) return
+        val shouldLoad = loadTracker.shouldLoad(
+            station.uuid,
+            force,
+            isLocalLoading = playerState.isLoading,
+            alarmActive = alarmActive,
+        )
+        if (!shouldLoad) return
 
         val remoteMediaClient = session.remoteMediaClient ?: return
         val mediaInfo = buildMediaInfo(station)
@@ -251,6 +266,15 @@ class CastManager @Inject constructor(
         detachRemoteMediaClient()
         loadTracker.reset()
         radioPlayerManager.stop()
+    }
+
+    /** The radio alarm rings on the phone: end the session, but leave the phone's radio alone. */
+    private fun endSessionForAlarm() {
+        val sessionManager = castContext?.sessionManager ?: return
+        // Detached first, so a load result still on its way can't pause the phone.
+        detachRemoteMediaClient()
+        loadTracker.reset()
+        if (sessionManager.currentCastSession != null) sessionManager.endCurrentSession(true)
     }
 
     private fun attachRemoteMediaClient(remoteMediaClient: RemoteMediaClient?) {

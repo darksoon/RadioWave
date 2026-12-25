@@ -108,7 +108,10 @@ dependencies {
     implementation(project(":feature:feature-player"))
     // Saved tracks (its Hilt ViewModel must be visible in the app graph).
     implementation(project(":feature:feature-savedtracks"))
+    // Programme reminders (its Hilt ViewModel must be visible in the app graph).
+    implementation(project(":feature:feature-reminders"))
     implementation(project(":feature:feature-settings"))
+    implementation(project(":feature:feature-stats"))
     implementation(project(":feature:feature-widget"))
     implementation(project(":feature:feature-podcasts"))
     
@@ -124,4 +127,14 @@ dependencies {
     // App itself uses Icons.* directly, so we add it explicitly here.
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.material.icons.extended)
+
+    // "New version" hint, one source per edition (src/play, src/github).
+    "playImplementation"(libs.play.app.update)
+    "githubImplementation"(libs.kotlinx.serialization.json)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    "testGithubImplementation"(libs.okhttp.mockwebserver)
 }

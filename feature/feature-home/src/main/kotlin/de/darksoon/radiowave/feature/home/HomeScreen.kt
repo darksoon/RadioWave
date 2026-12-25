@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.darksoon.radiowave.core.data.repository.AppSettingsState
+import de.darksoon.radiowave.core.data.update.AvailableUpdate
 import de.darksoon.radiowave.core.model.PlayerState
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.model.duplicateKeyOrUuid
@@ -87,6 +88,8 @@ import de.darksoon.radiowave.core.ui.R as CoreUiR
 import de.darksoon.radiowave.core.ui.components.HomeSkeletonLoader
 import de.darksoon.radiowave.core.ui.components.StationLogoImage
 import de.darksoon.radiowave.core.ui.components.StationNameText
+import de.darksoon.radiowave.core.ui.components.codecLabel
+import de.darksoon.radiowave.core.ui.components.rememberCountryName
 import de.darksoon.radiowave.core.ui.theme.CardBodyStyle
 import de.darksoon.radiowave.core.ui.theme.CardCaptionStyle
 import de.darksoon.radiowave.core.ui.theme.RadioAccent
@@ -109,6 +112,11 @@ fun HomeScreen(
     // null = eigener Zustand aus dem ViewModel.
     playerState: PlayerState? = null,
     onTogglePlayPause: (() -> Unit)? = null,
+    onOpenListeningStats: () -> Unit = {},
+    // Newer version of the app, or null.
+    updateHint: AvailableUpdate? = null,
+    onUpdate: () -> Unit = {},
+    onDismissUpdate: (AvailableUpdate) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
@@ -120,12 +128,9 @@ fun HomeScreen(
     val effectivePlayerState = playerState ?: ownPlayerState
     val currentStation = effectivePlayerState.currentStation
 
-    LaunchedEffect(currentStation?.uuid) {
-        if (currentStation != null) {
-            viewModel.loadSimilarStationsFor(currentStation)
-        } else {
-            viewModel.clearSimilarStations()
-        }
+    // Only for the section that shows them; most station changes ask nobody (HomeSimilarController).
+    LaunchedEffect(currentStation?.uuid, appSettings.homeShowDiscover) {
+        if (currentStation != null && appSettings.homeShowDiscover) viewModel.loadSimilarStationsFor(currentStation)
     }
 
     val hasData = uiState.recentStations.isNotEmpty() ||
@@ -155,6 +160,10 @@ fun HomeScreen(
                 onNavigateToBrowse = onNavigateToBrowse,
                 onTogglePlayPause = onTogglePlayPause ?: viewModel::togglePlayPause,
                 onRetry = { viewModel.refresh() },
+                onOpenListeningStats = onOpenListeningStats,
+                updateHint = updateHint,
+                onUpdate = onUpdate,
+                onDismissUpdate = onDismissUpdate,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -174,12 +183,16 @@ private fun HomeContent(
     currentStation: Station?,
     isPlaying: Boolean,
     isConnecting: Boolean,
-    similarStations: List<Station>,
+    similarStations: HomeSimilar,
     onStationClick: (Station) -> Unit,
     onViewAllFavorites: () -> Unit,
     onNavigateToBrowse: (String) -> Unit,
     onTogglePlayPause: () -> Unit,
     onRetry: () -> Unit,
+    onOpenListeningStats: () -> Unit,
+    updateHint: AvailableUpdate?,
+    onUpdate: () -> Unit,
+    onDismissUpdate: (AvailableUpdate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showCustomize by rememberSaveable { mutableStateOf(false) }
@@ -204,6 +217,16 @@ private fun HomeContent(
         contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp),
     ) {
         item(key = "brand") { HomeHeader() }
+
+        if (updateHint != null) {
+            item(key = "update") {
+                UpdateHint(
+                    update = updateHint,
+                    onUpdate = onUpdate,
+                    onDismiss = { onDismissUpdate(updateHint) },
+                )
+            }
+        }
 
         if (continueStation != null) {
             item(key = "continue") {
@@ -308,7 +331,11 @@ private fun HomeContent(
 
         if (settings.homeShowRecent && recentStations.isNotEmpty()) {
             item(key = "recent_title") {
-                SectionTitle(title = stringResource(R.string.home_section_recent))
+                SectionTitle(
+                    title = stringResource(R.string.home_section_recent),
+                    actionLabel = stringResource(R.string.home_listening_stats),
+                    onActionClick = onOpenListeningStats,
+                )
             }
             item(key = "recent") {
                 StationRow(stations = recentStations, onStationClick = onStationClick)
@@ -316,15 +343,18 @@ private fun HomeContent(
         }
 
         if (settings.homeShowDiscover) {
-            val showSimilar = currentStation != null && similarStations.isNotEmpty()
-            val stations = if (showSimilar) similarStations else discoverStations
+            // The list may stem from an earlier station and then contain the current one.
+            val suggestions = similarStations.stations.filter { it.uuid != currentStation?.uuid }
+            val source = similarStations.source.takeIf { currentStation != null && suggestions.isNotEmpty() }
+            val stations = if (source != null) suggestions else discoverStations
             if (stations.isNotEmpty()) {
                 item(key = "discover_title") {
                     SectionTitle(
-                        title = if (showSimilar) {
-                            stringResource(R.string.home_section_similar_because, currentStation.name)
-                        } else {
-                            stringResource(R.string.home_section_discover)
+                        title = when {
+                            source == null -> stringResource(R.string.home_section_discover)
+                            source.uuid == currentStation?.uuid ->
+                                stringResource(R.string.home_section_similar_because, source.name)
+                            else -> stringResource(R.string.home_section_similar_because_earlier, source.name)
                         },
                     )
                 }
@@ -334,11 +364,11 @@ private fun HomeContent(
             }
         }
 
-        if (uiState.error != null) {
+        if (uiState.hasError) {
             item(key = "load_error") {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Text(
-                        text = uiState.error,
+                        text = stringResource(R.string.home_error_load),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     TextButton(onClick = onRetry) {
@@ -475,8 +505,8 @@ private fun ContinueListeningCard(
                     maxLines = 1,
                 )
                 val details = listOfNotNull(
-                    station.country?.takeUnless { it.isBlank() },
-                    station.codec?.takeUnless { it.isBlank() }?.uppercase(),
+                    rememberCountryName(station.countryCode, station.country),
+                    codecLabel(station.codec),
                     station.bitrate?.takeIf { it > 0 }?.let { "$it kbps" },
                 ).joinToString(" · ")
                 if (details.isNotBlank()) {
@@ -789,7 +819,7 @@ private fun FavoriteStationTile(
                 .clip(RoundedCornerShape(16.dp))
                 .border(
                     width = if (isActive) 1.5.dp else 1.dp,
-                    color = if (isActive) RadioAccent.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.18f),
+                    color = if (isActive) RadioAccent.copy(alpha = 0.75f) else MaterialTheme.colorScheme.outlineVariant,
                     shape = RoundedCornerShape(16.dp),
                 ),
         ) {
@@ -1007,7 +1037,7 @@ private fun RecentStationCard(
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                station.country?.let { country ->
+                rememberCountryName(station.countryCode, station.country)?.let { country ->
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
                         text = country,

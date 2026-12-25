@@ -2,6 +2,7 @@
 
 package de.darksoon.radiowave.feature.player
 
+import de.darksoon.radiowave.core.model.PlayerNotice
 import de.darksoon.radiowave.core.model.PlayerState
 
 /**
@@ -33,6 +34,7 @@ internal fun resolveLiveStatus(
     isWifiRequiredError: Boolean,
 ): LiveStatus = when {
     isWifiRequiredError -> LiveStatus.WifiRequired
+    state.notice == PlayerNotice.WaitingForNetwork -> LiveStatus.Reconnecting
     state.error != null -> LiveStatus.Disconnected
     state.isBuffering || state.isLoading -> {
         // The controller sets sessionStartedAtElapsedMs on the first playing frame of a

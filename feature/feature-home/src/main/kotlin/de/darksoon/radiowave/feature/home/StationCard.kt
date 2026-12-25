@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.ui.components.StationLogoImage
 import de.darksoon.radiowave.core.ui.components.StationNameText
+import de.darksoon.radiowave.core.ui.components.rememberCountryName
 import de.darksoon.radiowave.core.ui.theme.DarkCardBackground
 import de.darksoon.radiowave.core.ui.theme.DarkSurfaceVariant
 import de.darksoon.radiowave.core.ui.theme.RadioAccent
@@ -39,7 +40,7 @@ fun StationCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val country: String? = station.country
+    val country: String? = rememberCountryName(station.countryCode, station.country)
 
     Card(
         modifier = modifier

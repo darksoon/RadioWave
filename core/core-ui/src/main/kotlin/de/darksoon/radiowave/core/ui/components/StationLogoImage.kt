@@ -18,12 +18,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
+import coil3.compose.rememberConstraintsSizeResolver
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.request.crossfade
 import coil3.size.Precision
 import coil3.size.Scale
+import de.darksoon.radiowave.core.model.search.SuggestionPolicy
 import de.darksoon.radiowave.core.ui.logo.HomepageLogo
 
 /**
@@ -37,9 +39,11 @@ import de.darksoon.radiowave.core.ui.logo.HomepageLogo
  * call SubcomposeAsyncImage directly (e.g. the fullscreen player's cover/blur background)
  * must funnel their URLs through this same helper instead of growing private copies
  * (audit 2026-07-18, H1/D1).
+ *
+ * Also null for the few logos that are not shown, see [SuggestionPolicy.isHiddenLogo].
  */
 fun String?.asSafeHttpImageUrl(): String? {
-    if (isNullOrBlank()) return null
+    if (isNullOrBlank() || SuggestionPolicy.isHiddenLogo(this)) return null
     val scheme = runCatching { Uri.parse(this).scheme }.getOrNull()?.lowercase()
     return if (scheme == "http" || scheme == "https") this else null
 }
@@ -66,7 +70,10 @@ fun StationLogoImage(
         mutableStateOf(safeImageUrl == null && safeHomepageUrl != null)
     }
     val model: Any? = if (useHomepage && safeHomepageUrl != null) HomepageLogo(safeHomepageUrl) else safeImageUrl
-    val request = remember(model, context) {
+    // Decode at the size it is shown: without this Coil keeps the original (a 3000 px podcast
+    // cover is 36 MB in memory) because the painter alone knows no size.
+    val sizeResolver = rememberConstraintsSizeResolver()
+    val request = remember(model, context, sizeResolver) {
         ImageRequest.Builder(context)
             .data(model)
             .crossfade(200)
@@ -74,7 +81,8 @@ fun StationLogoImage(
             .diskCachePolicy(CachePolicy.ENABLED)
             .networkCachePolicy(CachePolicy.ENABLED)
             .allowHardware(true)
-            // Logos are rendered small in lists; lower decode precision reduces fling jank.
+            .size(sizeResolver)
+            // A larger copy already in memory is good enough.
             .precision(Precision.INEXACT)
             .scale(Scale.FILL)
             .build()
@@ -90,7 +98,9 @@ fun StationLogoImage(
         Image(
             painter = painter,
             contentDescription = contentDescription,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .then(sizeResolver),
             contentScale = contentScale,
         )
 

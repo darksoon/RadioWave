@@ -95,6 +95,7 @@ class DatabaseMigration4To5Test {
                 DatabaseMigrations.MIGRATION_4_5,
                 // The database is newer than v5 now; the chain must reach the current version.
                 DatabaseMigrations.MIGRATION_5_6,
+                DatabaseMigrations.MIGRATION_6_7,
             )
             .allowMainThreadQueries()
             .build()

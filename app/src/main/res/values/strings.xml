@@ -9,7 +9,7 @@
     <string name="toast_favorite_added">Added to favorites</string>
     <string name="toast_favorite_removed">Removed from favorites</string>
     <string name="onboarding_step_welcome_title">Ad-free radio, built for daily use</string>
-    <string name="onboarding_step_welcome_body">RadioWave gives you fast internet radio without ads, accounts, or hidden tracking.</string>
+    <string name="onboarding_step_welcome_body">RadioWave gives you fast internet radio without ads, accounts or ad trackers.</string>
     <string name="onboarding_step_search_title">Find stations quickly</string>
     <string name="onboarding_step_search_body">Use Search to browse stations, filter by country or genre, and save your favorites for later.</string>
     <string name="onboarding_step_player_title">Playback works beyond the app</string>
@@ -38,7 +38,7 @@
     <string name="car_favorites">Favorites</string>
     <string name="car_mode_close">Close car mode</string>
     <string name="car_mode_connecting">Connecting…</string>
-    <string name="car_mode_empty">Play a station first — your favourites and recents will appear here.</string>
+    <string name="car_mode_empty">Play a station first — your favorites and recently played stations will appear here.</string>
     <string name="car_mode_error">Playback failed — tap to retry</string>
     <string name="car_mode_now_playing">Now playing</string>
     <string name="car_mode_pause">Pause</string>
@@ -48,7 +48,7 @@
     <string name="car_mode_title">Car mode</string>
     <string name="car_mode_wifi_required">Wi-Fi required</string>
     <string name="car_recent">Recently played</string>
-    <string name="sleep_timer_track_end_unavailable">The station sends no track titles right now, so the sleep timer can\'t wait for the end of the track.</string>
+    <string name="sleep_timer_track_end_unavailable">The station sends no song titles right now, so the sleep timer can\'t wait for the end of the song.</string>
     <!-- Voice search: "Hey Google, spiele … auf RadioWave" (MEDIA_PLAY_FROM_SEARCH) -->
     <string name="voice_no_station_for">No station found for “%1$s”</string>
     <string name="voice_nothing_to_resume">No station played yet – pick a station first</string>
@@ -56,11 +56,28 @@
     <string name="alarm_screen_title">Radio alarm</string>
     <string name="alarm_screen_starting">Starting the station…</string>
     <string name="alarm_screen_playing">Good morning! Your radio alarm is playing.</string>
-    <string name="alarm_screen_tone">The station could not be reached, the alarm tone is ringing instead.</string>
     <string name="alarm_screen_snooze">Snooze · %1$d min</string>
     <string name="alarm_screen_off">Turn off</string>
     <!-- Quick-settings tile (PlaybackTileService). -->
     <string name="tile_label" translatable="false">RadioWave</string>
     <string name="tile_playing">Playing</string>
     <string name="tile_paused">Paused</string>
+    <!-- Voluntary crash report, asked at the next start. -->
+    <string name="crash_report_title">RadioWave closed unexpectedly</string>
+    <string name="crash_report_body">Do you want to send a report? It helps to find the error. It contains your phone model, the app version and technical details, but no stations, searches or addresses.</string>
+    <plurals name="crash_report_several">
+        <item quantity="one">%1$d report is waiting.</item>
+        <item quantity="other">%1$d reports are waiting. They are sent or deleted together.</item>
+    </plurals>
+    <string name="crash_report_view">View report</string>
+    <string name="crash_report_view_title">This is what gets sent</string>
+    <string name="crash_report_view_back">Back</string>
+    <string name="crash_report_comment">What were you doing? (optional)</string>
+    <string name="crash_report_comment_hint">Please no personal data · %1$d/%2$d</string>
+    <string name="crash_report_send">Send</string>
+    <string name="crash_report_discard">Don’t send</string>
+    <string name="crash_report_sent">Thank you! Report sent.</string>
+    <string name="crash_report_rejected">This report can’t be used and has been deleted. Thank you anyway!</string>
+    <string name="crash_report_failed">That didn’t work. The report is kept, please try again later.</string>
+    <string name="crash_report_full">No more reports can be accepted today. The report is kept, please try again tomorrow.</string>
 </resources>

@@ -2,739 +2,626 @@
 
 package de.darksoon.radiowave.feature.browse
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Piano
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Waves
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.LockOpen
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import de.darksoon.radiowave.core.ui.components.BrowseSkeletonLoader
-import de.darksoon.radiowave.core.ui.components.StationLogoImage
-import de.darksoon.radiowave.core.ui.components.StationNameText
-import de.darksoon.radiowave.core.ui.components.PopularityBadge
-import de.darksoon.radiowave.core.ui.components.StreamQualityBadge
 import de.darksoon.radiowave.core.model.Station
-import de.darksoon.radiowave.core.model.duplicateKey
-import de.darksoon.radiowave.core.ui.components.RadioWaveScreenHeader
-import de.darksoon.radiowave.core.ui.theme.GenreGradient
-import de.darksoon.radiowave.core.ui.theme.CardBodyStyle
-import de.darksoon.radiowave.core.ui.theme.RadioAccent
-import de.darksoon.radiowave.feature.browse.R
-import kotlinx.coroutines.launch
+import de.darksoon.radiowave.core.ui.components.rememberCountryName
+import kotlinx.coroutines.flow.first
 
-private data class CountryItem(
-    val code: String,
-    val nameRes: Int,
-    val flag: String,
+internal const val SEARCH_FIELD_TAG = "search_field"
+internal const val RESULT_LIST_TAG = "search_results"
+
+/** Everything the search screen can do, so that its content needs no ViewModel. */
+internal class BrowseActions(
+    val onSearchTextChange: (TextFieldValue) -> Unit = {},
+    val onClearSearchText: () -> Unit = {},
+    val onSubmitSearch: () -> Unit = {},
+    val onSearchFor: (String) -> Unit = {},
+    val onRemoveRecent: (String) -> Unit = {},
+    val onClearRecents: () -> Unit = {},
+    val onCountrySelected: (String?) -> Unit = {},
+    val onGenreSelected: (String?) -> Unit = {},
+    val onSortOptionSelected: (SortOption) -> Unit = {},
+    val onRefresh: () -> Unit = {},
+    val onPlay: (Station) -> Unit = {},
+    val onPlayStream: (StationRow, Station) -> Unit = { _, _ -> },
+    val onToggleFavorite: (StationRow) -> Unit = {},
 )
 
-private val topCountries = listOf(
-    CountryItem("DE", R.string.browse_country_germany, "\uD83C\uDDE9\uD83C\uDDEA"),
-    CountryItem("US", R.string.browse_country_usa, "\uD83C\uDDFA\uD83C\uDDF8"),
-    CountryItem("GB", R.string.browse_country_uk, "\uD83C\uDDEC\uD83C\uDDE7"),
-    CountryItem("FR", R.string.browse_country_france, "\uD83C\uDDEB\uD83C\uDDF7"),
-    CountryItem("IT", R.string.browse_country_italy, "\uD83C\uDDEE\uD83C\uDDF9"),
-    CountryItem("ES", R.string.browse_country_spain, "\uD83C\uDDEA\uD83C\uDDF8"),
-    CountryItem("NL", R.string.browse_country_netherlands, "\uD83C\uDDF3\uD83C\uDDF1"),
-    CountryItem("PL", R.string.browse_country_poland, "\uD83C\uDDF5\uD83C\uDDF1"),
-    CountryItem("AT", R.string.browse_country_austria, "\uD83C\uDDE6\uD83C\uDDF9"),
-    CountryItem("CH", R.string.browse_country_switzerland, "\uD83C\uDDE8\uD83C\uDDED"),
-    CountryItem("JP", R.string.browse_country_japan, "\uD83C\uDDEF\uD83C\uDDF5"),
-    CountryItem("KR", R.string.browse_country_south_korea, "\uD83C\uDDF0\uD83C\uDDF7"),
-    CountryItem("CA", R.string.browse_country_canada, "\uD83C\uDDE8\uD83C\uDDE6"),
-)
-
-private data class GenreItem(
-    val labelRes: Int,
-    val tag: String,
-)
-
-private val popularGenres = listOf(
-    GenreItem(R.string.browse_genre_techno, "techno"),
-    GenreItem(R.string.browse_genre_dance, "dance"),
-    GenreItem(R.string.browse_genre_rock, "rock"),
-    GenreItem(R.string.browse_genre_jazz, "jazz"),
-    GenreItem(R.string.browse_genre_80s, "80s"),
-    GenreItem(R.string.browse_genre_pop, "pop"),
-    GenreItem(R.string.browse_genre_classical, "classical"),
-    GenreItem(R.string.browse_genre_hip_hop, "hip hop"),
-    GenreItem(R.string.browse_genre_chill, "chill"),
-    GenreItem(R.string.browse_genre_house, "house"),
-)
-
-private data class QuickGenreItem(
-    val labelRes: Int,
-    val tag: String,
-    val icon: ImageVector,
-    val gradient: List<Color>,
-)
-
-// all four quick genres now share the
-// theme's GenreGradient instead of individual colour pairs. Tags/icons unchanged.
-private val quickGenres = listOf(
-    QuickGenreItem(
-        labelRes = R.string.browse_genre_techno,
-        tag = "techno",
-        icon = Icons.Filled.Memory,
-        gradient = GenreGradient,
-    ),
-    QuickGenreItem(
-        labelRes = R.string.browse_genre_rock,
-        tag = "rock",
-        icon = Icons.Filled.MusicNote,
-        gradient = GenreGradient,
-    ),
-    QuickGenreItem(
-        labelRes = R.string.browse_genre_jazz,
-        tag = "jazz",
-        icon = Icons.Filled.Piano,
-        gradient = GenreGradient,
-    ),
-    QuickGenreItem(
-        labelRes = R.string.browse_genre_chillout,
-        tag = "chill",
-        icon = Icons.Filled.Waves,
-        gradient = GenreGradient,
-    ),
+internal data class BrowseContentState(
+    val searchText: TextFieldValue = TextFieldValue(),
+    val search: SearchState = SearchState(),
+    val selectedCountry: String? = null,
+    val selectedGenre: String? = null,
+    val recentSearches: List<String> = emptyList(),
+    val popular: SearchResults? = null,
+    val isPopularRefreshing: Boolean = false,
+    val favorites: FavoriteIndex = FavoriteIndex(),
+    val directoryAvailable: Boolean = true,
+    val stationMirrorEnabled: Boolean = false,
 )
 
 @Composable
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 fun BrowseScreen(
-    initialGenre: String = "",
     modifier: Modifier = Modifier,
     viewModel: BrowseViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val search by viewModel.searchState.collectAsStateWithLifecycle()
     val selectedCountry by viewModel.selectedCountry.collectAsStateWithLifecycle()
-    val showInsecureStreams by viewModel.showInsecureStreams.collectAsStateWithLifecycle()
+    val selectedGenre by viewModel.selectedGenre.collectAsStateWithLifecycle()
+    val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
+    val popular by viewModel.popular.collectAsStateWithLifecycle()
+    val isPopularRefreshing by viewModel.popularRefreshing.collectAsStateWithLifecycle()
+    val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val directoryAvailable by viewModel.directoryAvailable.collectAsStateWithLifecycle()
     val stationMirrorEnabled by viewModel.stationMirrorEnabled.collectAsStateWithLifecycle()
-    // genre selection lives in the ViewModel.
-    val selectedGenre by viewModel.selectedGenre.collectAsStateWithLifecycle()
 
-    // an initial genre selects the genre (tag load) instead of
-    // being typed into the search field.
-    LaunchedEffect(initialGenre) {
-        if (initialGenre.isNotEmpty()) {
-            viewModel.selectGenre(initialGenre)
+    val locale = LocalConfiguration.current.locales[0]
+    LaunchedEffect(locale) { viewModel.onLocaleChanged(locale) }
+
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val windowInfo = LocalWindowInfo.current
+    val pendingRequest by BrowseRequests.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingRequest) {
+        val request = pendingRequest ?: return@LaunchedEffect
+        when (request) {
+            is BrowseRequests.Request.Genre -> viewModel.openGenre(request.tag)
+            BrowseRequests.Request.Type -> {
+                // On a cold start the keyboard only opens once the window has the focus.
+                snapshotFlow { windowInfo.isWindowFocused }.first { it }
+                focusRequester.requestFocus()
+                keyboard?.show()
+            }
+        }
+        BrowseRequests.consume(request)
+    }
+
+    val actions = remember(viewModel) {
+        BrowseActions(
+            onSearchTextChange = viewModel::onSearchTextChange,
+            onClearSearchText = viewModel::clearSearchText,
+            onSubmitSearch = viewModel::submitSearch,
+            onSearchFor = viewModel::searchFor,
+            onRemoveRecent = viewModel::removeRecentSearch,
+            onClearRecents = viewModel::clearRecentSearches,
+            onCountrySelected = viewModel::selectCountry,
+            onGenreSelected = viewModel::selectGenre,
+            onSortOptionSelected = viewModel::sortBy,
+            onRefresh = viewModel::refresh,
+            onPlay = viewModel::playStation,
+            onPlayStream = viewModel::playStream,
+            onToggleFavorite = viewModel::toggleFavorite,
+        )
+    }
+    BrowseContent(
+        state = BrowseContentState(
+            searchText = viewModel.searchText,
+            search = search,
+            selectedCountry = selectedCountry,
+            selectedGenre = selectedGenre,
+            recentSearches = recentSearches,
+            popular = popular,
+            isPopularRefreshing = isPopularRefreshing,
+            favorites = favorites,
+            directoryAvailable = directoryAvailable,
+            stationMirrorEnabled = stationMirrorEnabled,
+        ),
+        actions = actions,
+        focusRequester = focusRequester,
+        modifier = modifier,
+    )
+}
+
+/**
+ * The search field and the filters are fixed at the top in every state; only the list below
+ * changes. Nothing above the list may appear or disappear, or typing makes the page jump.
+ */
+@Composable
+internal fun BrowseContent(
+    state: BrowseContentState,
+    actions: BrowseActions,
+    modifier: Modifier = Modifier,
+    focusRequester: FocusRequester = remember { FocusRequester() },
+) {
+    val focusManager = LocalFocusManager.current
+    var variantsOf by remember { mutableStateOf<StationRow?>(null) }
+    val play = { station: Station ->
+        focusManager.clearFocus()
+        actions.onPlay(station)
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        SearchHeader(state, actions, focusRequester)
+        Box(modifier = Modifier.fillMaxWidth().height(LOADING_BAR_HEIGHT)) {
+            if (state.search.isLoading && !state.search.isRefreshing) {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxSize(),
+                    trackColor = Color.Transparent,
+                )
+            }
+        }
+        val results = state.search.results
+        if (results == null) {
+            StartPage(state, actions, onPlay = play, onShowVariants = { variantsOf = it })
+        } else {
+            ResultList(state, results, actions, onPlay = play, onShowVariants = { variantsOf = it })
         }
     }
 
-    val hasData = uiState.results.isNotEmpty()
-    val isInitialLoad = uiState.isLoading && !hasData
-
-    if (isInitialLoad) {
-        BrowseSkeletonLoader(modifier = modifier)
-        return@BrowseScreen
-    }
-
-    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
-        isRefreshing = uiState.isLoading,
-        onRefresh = { viewModel.refresh() },
-        modifier = modifier,
-    ) {
-        val favoriteIds by viewModel.favoriteStationIds.collectAsStateWithLifecycle()
-        val favoriteDuplicateKeys by viewModel.favoriteDuplicateKeys.collectAsStateWithLifecycle()
-        BrowseContent(
-            uiState = uiState,
-            favoriteIds = favoriteIds,
-            favoriteDuplicateKeys = favoriteDuplicateKeys,
-            searchQuery = searchQuery,
-            selectedCountry = selectedCountry,
-            selectedGenre = selectedGenre,
-            showInsecureStreams = showInsecureStreams,
-            directoryAvailable = directoryAvailable,
-            stationMirrorEnabled = stationMirrorEnabled,
-            onSearchQueryChange = { query ->
-                viewModel.onSearchQueryChange(query)
+    variantsOf?.let { row ->
+        VariantsSheet(
+            row = row,
+            onPlay = { station ->
+                variantsOf = null
+                focusManager.clearFocus()
+                actions.onPlayStream(row, station)
             },
-            onGenreSelected = { genre ->
-                viewModel.selectGenre(genre)
-            },
-            onCountrySelected = { countryCode ->
-                viewModel.onCountrySelected(countryCode)
-            },
-            onSortOptionChanged = { sortOption ->
-                viewModel.onSortOptionChanged(sortOption)
-            },
-            onRefresh = { viewModel.refresh() },
-            onStationClick = { station ->
-                viewModel.playStation(station)
-            },
-            onToggleFavorite = { station ->
-                viewModel.toggleFavorite(station)
-            },
-            modifier = Modifier.fillMaxSize(),
+            onDismiss = { variantsOf = null },
         )
     }
 }
 
 @Composable
-private fun BrowseContent(
-    uiState: BrowseUiState,
-    favoriteIds: Set<String>,
-    favoriteDuplicateKeys: Set<String>,
-    searchQuery: String,
-    selectedCountry: String?,
-    selectedGenre: String?,
-    showInsecureStreams: Boolean,
-    directoryAvailable: Boolean,
-    stationMirrorEnabled: Boolean,
-    onSearchQueryChange: (String) -> Unit,
-    onGenreSelected: (String?) -> Unit,
-    onCountrySelected: (String?) -> Unit,
-    onSortOptionChanged: (SortOption) -> Unit,
-    onRefresh: () -> Unit,
-    onStationClick: (Station) -> Unit,
-    onToggleFavorite: (Station) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val sortOptionsLocalized = listOf(
-        SortOption.POPULARITY to stringResource(R.string.browse_sort_popularity),
-        SortOption.NAME to stringResource(R.string.browse_sort_name),
-        SortOption.COUNTRY to stringResource(R.string.browse_sort_country),
-    )
-
-    val visibleStations = remember(uiState.results, showInsecureStreams) {
-        if (showInsecureStreams) {
-            uiState.results
+private fun SearchHeader(state: BrowseContentState, actions: BrowseActions, focusRequester: FocusRequester) {
+    // Low windows (phone in landscape) have no room for two lines above the list.
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val sideBySide = LocalWindowInfo.current.containerDpSize.height < 480.dp && maxWidth >= 600.dp
+        if (sideBySide) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SearchField(state.searchText, actions, focusRequester, Modifier.weight(1f).padding(start = 16.dp))
+                FilterRow(
+                    selectedCountry = state.selectedCountry,
+                    selectedGenre = state.selectedGenre,
+                    sortOption = state.search.sortOption,
+                    actions = actions,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         } else {
-            uiState.results.filterNot { station -> station.streamUrl.isInsecureHttpStream() }
-        }
-    }
-    val stationGridState = rememberLazyGridState()
-    val coroutineScope = rememberCoroutineScope()
-    var advancedFiltersExpanded by remember { mutableStateOf(false) }
-    val showScrollToTopButton by remember {
-        derivedStateOf {
-            stationGridState.firstVisibleItemIndex > 0 ||
-                stationGridState.firstVisibleItemScrollOffset > 220
-        }
-    }
-    val showHeader by remember {
-        derivedStateOf {
-            stationGridState.firstVisibleItemIndex == 0 &&
-                stationGridState.firstVisibleItemScrollOffset < 160
-        }
-    }
-
-    LaunchedEffect(showHeader) {
-        if (!showHeader) advancedFiltersExpanded = false
-    }
-
-    Box(modifier = modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            AnimatedVisibility(
-                visible = showHeader,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                // brand header instead of the plain title.
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioWaveScreenHeader(
-                        title = stringResource(R.string.browse_title),
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = onRefresh) {
-                        Icon(
-                            Icons.Default.Refresh,
-                            contentDescription = stringResource(R.string.browse_refresh),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = onSearchQueryChange,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                placeholder = {
-                    Text(
-                        stringResource(R.string.browse_search_placeholder),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        Icons.Default.Search,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surface,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                    focusedBorderColor = RadioAccent,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                    cursorColor = RadioAccent,
-                ),
-            )
-
-            // Directory-outage banner — the station DIRECTORY (search/browse) is down;
-            // favorites and playback keep working, so say exactly that instead of
-            // showing inexplicably empty lists.
-            if (!directoryAvailable) {
-                Text(
-                    text = stringResource(R.string.browse_directory_offline_banner),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 6.dp),
+            Column {
+                SearchField(
+                    text = state.searchText,
+                    actions = actions,
+                    focusRequester = focusRequester,
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
                 )
-            } else if (!stationMirrorEnabled && searchQuery.isNotBlank()) {
-                // Subtle pointer to the local-mirror setting — only while actually
-                // searching, gone entirely once the mirror is on.
-                Text(
-                    text = stringResource(R.string.browse_mirror_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 6.dp),
+                FilterRow(
+                    selectedCountry = state.selectedCountry,
+                    selectedGenre = state.selectedGenre,
+                    sortOption = state.search.sortOption,
+                    actions = actions,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-            }
-
-            AnimatedVisibility(
-                visible = showHeader,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                Column {
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = stringResource(R.string.browse_quick_genres),
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        items(quickGenres, key = { item -> item.tag }, contentType = { "genre" }) { item ->
-                            QuickGenreCard(
-                                item = item,
-                                isSelected = selectedGenre == item.tag,
-                                onClick = {
-                                    onGenreSelected(if (selectedGenre == item.tag) null else item.tag)
-                                },
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Column(
-                        modifier = Modifier
-                            .padding(horizontal = 20.dp)
-                            .fillMaxWidth()
-                            .animateContentSize(),
-                    ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .clickable { advancedFiltersExpanded = !advancedFiltersExpanded }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.browse_more_filters),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Icon(
-                        imageVector = if (advancedFiltersExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                        contentDescription = stringResource(
-                            if (advancedFiltersExpanded) R.string.browse_cd_filter_collapse
-                            else R.string.browse_cd_filter_expand,
-                        ),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                AnimatedVisibility(
-                    visible = advancedFiltersExpanded,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically(),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.95f))
-                            .padding(vertical = 10.dp),
-                    ) {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            items(topCountries, key = { country -> country.code }, contentType = { "country" }) { country ->
-                                val isSelected = selectedCountry == country.code
-                                FilterChip(
-                                    selected = isSelected,
-                                    onClick = { onCountrySelected(if (isSelected) null else country.code) },
-                                    label = {
-                                        Text(
-                                            text = "${country.flag} ${stringResource(country.nameRes)}",
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                        )
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = RadioAccent,
-                                        selectedLabelColor = Color.Black,
-                                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                        labelColor = MaterialTheme.colorScheme.onSurface,
-                                    ),
-                                    shape = RoundedCornerShape(20.dp),
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            items(popularGenres, key = { genre -> genre.tag }, contentType = { "genre" }) { genre ->
-                                val isSelected = selectedGenre == genre.tag
-                                FilterChip(
-                                    selected = isSelected,
-                                    onClick = { onGenreSelected(if (isSelected) null else genre.tag) },
-                                    label = {
-                                        Text(
-                                            text = stringResource(genre.labelRes),
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                        )
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = RadioAccent,
-                                        selectedLabelColor = Color.Black,
-                                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                        labelColor = MaterialTheme.colorScheme.onSurface,
-                                    ),
-                                    shape = RoundedCornerShape(20.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-                } // end AnimatedVisibility (genres + filters)
-            }     // end outer Column wrapper
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = if (uiState.searchResultCount > 0) {
-                        stringResource(R.string.browse_results_found, visibleStations.size)
-                    } else if (searchQuery.isBlank() && selectedCountry == null) {
-                        stringResource(R.string.browse_top_stations)
-                    } else {
-                        stringResource(R.string.browse_stations)
-                    },
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                var sortMenuExpanded by remember { mutableStateOf(false) }
-                Box {
-                    Row(
-                        modifier = Modifier
-                            .clickable { sortMenuExpanded = true }
-                            .padding(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val currentSortLabel = sortOptionsLocalized.find { it.first == uiState.sortOption }?.second
-                            ?: stringResource(R.string.browse_sort_popularity)
-                        // primary statt RadioAccent (Hell-Theme).
-                        Text(
-                            text = stringResource(R.string.browse_sort_prefix, currentSortLabel),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Icon(
-                            Icons.Default.KeyboardArrowDown,
-                            contentDescription = stringResource(R.string.browse_choose_sort),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = sortMenuExpanded,
-                        onDismissRequest = { sortMenuExpanded = false },
-                        containerColor = MaterialTheme.colorScheme.surface,
-                    ) {
-                        sortOptionsLocalized.forEach { (option, label) ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = label,
-                                        color = if (uiState.sortOption == option) RadioAccent else MaterialTheme.colorScheme.onSurface,
-                                        fontWeight = if (uiState.sortOption == option) FontWeight.Bold else FontWeight.Normal,
-                                    )
-                                },
-                                onClick = {
-                                    onSortOptionChanged(option)
-                                    sortMenuExpanded = false
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            when {
-                uiState.isLoading -> {
-                    BrowseSkeletonLoader(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                    )
-                }
-                visibleStations.isEmpty() && searchQuery.isBlank() && selectedCountry == null -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.browse_empty_prompt),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyLarge,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-                visibleStations.isEmpty() -> {
-                    EmptyState(
-                        searchQuery = searchQuery,
-                        selectedCountry = selectedCountry,
-                        onSuggestionClick = { suggestion ->
-                            onSearchQueryChange(suggestion)
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                    )
-                }
-                else -> {
-                    LazyVerticalGrid(
-                        state = stationGridState,
-                        columns = GridCells.Adaptive(minSize = 140.dp),
-                        contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = 8.dp,
-                            bottom = 140.dp,
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        items(
-                            items = visibleStations,
-                            key = { station -> station.uuid },
-                            contentType = { "station" },
-                        ) { station ->
-                            StationGridCard(
-                                station = station,
-                                showInsecureBadge = showInsecureStreams,
-                                // also a favourite when another
-                                // variant of the same station is.
-                                isFavorite = station.uuid in favoriteIds ||
-                                    station.duplicateKey() in favoriteDuplicateKeys,
-                                onToggleFavorite = { onToggleFavorite(station) },
-                                onClick = { onStationClick(station) },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        AnimatedVisibility(
-            visible = showScrollToTopButton && visibleStations.isNotEmpty(),
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 152.dp),
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                border = BorderStroke(1.dp, RadioAccent.copy(alpha = 0.5f)),
-                modifier = Modifier
-                    .size(44.dp)
-                    .clickable {
-                        coroutineScope.launch {
-                            stationGridState.animateScrollToItem(0)
-                        }
-                    },
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Filled.KeyboardArrowUp,
-                        contentDescription = stringResource(R.string.browse_to_top),
-                        tint = RadioAccent,
-                    )
-                }
             }
         }
     }
 }
 
 @Composable
-private fun QuickGenreCard(
-    item: QuickGenreItem,
-    isSelected: Boolean,
-    onClick: () -> Unit,
+private fun SearchField(
+    text: TextFieldValue,
+    actions: BrowseActions,
+    focusRequester: FocusRequester,
+    modifier: Modifier = Modifier,
 ) {
-    Card(
-        onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Color.Transparent,
+    val keyboard = LocalSoftwareKeyboardController.current
+    TextField(
+        value = text,
+        onValueChange = actions.onSearchTextChange,
+        modifier = modifier
+            .focusRequester(focusRequester)
+            .testTag(SEARCH_FIELD_TAG),
+        placeholder = {
+            Text(stringResource(R.string.browse_search_placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+        trailingIcon = if (text.text.isEmpty()) {
+            null
+        } else {
+            {
+                IconButton(onClick = actions.onClearSearchText) {
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.browse_cd_clear_search))
+                }
+            }
+        },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(
+            onSearch = {
+                actions.onSubmitSearch()
+                keyboard?.hide()
+            },
         ),
-        border = BorderStroke(
-            width = if (isSelected) 1.6.dp else 1.dp,
-            color = if (isSelected) RadioAccent else Color.White.copy(alpha = 0.14f),
+        shape = CircleShape,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
         ),
+    )
+}
+
+/** Before a search: recent searches, genres, countries and popular stations. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StartPage(
+    state: BrowseContentState,
+    actions: BrowseActions,
+    onPlay: (Station) -> Unit,
+    onShowVariants: (StationRow) -> Unit,
+) {
+    val focusManager = LocalFocusManager.current
+    val countries = rememberCountryCodes()
+    PullToRefreshBox(isRefreshing = state.isPopularRefreshing, onRefresh = actions.onRefresh) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val columns = if (maxWidth >= 600.dp) 6 else 2
+            LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = listPadding) {
+                if (state.recentSearches.isNotEmpty()) {
+                    item(key = "recent_title") {
+                        SectionTitle(stringResource(R.string.browse_recent_title)) {
+                            TextButton(onClick = actions.onClearRecents) {
+                                Text(stringResource(R.string.browse_recent_clear))
+                            }
+                        }
+                    }
+                    items(state.recentSearches, key = { "recent:$it" }, contentType = { "recent" }) { term ->
+                        RecentSearchRow(
+                            term = term,
+                            onClick = {
+                                focusManager.clearFocus()
+                                actions.onSearchFor(term)
+                            },
+                            onRemove = { actions.onRemoveRecent(term) },
+                        )
+                    }
+                }
+                item(key = "genres_title") { SectionTitle(stringResource(R.string.browse_genres_title)) }
+                items(genres.filter { it.icon != null }.chunked(columns), key = { "genres:${it.first().tag}" }) { line ->
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        line.forEach { genre ->
+                            GenreTile(genre, onClick = { actions.onGenreSelected(genre.tag) }, Modifier.weight(1f))
+                        }
+                    }
+                }
+                item(key = "countries_title") { SectionTitle(stringResource(R.string.browse_countries_title)) }
+                item(key = "countries") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(countries, key = { it }) { code ->
+                            SuggestionChip(
+                                onClick = { actions.onCountrySelected(code) },
+                                label = { Text("${flagEmoji(code)}  ${rememberCountryName(code).orEmpty()}") },
+                                colors = SuggestionChipDefaults.suggestionChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    labelColor = MaterialTheme.colorScheme.onSurface,
+                                ),
+                                border = null,
+                            )
+                        }
+                    }
+                }
+                if (!state.directoryAvailable) {
+                    item(key = "offline") { OfflineNotice(actions.onRefresh) }
+                }
+                val popular = state.popular
+                if (popular != null) {
+                    item(key = "popular_title") { SectionTitle(stringResource(R.string.browse_popular_title)) }
+                    if (popular.hiddenInsecure > 0) {
+                        item(key = "hidden") { HiddenInsecureNotice(popular.hiddenInsecure) }
+                    }
+                    stationRows(popular.rows, state, actions, onPlay, onShowVariants)
+                }
+                item(key = "keyboard") { KeyboardSpacer() }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ResultList(
+    state: BrowseContentState,
+    results: SearchResults,
+    actions: BrowseActions,
+    onPlay: (Station) -> Unit,
+    onShowVariants: (StationRow) -> Unit,
+) {
+    val listState = rememberLazyListState()
+    // A new search starts at the top, within the same frame as its results. Additions to the
+    // same search leave the position alone.
+    var shownGeneration by rememberSaveable { mutableIntStateOf(results.generation) }
+    SideEffect {
+        if (shownGeneration != results.generation) {
+            shownGeneration = results.generation
+            listState.requestScrollToItem(0)
+        }
+    }
+    PullToRefreshBox(isRefreshing = state.search.isRefreshing, onRefresh = actions.onRefresh) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize().testTag(RESULT_LIST_TAG),
+            contentPadding = listPadding,
+        ) {
+            if (!state.directoryAvailable) {
+                item(key = "offline") { OfflineNotice(actions.onRefresh) }
+            }
+            if (results.rows.isNotEmpty()) {
+                item(key = "count") { ResultCount(results) }
+            } else if (state.directoryAvailable) {
+                item(key = "empty") { NothingFound(state, results, actions) }
+            }
+            if (results.hiddenInsecure > 0) {
+                item(key = "hidden") { HiddenInsecureNotice(results.hiddenInsecure) }
+            }
+            stationRows(results.rows, state, actions, onPlay, onShowVariants)
+            if (results.similar.isNotEmpty()) {
+                item(key = "similar_title") { SectionTitle(stringResource(R.string.browse_similar_title)) }
+                stationRows(results.similar, state, actions, onPlay, onShowVariants, keyPrefix = "similar")
+            }
+            item(key = "keyboard") { KeyboardSpacer() }
+        }
+    }
+}
+
+private fun LazyListScope.stationRows(
+    rows: List<StationRow>,
+    state: BrowseContentState,
+    actions: BrowseActions,
+    onPlay: (Station) -> Unit,
+    onShowVariants: (StationRow) -> Unit,
+    keyPrefix: String = "station",
+) {
+    items(rows, key = { "$keyPrefix:${it.key}" }, contentType = { "station" }) { row ->
+        StationListRow(
+            row = row,
+            isFavorite = remember(row, state.favorites) { state.favorites.matching(row).isNotEmpty() },
+            onClick = { onPlay(row.station) },
+            onShowVariants = { onShowVariants(row) },
+            onToggleFavorite = { actions.onToggleFavorite(row) },
+        )
+    }
+}
+
+@Composable
+private fun ResultCount(results: SearchResults) {
+    val count = results.rows.size
+    Text(
+        text = results.moreThan?.let { stringResource(R.string.browse_station_count_more, it) }
+            ?: pluralStringResource(R.plurals.browse_station_count, count, count),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier
-            .width(86.dp)
-            .height(82.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .semantics {
+                heading()
+                liveRegion = LiveRegionMode.Polite
+            },
+    )
+}
+
+@Composable
+private fun NothingFound(state: BrowseContentState, results: SearchResults, actions: BrowseActions) {
+    val query = results.request.query
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = if (query.isEmpty()) {
+                stringResource(R.string.browse_empty_title)
+            } else {
+                stringResource(R.string.browse_empty_title_for, query)
+            },
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics {
+                heading()
+                liveRegion = LiveRegionMode.Polite
+            },
+        )
+        val country = results.request.countryCode
+        val genre = results.request.tag
+        if (country != null || genre != null) {
+            HintText(stringResource(R.string.browse_empty_filters))
+            country?.let {
+                OutlinedButton(onClick = { actions.onCountrySelected(null) }) {
+                    Text(stringResource(R.string.browse_cd_remove_filter, rememberCountryName(it).orEmpty()))
+                }
+            }
+            genre?.let {
+                OutlinedButton(onClick = { actions.onGenreSelected(null) }) {
+                    Text(stringResource(R.string.browse_cd_remove_filter, genreName(it)))
+                }
+            }
+        }
+        if (query.isNotEmpty()) {
+            HintText(stringResource(R.string.browse_empty_spelling))
+            if (!state.stationMirrorEnabled) HintText(stringResource(R.string.browse_mirror_hint))
+        }
+    }
+}
+
+@Composable
+private fun HintText(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
+}
+
+@Composable
+private fun OfflineNotice(onRetry: () -> Unit) {
+    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Text(
+            text = stringResource(R.string.browse_offline),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+        TextButton(onClick = onRetry) { Text(stringResource(R.string.browse_retry)) }
+    }
+}
+
+@Composable
+private fun HiddenInsecureNotice(count: Int) {
+    Text(
+        text = pluralStringResource(R.plurals.browse_hidden_insecure, count, count),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    )
+}
+
+@Composable
+private fun SectionTitle(text: String, action: @Composable () -> Unit = {}) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .padding(start = 16.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f).semantics { heading() },
+        )
+        action()
+    }
+}
+
+@Composable
+private fun RecentSearchRow(term: String, onClick: () -> Unit, onRemove: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(start = 16.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.History, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            text = term,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
+        )
+        IconButton(onClick = onRemove) {
+            Icon(
+                imageVector = Icons.Filled.Close,
+                contentDescription = stringResource(R.string.browse_cd_recent_remove, term),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GenreTile(genre: Genre, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Brush.linearGradient(item.gradient))
-                .padding(horizontal = 8.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.Center,
         ) {
-            Icon(
-                imageVector = item.icon,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.96f),
-                modifier = Modifier.size(22.dp),
-            )
+            genre.icon?.let { Icon(it, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = stringResource(item.labelRes),
-                color = Color.White,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.SemiBold,
-                ),
+                text = stringResource(genre.labelRes),
+                style = MaterialTheme.typography.titleSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -742,262 +629,13 @@ private fun QuickGenreCard(
     }
 }
 
+/** Lets the last lines be scrolled out from under the keyboard without resizing the list. */
 @Composable
-private fun EmptyState(
-    searchQuery: String,
-    selectedCountry: String?,
-    onSuggestionClick: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val suggestions = listOf(
-        GenreItem(R.string.browse_genre_rock, "rock"),
-        GenreItem(R.string.browse_genre_jazz, "jazz"),
-        GenreItem(R.string.browse_genre_pop, "pop"),
-        GenreItem(R.string.browse_genre_dance, "dance"),
-        GenreItem(R.string.browse_genre_classical, "classical"),
-    )
-    
-    Column(
-        modifier = modifier.padding(horizontal = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(72.dp)
-                .background(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFF52E3D9).copy(alpha = 0.18f),
-                            Color.Transparent,
-                        ),
-                    ),
-                    shape = androidx.compose.foundation.shape.CircleShape,
-                )
-                .then(
-                    Modifier.background(
-                        Color(0xFF52E3D9).copy(alpha = 0.10f),
-                        androidx.compose.foundation.shape.CircleShape,
-                    )
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Default.Search,
-                contentDescription = null,
-                tint = Color(0xFF52E3D9),
-                modifier = Modifier.size(32.dp),
-            )
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Text(
-            text = stringResource(R.string.browse_empty_title),
-            color = Color.White,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Text(
-            text = stringResource(R.string.browse_empty_subtitle),
-            color = Color.White.copy(alpha = 0.55f),
-            style = MaterialTheme.typography.bodySmall,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        val contextText = when {
-            searchQuery.isNotBlank() && selectedCountry != null -> {
-                val countryName = topCountries.find { it.code == selectedCountry }?.let {
-                    stringResource(it.nameRes)
-                } ?: selectedCountry
-                stringResource(R.string.browse_context_for_in, searchQuery, countryName)
-            }
-            searchQuery.isNotBlank() -> stringResource(R.string.browse_context_for, searchQuery)
-            selectedCountry != null -> {
-                val countryName = topCountries.find { it.code == selectedCountry }?.let {
-                    stringResource(it.nameRes)
-                } ?: selectedCountry
-                stringResource(R.string.browse_context_in, countryName)
-            }
-            else -> ""
-        }
-        
-        if (contextText.isNotBlank()) {
-            Text(
-                text = contextText,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-        }
-        
-        Text(
-            text = stringResource(R.string.browse_suggestions),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.labelMedium,
-        )
-        
-        Spacer(modifier = Modifier.height(8.dp))
-        
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(suggestions, key = { suggestion -> suggestion.tag }, contentType = { "genre" }) { suggestion ->
-                FilterChip(
-                    selected = false,
-                    onClick = { onSuggestionClick(suggestion.tag) },
-                    label = {
-                        Text(text = stringResource(suggestion.labelRes))
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        labelColor = RadioAccent,
-                    ),
-                    shape = RoundedCornerShape(20.dp),
-                )
-            }
-        }
-    }
+private fun KeyboardSpacer() {
+    Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.ime))
 }
 
-@Composable
-private fun StationGridCard(
-    station: Station,
-    showInsecureBadge: Boolean,
-    isFavorite: Boolean,
-    onToggleFavorite: () -> Unit,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(186.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        onClick = onClick,
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.09f),
-                            Color.White.copy(alpha = 0.03f),
-                        ),
-                    ),
-                ),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                ) {
-                    StationLogoImage(
-                        imageUrl = station.faviconUrl,
-                        homepageUrl = station.homepageUrl,
-                        contentDescription = station.name,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                    )
-                    // The orange
-                    // "HTTP" pill on the card corner became a small open-lock badge on the logo.
-                    if (showInsecureBadge && station.streamUrl.isInsecureHttpStream()) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(3.dp)
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.LockOpen,
-                                contentDescription = stringResource(R.string.browse_http_badge),
-                                modifier = Modifier.size(12.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
+private val LOADING_BAR_HEIGHT = 3.dp
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                StationNameText(
-                    name = station.name,
-                    style = CardBodyStyle,
-                    maxLines = 2,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Text(
-                    text = station.country?.takeIf { it.isNotBlank() } ?: " ",
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = if (station.country.isNullOrBlank()) 0f else 0.8f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp),
-                )
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier
-                        .align(Alignment.Start)
-                        .padding(top = 4.dp),
-                ) {
-                    StreamQualityBadge(codec = station.codec, bitrate = station.bitrate)
-                    PopularityBadge(clickCount = station.clickCount)
-                }
-            }
-            Surface(
-                onClick = onToggleFavorite,
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-                ),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 8.dp, end = 8.dp),
-            ) {
-                Icon(
-                    imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                    contentDescription = stringResource(
-                        if (isFavorite) R.string.browse_cd_toggle_favorite_remove
-                        else R.string.browse_cd_toggle_favorite_add,
-                    ),
-                    tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .size(24.dp)
-                        .padding(4.dp)
-                        .minimumInteractiveComponentSize(),
-                )
-            }
-        }
-    }
-}
-
-private fun String.isInsecureHttpStream(): Boolean {
-    return startsWith("http://", ignoreCase = true)
-}
-
+/** Room for the floating mini player. */
+private val listPadding = PaddingValues(bottom = 140.dp)

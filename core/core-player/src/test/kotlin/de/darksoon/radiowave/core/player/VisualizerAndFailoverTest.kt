@@ -36,4 +36,20 @@ class VisualizerAndFailoverTest {
         assertEquals("https://c.example/64", selectFailoverStream(station, variants, emptySet())?.streamUrl)
         assertNull(selectFailoverStream(station, variants, setOf("https://c.example/64")))
     }
+
+    @Test fun `failover never goes to another station of the same name`() {
+        fun kiss(uuid: String, state: String, stream: String) = Station(
+            uuid = uuid,
+            name = "96.1 KISS FM",
+            streamUrl = "https://stream.revma.ihrhls.com/$stream",
+            homepageUrl = "https://$state.iheart.com/",
+            countryCode = "US",
+            bitrate = 64,
+        )
+        val station = kiss("pa", "961kiss", "zc2021")
+        val namesake = kiss("ne", "961kissonline", "zc1333")
+        assertNull(selectFailoverStream(station, listOf(station, namesake), emptySet()))
+        val mirror = station.copy(uuid = "pa2", streamUrl = "https://mirror.example/zc2021")
+        assertEquals(mirror.streamUrl, selectFailoverStream(station, listOf(station, namesake, mirror), emptySet())?.streamUrl)
+    }
 }

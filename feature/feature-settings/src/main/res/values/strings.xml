@@ -1,9 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="settings_title">Settings</string>
-    <string name="settings_overview">Customize playback, notifications, updates, and important project info.</string>
     <string name="settings_home_welcome_title">Your setup, at a glance</string>
-    <string name="settings_home_welcome_subtitle">Quick access to updates, support, and the most important app controls.</string>
     <string name="settings_home_customize_title">Customize RadioWave</string>
     <string name="settings_home_support_title">Support &amp; thanks</string>
     <string name="settings_home_support_card_title">Supporters &amp; community</string>
@@ -22,17 +20,17 @@
     <string name="settings_language_system">System</string>
     <string name="settings_language_de">Deutsch</string>
     <string name="settings_language_en">English</string>
-    <string name="settings_updates_manual_checking">Checking…</string>
-    <string name="settings_updates_manual_release_page">Release page</string>
     <string name="settings_android_auto_fallback_toast">Android Auto has no launcher entry. Opened app details.</string>
     <string name="settings_android_auto_not_available">Android Auto not available</string>
     <string name="settings_unknown">unknown</string>
     <string name="settings_back">Back</string>
     <string name="settings_open">Open</string>
+    <string name="settings_ask_after_crash_title">Ask after a crash</string>
+    <string name="settings_ask_after_crash_subtitle">If RadioWave closed unexpectedly, it asks at the next start whether you want to send a report. Nothing is sent without your tap. Off: no reports are stored, and existing ones are deleted.</string>
     <string name="settings_issue_report_status_label">Crash report</string>
     <string name="settings_issue_report_status_none">No local crash report available</string>
     <string name="settings_issue_report_title">Share crash report</string>
-    <string name="settings_issue_report_subtitle">Exports the latest local crash report and prepares a GitHub issue without background tracking.</string>
+    <string name="settings_issue_report_subtitle">Exports the latest local crash report and prepares a report on GitHub.</string>
     <string name="settings_issue_report_share">Share report</string>
     <string name="settings_issue_report_open_issue">Open GitHub issue</string>
     <string name="settings_theme_title">Theme</string>
@@ -48,7 +46,7 @@
     <string name="settings_keep_screen_on_title">Keep screen on in fullscreen player</string>
     <string name="settings_keep_screen_on_subtitle">Prevents dimming during fullscreen playback.</string>
     <string name="settings_default_quality_title">Default quality</string>
-    <string name="settings_quality_auto">Auto</string>
+    <string name="settings_quality_auto">Automatic</string>
     <string name="settings_quality_low">Low</string>
     <string name="settings_quality_medium">Medium</string>
     <string name="settings_quality_high">High</string>
@@ -74,6 +72,10 @@
     <string name="settings_notification_previous_subtitle">Play previous station from history.</string>
     <string name="settings_notification_next_title">Next button</string>
     <string name="settings_notification_next_subtitle">Start next station from history/top stations.</string>
+    <string name="settings_notification_save_song_title">“Save song” button</string>
+    <string name="settings_notification_save_song_subtitle">The bookmark saves the current song from the notification and the lock screen. Android Auto always shows it.</string>
+    <string name="settings_music_app_title">Music app for song search</string>
+    <string name="settings_music_app_hint">Opens there when you tap the search next to a song. Nothing is sent before that.</string>
     <string name="settings_notification_stop_title">Stop button</string>
     <string name="settings_notification_stop_subtitle">Stop streaming immediately and remove the notification.</string>
     <string name="settings_mobile_data_title">Allow mobile data</string>
@@ -85,7 +87,7 @@
     <string name="settings_outage_buffer_title">Bridge short connection outages</string>
     <string name="settings_outage_buffer_subtitle">Increases stream buffer and waits longer during short connection drops.</string>
     <string name="settings_preload_neighbors_title">Preload neighbouring stations</string>
-    <string name="settings_preload_neighbors_subtitle">Prepares the next and previous station while you listen (favourites, in Android Auto the list you are playing from), so switching starts faster. Only on Wi-Fi, never on mobile data, and not in battery saver or thermal mode. To do this, RadioWave briefly connects to these stations\' servers (they see your IP address). No audio is buffered ahead; it costs up to about 100 KB per neighbouring station once (and again about every hour), otherwise only a few kilobytes every few minutes.</string>
+    <string name="settings_preload_neighbors_subtitle">Prepares the next and previous station while you listen (favorites, in Android Auto the list you are playing from), so switching starts faster. Only on Wi-Fi, never on mobile data, and not in battery saver or thermal mode. To do this, RadioWave briefly connects to these stations\' servers (they see your IP address). No audio is buffered ahead; it costs up to about 100 KB per neighbouring station once (and again about every hour), otherwise only a few kilobytes every few minutes.</string>
     <string name="settings_thermal_mode_title">Thermal mode (car/charging)</string>
     <string name="settings_thermal_mode_subtitle">Uses the small buffer profile to limit load. Titles and covers remain available.</string>
     <string name="settings_insecure_streams_title">Show insecure HTTP streams</string>
@@ -98,12 +100,14 @@
     <string name="settings_homepage_logo_title">Find missing station logos on the station website</string>
     <string name="settings_homepage_logo_subtitle">If a station has no logo in the directory or it does not load, RadioWave loads the station’s homepage directly and uses its icon. The station’s web server sees your IP address. Not on mobile data when playback is Wi-Fi only.</string>
     <string name="settings_song_history_title">Save song history</string>
-    <string name="settings_song_history_subtitle">Remembers the songs each station played while you listened (up to 200 per station, 30 days), shown under “Recently played” in the player. Stored only on this device, not included in the favourites backup. Turning it off keeps existing entries — use “Clear song history” to delete them.</string>
+    <string name="settings_song_history_subtitle">Remembers the songs each station played while you listened (up to 200 per station, 30 days), shown under “Recent songs” in the player. RadioWave never sends this list anywhere; it is not included in the favorites backup. Turning it off keeps existing entries — use “Clear song history” to delete them.</string>
     <string name="settings_song_history_clear">Clear song history</string>
     <string name="settings_song_history_clear_subtitle">Deletes the recently played songs of all stations. Saved songs are kept.</string>
     <string name="settings_song_history_clear_action">Clear</string>
     <string name="settings_song_history_clear_confirm">Delete the song history of all stations? Saved songs are kept. This cannot be undone.</string>
     <string name="settings_song_history_cleared">Song history cleared</string>
+    <string name="settings_listening_stats_title">Listening statistics</string>
+    <string name="settings_listening_stats_subtitle">Your listening time, favorite stations and most heard songs. Off until you turn it on. RadioWave sends none of this over the internet; it is not part of the favorites backup.</string>
     <string name="settings_battery_optimization_title">Battery optimization</string>
     <string name="settings_battery_optimization_disabled">Disabled for RadioWave. Background playback is better protected.</string>
     <string name="settings_battery_settings">Battery settings</string>
@@ -112,16 +116,25 @@
     <string name="settings_clear_cache">Clear cache</string>
     <string name="settings_history_cleared">History cleared</string>
     <string name="settings_clear_history">Clear history</string>
-    <string name="settings_favorites_backup_title">Favorites backup</string>
-    <string name="settings_favorites_backup_subtitle">Save your favorites to a file, or restore them from a previous backup.</string>
-    <string name="settings_export_favorites">Export favorites</string>
-    <string name="settings_import_favorites">Import favorites</string>
-    <string name="settings_export_favorites_success">Favorites exported</string>
-    <string name="settings_export_favorites_failed">Could not export favorites</string>
-    <string name="settings_import_favorites_read_failed">Could not read the selected file (max. 2 MB)</string>
-    <string name="settings_import_favorites_parse_error">This file isn\'t a valid RadioWave favorites backup</string>
+    <string name="settings_favorites_backup_title">Backup of favorites and saved songs</string>
+    <string name="settings_favorites_backup_subtitle">Save your favorites and saved songs to a file, or restore them from a previous backup. Restoring only adds, nothing is deleted.</string>
+    <string name="settings_export_favorites">Export backup</string>
+    <string name="settings_import_favorites">Import backup</string>
+    <string name="settings_export_favorites_success">Backup exported</string>
+    <string name="settings_export_favorites_without_songs">Backup exported without your saved songs: the list can\'t be read.</string>
+    <string name="settings_export_favorites_failed">Could not export the backup</string>
+    <string name="settings_import_favorites_read_failed">Could not read the selected file (max. 4 MB)</string>
+    <string name="settings_import_favorites_parse_error">This file isn\'t a valid RadioWave backup</string>
     <string name="settings_import_favorites_unsupported_version">This backup was created with a newer version of RadioWave and can\'t be imported yet</string>
     <string name="settings_import_favorites_result">Imported %1$d favorites (%2$d already existed, %3$d invalid or not allowed)</string>
+    <plurals name="settings_import_saved_songs_added">
+        <item quantity="one">%1$d saved song added</item>
+        <item quantity="other">%1$d saved songs added</item>
+    </plurals>
+    <plurals name="settings_import_saved_songs_not_added">
+        <item quantity="one">%1$d saved song not added (list full or unreadable)</item>
+        <item quantity="other">%1$d saved songs not added (list full or unreadable)</item>
+    </plurals>
     <plurals name="settings_import_favorites_folders_created">
         <item quantity="one">%1$d new folder created</item>
         <item quantity="other">%1$d new folders created</item>
@@ -129,7 +142,7 @@
     <string name="settings_import_playlist_title">Import stations from playlist</string>
     <string name="settings_import_playlist_subtitle">Bulk-add custom stations from an M3U/M3U8 or PLS playlist file.</string>
     <string name="settings_import_playlist_action">Import playlist</string>
-    <string name="settings_import_playlist_empty">No importable stations found in this file (max. 2 MB)</string>
+    <string name="settings_import_playlist_empty">No importable stations found in this file (max. 4 MB)</string>
     <string name="settings_import_playlist_result">Imported %1$d station(s), skipped %2$d</string>
     <string name="settings_podcast_opml_title">Podcast list (OPML)</string>
     <string name="settings_podcast_opml_subtitle">Move your podcasts between apps: export the list you follow as an OPML file, or import one from another podcast app. Importing loads each feed from its host.</string>
@@ -165,12 +178,8 @@
     <string name="settings_onboarding_subtitle">Start the quick app tour again whenever you want.</string>
     <string name="settings_onboarding_action">Start intro</string>
     <string name="settings_whats_new_action">What’s new?</string>
-    <string name="settings_release_notes_title">Latest release notes</string>
-    <string name="settings_release_notes_subtitle">Open the newest GitHub release notes directly from the app.</string>
-    <string name="settings_release_notes_empty">No release notes are available right now.</string>
     <string name="settings_made_by_label">Made by</string>
     <string name="settings_made_by_value">Sven Neurath</string>
-    <string name="settings_later">Later</string>
     <string name="settings_confirm_remove_favorite_title">Confirm removing favorites</string>
     <string name="settings_confirm_remove_favorite_subtitle">Show a confirmation dialog before removing a station from favorites.</string>
     <string name="settings_sound_section_android_auto">Android Auto</string>
@@ -194,8 +203,8 @@
     <string name="settings_advanced_summary">Buffer, battery &amp; diagnostics</string>
     <string name="settings_auto_off">Android Auto: autoplay off</string>
     <string name="settings_auto_on">Android Auto: autoplay on</string>
-    <string name="settings_auto_quality_explanation">Used in Auto quality mode when starting a station. Mobile streaming must be allowed.</string>
-    <string name="settings_auto_quality_help">Auto selects the Wi-Fi or mobile preference at station start (default: high on Wi-Fi, medium ≈ 128 kbps on mobile data, also in the car). Metered Wi-Fi uses the mobile preference. Changes apply at the next station start; playback is not interrupted.</string>
+    <string name="settings_auto_quality_explanation">Used in “Automatic” quality when starting a station. Mobile streaming must be allowed.</string>
+    <string name="settings_auto_quality_help">“Automatic” selects the Wi-Fi or mobile preference at station start (default: high on Wi-Fi, medium ≈ 128 kbps on mobile data, also in the car). Metered Wi-Fi uses the mobile preference. Changes apply at the next station start; playback is not interrupted.</string>
     <string name="settings_cache_explanation">Clears temporary search and cover lookup data. An enabled local station directory is kept.</string>
     <string name="settings_cancel">Cancel</string>
     <string name="settings_car_category">Car &amp; devices</string>
@@ -206,7 +215,7 @@
     <string name="settings_covers_on">Online cover lookup enabled</string>
     <string name="settings_display_category">Appearance &amp; controls</string>
     <string name="settings_eq_bluetooth_note">On Bluetooth headphones the equalizer stays off for compatibility. The preset applies again on speaker, wired or USB.</string>
-    <string name="settings_history_explanation">Delete your listening history? Your favourites are kept. This cannot be undone.</string>
+    <string name="settings_history_explanation">Delete your listening history? Your favorites are kept. This cannot be undone.</string>
     <string name="settings_info_category">About &amp; support</string>
     <string name="settings_mobile_allowed">Mobile data allowed</string>
     <string name="settings_mobile_quality_title">Automatic quality: mobile / metered</string>
@@ -247,7 +256,7 @@
     <string name="settings_alarm_notifications_hint">Notifications are off: the alarm can\'t show “Snooze” and “Off”, and the fallback alarm tone has no button to stop it. Allow notifications for RadioWave.</string>
     <string name="settings_alarm_volume_title">Alarm volume</string>
     <string name="settings_alarm_volume_value">%1$d %%</string>
-    <string name="settings_alarm_volume_hint">Media volume while the alarm plays. \"Off\" puts your previous volume back unless you changed it yourself.</string>
+    <string name="settings_alarm_volume_hint">Volume while the alarm plays. \"Off\" puts your previous volume back unless you changed it yourself.</string>
     <string name="settings_alarm_snooze_title">Snooze</string>
     <string name="settings_alarm_snooze_hint">The alarm notification offers a snooze button.</string>
     <plurals name="settings_alarm_snooze_value">
@@ -265,6 +274,8 @@
     <string name="settings_alarm_reliability_subtitle">Some phones stop apps in the background. Check the battery and background settings for RadioWave.</string>
     <string name="settings_alarm_reliability_action">Setup help</string>
     <!-- "Background & alarm" page. -->
+    <string name="settings_reminders_category">Program reminders</string>
+    <string name="settings_reminders_summary">Get a notification when a program starts</string>
     <string name="settings_reliability_category">Background &amp; alarm</string>
     <string name="settings_reliability_summary_ok">Everything set up</string>
     <string name="settings_reliability_summary_check">Check recommended</string>
@@ -326,4 +337,29 @@
     <string name="settings_bt_autoplay_notifications_subtitle">Needed for the “tap to play” notification.</string>
     <string name="settings_podcast_suggestions_title">Podcast suggestions</string>
     <string name="settings_podcast_suggestions_subtitle">“Suggested for you” in the Podcasts tab loads, on its own, the feeds that the makers of your podcasts recommend (only on Wi-Fi, directly from their hosts) and Apple’s charts for the categories of your podcasts. Apple learns which categories are suggested to you; feed and image hosts see your IP address. Your podcast list is never sent.</string>
+    <string name="settings_privacy_policy_title">Privacy policy</string>
+    <string name="settings_privacy_policy_subtitle">What data RadioWave handles and who receives any of it</string>
+    <string name="settings_privacy_policy_url">https://radiowave.sven-neurath.de/en/privacy/</string>
+    <string name="settings_whats_new_subtitle">The most important changes in this version</string>
+    <string name="settings_update_hints_title">Tell me about new versions</string>
+    <string name="settings_update_hints_subtitle">Shows a bar on Home when there is a new version.</string>
+    <string name="whats_new_title">New in this version</string>
+    <string name="whats_new_close">Got it</string>
+    <string name="whats_new_again_hint">You can read this again anytime: Settings → About &amp; support.</string>
+    <string name="whats_new_search_title">Better search</string>
+    <string name="whats_new_search_text">Finds stations despite typos, stays calm while you type, and filters by country and genre.</string>
+    <string name="whats_new_reminders_title">Program reminders</string>
+    <string name="whats_new_reminders_text">“Remind me” in the player tells you when your show starts.</string>
+    <string name="whats_new_songs_title">Save songs faster</string>
+    <string name="whats_new_songs_text">With the bookmark in the notification and in Android Auto. You can open them in your own music app.</string>
+    <string name="whats_new_stats_title">Listening statistics</string>
+    <string name="whats_new_stats_text">Your top stations and songs. Off until you turn it on; stays on your device.</string>
+    <string name="whats_new_network_title">Steadier on the road</string>
+    <string name="whats_new_network_text">After a longer dead zone the radio carries on by itself.</string>
+    <string name="whats_new_podcasts_title">Podcasts</string>
+    <string name="whats_new_podcasts_text">Discover, follow and download podcasts in the new tab.</string>
+    <string name="whats_new_alarm_title">Radio alarm</string>
+    <string name="whats_new_alarm_text">Wake up with your station, with snooze and a gentle start.</string>
+    <string name="whats_new_voice_title">Voice search</string>
+    <string name="whats_new_voice_text">Say “Hey Google, play SWR3 on RadioWave”.</string>
 </resources>

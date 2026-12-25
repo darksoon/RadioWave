@@ -6,17 +6,13 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.os.Process
 import androidx.core.content.FileProvider
+import de.darksoon.radiowave.core.data.crash.CrashRecorder
+import de.darksoon.radiowave.core.data.crash.CrashReportStore
 import java.io.File
-import kotlin.system.exitProcess
-import java.io.PrintWriter
-import java.io.StringWriter
 import java.net.URLEncoder
 import java.text.DateFormat
 import java.util.Date
-import java.util.Locale
-import java.util.concurrent.atomic.AtomicBoolean
 
 data class LocalIssueReport(
     val title: String,
@@ -26,50 +22,40 @@ data class LocalIssueReport(
     val sourceFile: File,
 )
 
+/**
+ * Shares the latest stored crash report from the settings: with another app, or as the beginning
+ * of a GitHub issue. The reports come from [de.darksoon.radiowave.core.data.crash.CrashReports];
+ * once one is sent or declined there, it is gone here too.
+ */
 object LocalIssueReporter {
     private const val REPORT_DIR = "issue-reports"
-    private const val REPORT_FILE = "last_crash_report.txt"
     private const val SHARE_FILE = "radiowave-crash-report.txt"
     private const val ISSUE_URL = "https://github.com/darksoon/RadioWave/issues/new"
-    private val installed = AtomicBoolean(false)
-
-    fun install(context: Context) {
-        if (!installed.compareAndSet(false, true)) return
-        val appContext = context.applicationContext
-        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            runCatching {
-                writeCrashReport(
-                    context = appContext,
-                    throwable = throwable,
-                    threadName = thread.name,
-                )
-            }
-            if (previousHandler != null) {
-                previousHandler.uncaughtException(thread, throwable)
-            } else {
-                // No system handler available — terminate the process cleanly.
-                // Never re-throw from inside an UncaughtExceptionHandler as it can
-                // cause an ANR loop or suppress the system crash dialog.
-                Process.killProcess(Process.myPid())
-                exitProcess(10)
-            }
-        }
-    }
 
     fun getLatestReport(context: Context): LocalIssueReport? {
-        val sourceFile = File(getReportDirectory(context), REPORT_FILE)
-        if (!sourceFile.exists()) return null
-        val body = sourceFile.readText()
-        val timestampMs = sourceFile.lastModified()
-        val title = buildIssueTitle(timestampMs)
+        val latest = CrashReportStore(CrashRecorder.directoryOf(context)).reports().firstOrNull() ?: return null
+        val timestampMs = latest.wallMs
         return LocalIssueReport(
-            title = title,
+            title = buildIssueTitle(timestampMs),
             summary = buildIssueSummary(context, timestampMs),
-            body = body,
+            body = latest.report.text(),
             timestampMs = timestampMs,
-            sourceFile = sourceFile,
+            sourceFile = latest.file,
         )
+    }
+
+    /** The text file of 1.0.24 and older, which was cleaned less thoroughly and never expired. */
+    internal fun deleteOldReport(context: Context) {
+        File(context.filesDir, REPORT_DIR).deleteRecursively()
+    }
+
+    /**
+     * The copy made for sharing goes with its report, and after a day at the latest; until then
+     * the app it was shared with may still have to read it.
+     */
+    internal fun deleteSharedCopy(context: Context, olderThanMs: Long = 0) {
+        val copy = File(context.cacheDir, SHARE_FILE)
+        if (System.currentTimeMillis() - copy.lastModified() >= olderThanMs) copy.delete()
     }
 
     fun buildIssueUrl(context: Context): String? {
@@ -99,58 +85,10 @@ object LocalIssueReporter {
         }
     }
 
-    private fun writeCrashReport(
-        context: Context,
-        throwable: Throwable,
-        threadName: String,
-    ) {
-        val reportFile = File(getReportDirectory(context), REPORT_FILE)
-        reportFile.writeText(scrubPii(buildCrashBody(context, throwable, threadName)))
-    }
-
-    /**
-     * Removes stream URLs and other potentially sensitive data from crash reports
-     * before they are written to disk. Users may share reports publicly via GitHub.
-     */
-    private fun scrubPii(text: String): String {
-        // Replace http(s):// URLs with a placeholder so stream URLs, artwork URLs, etc.
-        // are not accidentally shared via the public GitHub issue workflow.
-        return text.replace(Regex("https?://\\S+"), "<redacted-url>")
-    }
-
-    private fun buildCrashBody(
-        context: Context,
-        throwable: Throwable,
-        threadName: String,
-    ): String {
-        val timestampMs = System.currentTimeMillis()
-        val formattedTime = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM)
-            .format(Date(timestampMs))
-        val stacktrace = StringWriter().also { writer ->
-            throwable.printStackTrace(PrintWriter(writer))
-        }.toString().trim()
-        return buildString {
-            appendLine("RadioWave Crash Report")
-            appendLine("Generated: $formattedTime")
-            appendLine("App version: ${readVersionName(context)} (${readVersionCode(context)})")
-            appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
-            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
-            appendLine("Brand/Product: ${Build.BRAND} / ${Build.PRODUCT}")
-            appendLine("Thread: $threadName")
-            appendLine()
-            appendLine("Exception:")
-            appendLine(throwable.javaClass.name)
-            appendLine(throwable.message ?: "No exception message")
-            appendLine()
-            appendLine("Stacktrace:")
-            appendLine(stacktrace)
-        }.trim()
-    }
-
     private fun buildIssueBody(report: LocalIssueReport): String {
         val excerpt = report.body
             .lineSequence()
-            .take(16)
+            .take(30)
             .joinToString("\n")
         return buildString {
             appendLine("## Crash report")
@@ -179,45 +117,6 @@ object LocalIssueReporter {
         val formattedDate = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
             .format(Date(timestampMs))
         return "Crash report: $formattedDate"
-    }
-
-    private fun getReportDirectory(context: Context): File {
-        return File(context.filesDir, REPORT_DIR).apply { mkdirs() }
-    }
-
-    private fun readVersionName(context: Context): String {
-        return runCatching {
-            val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.packageManager.getPackageInfo(
-                    context.packageName,
-                    android.content.pm.PackageManager.PackageInfoFlags.of(0),
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                context.packageManager.getPackageInfo(context.packageName, 0)
-            }
-            packageInfo.versionName ?: "unknown"
-        }.getOrDefault("unknown")
-    }
-
-    private fun readVersionCode(context: Context): Long {
-        return runCatching {
-            val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.packageManager.getPackageInfo(
-                    context.packageName,
-                    android.content.pm.PackageManager.PackageInfoFlags.of(0),
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                context.packageManager.getPackageInfo(context.packageName, 0)
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                packageInfo.longVersionCode
-            } else {
-                @Suppress("DEPRECATION")
-                packageInfo.versionCode.toLong()
-            }
-        }.getOrDefault(-1L)
     }
 
     private fun urlEncode(value: String): String {

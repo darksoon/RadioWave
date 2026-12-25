@@ -82,7 +82,7 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Test and lint before signing
-        run: ./gradlew testDebugUnitTest testPlayDebugUnitTest lintPlayDebug --stacktrace --build-cache
+        run: ./gradlew testDebugUnitTest testPlayDebugUnitTest testGithubDebugUnitTest lintPlayDebug --stacktrace --build-cache
 
       - name: Decode keystore from secret
         env:
@@ -142,8 +142,10 @@ jobs:
           git add gradle.properties
           git commit -m "chore(release): prepare ${VERSION_NAME}" -m "DE: Aktualisiert app.versionName auf ${VERSION_NAME} und erhoeht app.versionCode auf ${VERSION_CODE} fuer den automatischen Signed-Release-Build." -m "EN: Updates app.versionName to ${VERSION_NAME} and increments app.versionCode to ${VERSION_CODE} for the automated signed release build."
 
-      - name: Build signed APK and Play App Bundle
-        run: ./gradlew :app:assemblePlayRelease :app:bundlePlayRelease --stacktrace --build-cache
+      # The APK of the GitHub release is the GitHub edition: only that one tells its users about
+      # new releases. The Play edition may not (Play policy) and stays silent when sideloaded.
+      - name: Build signed GitHub APK and Play App Bundle
+        run: ./gradlew :app:assembleGithubRelease :app:bundlePlayRelease --stacktrace --build-cache
 
       - name: Verify APK signature
         shell: bash
@@ -156,12 +158,12 @@ jobs:
             echo "apksigner not found" >&2
             exit 1
           fi
-          "$APKSIGNER" verify --verbose app/build/outputs/apk/play/release/app-play-release.apk
+          "$APKSIGNER" verify --verbose app/build/outputs/apk/github/release/app-github-release.apk
 
       - name: Rename APK
         shell: bash
         run: |
-          APK_SOURCE="app/build/outputs/apk/play/release/app-play-release.apk"
+          APK_SOURCE="app/build/outputs/apk/github/release/app-github-release.apk"
           if [ ! -f "$APK_SOURCE" ]; then
             echo "Release APK not found at $APK_SOURCE" >&2
             exit 1
@@ -217,11 +219,31 @@ jobs:
           )
           echo "SYMBOLS_PATH=$SYMBOLS_NAME" >> "$GITHUB_ENV"
 
+      # Both one by one: the upload below only fails if neither is there. Without its mapping file
+      # a crash of that edition can never be read. The Play one is also inside the AAB; the GitHub
+      # one goes to the release, because the artifact expires.
+      - name: Check R8 mappings and package the GitHub one
+        shell: bash
+        run: |
+          set -euo pipefail
+          for edition in play github; do
+            MAPPING="app/build/outputs/mapping/${edition}Release/mapping.txt"
+            if [ ! -s "$MAPPING" ] || ! grep -q -m 1 '^# pg_map_id' "$MAPPING"; then
+              echo "R8 mapping missing or damaged: $MAPPING" >&2
+              exit 1
+            fi
+          done
+          MAPPING_NAME="RadioWave-${VERSION}-github-mapping.txt.gz"
+          gzip -9 -n -c app/build/outputs/mapping/githubRelease/mapping.txt > "$MAPPING_NAME"
+          echo "MAPPING_PATH=$MAPPING_NAME" >> "$GITHUB_ENV"
+
       - name: Upload R8 mapping
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: r8-mapping-${{ env.VERSION }}
-          path: app/build/outputs/mapping/playRelease/mapping.txt
+          path: |
+            app/build/outputs/mapping/playRelease/mapping.txt
+            app/build/outputs/mapping/githubRelease/mapping.txt
           if-no-files-found: error
           retention-days: 90
 
@@ -356,6 +378,7 @@ jobs:
             ${{ env.APK_PATH }}
             ${{ env.AAB_PATH }}
             ${{ env.SYMBOLS_PATH }}
+            ${{ env.MAPPING_PATH }}
           generate_release_notes: false
 
       - name: Cleanup secrets

@@ -2,6 +2,7 @@
 
 package de.darksoon.radiowave.feature.favorites
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -30,7 +31,7 @@ data class FavoritesUiState(
     val stations: List<Station> = emptyList(),
     val customStations: List<Station> = emptyList(),
     val isLoading: Boolean = false,
-    val error: String? = null,
+    val hasError: Boolean = false,
     /** Favorite folders in chip order. */
     val folders: List<FavoriteFolder> = emptyList(),
     /** Station uuid → folder id for every filed favorite. */
@@ -85,7 +86,7 @@ class FavoritesViewModel @Inject constructor(
 
     /** Re-subscribe to favorites + custom stations. Used as retry callback in the UI. */
     fun retry() {
-        _uiState.update { it.copy(error = null, isLoading = true) }
+        _uiState.update { it.copy(hasError = false, isLoading = true) }
         observeFavorites()
         observeCustomStations()
         observeFolders()
@@ -96,13 +97,14 @@ class FavoritesViewModel @Inject constructor(
         favoritesJob = viewModelScope.launch {
             favoriteRepository.getFavorites()
                 .onStart {
-                    _uiState.update { it.copy(isLoading = true, error = null) }
+                    _uiState.update { it.copy(isLoading = true, hasError = false) }
                 }
                 .catch { throwable ->
-                    _uiState.update { it.copy(isLoading = false, error = throwable.message) }
+                    Log.w("RadioWave", "Favorites could not be loaded", throwable)
+                    _uiState.update { it.copy(isLoading = false, hasError = true) }
                 }
                 .collect { favorites ->
-                    _uiState.update { it.copy(stations = favorites, isLoading = false, error = null) }
+                    _uiState.update { it.copy(stations = favorites, isLoading = false, hasError = false) }
                 }
         }
     }
@@ -190,8 +192,41 @@ class FavoritesViewModel @Inject constructor(
         viewModelScope.launch { playerManager.playStation(station) }
     }
 
+    /** The pause symbol on the card of the running station. */
+    fun pause() {
+        if (playerManager.playerState.value.isPlaying) playerManager.togglePlayPause()
+    }
+
     fun toggleFavorite(station: Station) {
         viewModelScope.launch { favoriteRepository.toggleFavorite(station) }
+    }
+
+    private val _removedFavorite = MutableStateFlow<RemovedFavorite?>(null)
+
+    /** The favorite just removed, while "Undo" is offered. */
+    val removedFavorite: StateFlow<RemovedFavorite?> = _removedFavorite.asStateFlow()
+
+    /** Removes [station] and offers to bring it back to its place and folder. */
+    fun removeFavorite(station: Station) {
+        val state = _uiState.value
+        val removed = RemovedFavorite(
+            station = station,
+            order = state.stations.map { it.uuid },
+            folderId = state.folderAssignments[station.uuid],
+        )
+        viewModelScope.launch {
+            favoriteRepository.removeFavorite(station.uuid)
+            _removedFavorite.value = removed
+        }
+    }
+
+    fun undoRemove(removed: RemovedFavorite) {
+        forgetRemoved(removed)
+        viewModelScope.launch { favoriteRepository.restore(removed) }
+    }
+
+    fun forgetRemoved(removed: RemovedFavorite) {
+        _removedFavorite.update { current -> current.takeUnless { it == removed } }
     }
 
     /**

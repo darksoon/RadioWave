@@ -7,6 +7,9 @@ on:
     branches: ["main"]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
@@ -57,12 +60,12 @@ jobs:
         run: ./gradlew :build-logic:build --stacktrace --build-cache
 
       - name: Build (debug only)
-        run: ./gradlew assembleGithubDebug --stacktrace --build-cache
+        run: ./gradlew assembleGithubDebug assemblePlayDebug --stacktrace --build-cache
 
       - name: Lint
         run: ./gradlew lintGithubDebug --stacktrace --build-cache
 
       - name: Test
         # core-model is a plain JVM module: its tests run under `test`, not `testDebugUnitTest`.
-        run: ./gradlew testDebugUnitTest testGithubDebugUnitTest :core:core-model:test --stacktrace --build-cache
+        run: ./gradlew testDebugUnitTest testGithubDebugUnitTest testPlayDebugUnitTest :core:core-model:test --stacktrace --build-cache
 

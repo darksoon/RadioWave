@@ -15,6 +15,7 @@ import de.darksoon.radiowave.core.data.repository.AppSettingsState
 import de.darksoon.radiowave.core.data.repository.CoverArtRepository
 import de.darksoon.radiowave.core.data.repository.CustomStationRepository
 import de.darksoon.radiowave.core.data.repository.FavoriteRepository
+import de.darksoon.radiowave.core.data.repository.FavoritesBackup
 import de.darksoon.radiowave.core.data.repository.OfflineFirstStationRepository
 import de.darksoon.radiowave.core.data.repository.RecentRepository
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
@@ -23,7 +24,10 @@ import de.darksoon.radiowave.core.data.repository.StationMirrorRepository
 import de.darksoon.radiowave.core.model.FavoritesImportOutcome
 import de.darksoon.radiowave.core.player.AlarmScheduler
 import de.darksoon.radiowave.core.player.MissedAlarms
+import de.darksoon.radiowave.core.model.MusicApp
+import de.darksoon.radiowave.core.data.update.WhatsNew
 import de.darksoon.radiowave.core.model.Station
+import de.darksoon.radiowave.core.model.update.AppVersion
 import java.io.BufferedReader
 import java.io.StringReader
 import java.util.UUID
@@ -56,8 +60,13 @@ class SettingsViewModel @Inject constructor(
     private val coverArtRepository: CoverArtRepository,
     private val stationMirrorRepository: StationMirrorRepository,
     private val songHistoryRepository: SongHistoryRepository,
+    whatsNew: WhatsNew,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
+
+    /** Version before the last update; "What's new" lists the same points as after it. */
+    val updatedFrom: StateFlow<AppVersion?> = whatsNew.updatedFrom
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Live progress of the local station-directory mirror sync (settings UI). */
     val mirrorSyncState: StateFlow<StationMirrorRepository.SyncState> = stationMirrorRepository.syncState
@@ -82,6 +91,8 @@ class SettingsViewModel @Inject constructor(
     fun setNotificationShowStop(v: Boolean) = viewModelScope.launch { settingsRepository.setNotificationShowStop(v) }
     fun setNotificationShowPrevious(v: Boolean) = viewModelScope.launch { settingsRepository.setNotificationShowPrevious(v) }
     fun setNotificationShowNext(v: Boolean) = viewModelScope.launch { settingsRepository.setNotificationShowNext(v) }
+    fun setNotificationShowSaveSong(v: Boolean) = viewModelScope.launch { settingsRepository.setNotificationShowSaveSong(v) }
+    fun setMusicApp(v: MusicApp) = viewModelScope.launch { settingsRepository.setMusicApp(v) }
     fun setDefaultAudioQuality(v: String) = viewModelScope.launch { settingsRepository.setDefaultAudioQuality(v) }
     fun setEqPreset(v: String) = viewModelScope.launch { settingsRepository.setEqPreset(v) }
     fun setAllowMobileData(v: Boolean) = viewModelScope.launch { settingsRepository.setAllowMobileData(v) }
@@ -118,8 +129,10 @@ class SettingsViewModel @Inject constructor(
     fun setRestoreLastView(v: Boolean) = viewModelScope.launch { settingsRepository.setRestoreLastView(v) }
     fun setLimitAndroidAutoQuality(v: Boolean) = viewModelScope.launch { settingsRepository.setLimitAndroidAutoQuality(v) }
     fun setConfirmRemoveFavorite(v: Boolean) = viewModelScope.launch { settingsRepository.setConfirmRemoveFavorite(v) }
+    fun setUpdateHints(v: Boolean) = viewModelScope.launch { settingsRepository.setUpdateHints(v) }
     fun setReportStationClicks(v: Boolean) = viewModelScope.launch { settingsRepository.setReportStationClicks(v) }
     fun setOnlineCoverLookup(v: Boolean) = viewModelScope.launch { settingsRepository.setOnlineCoverLookup(v) }
+    fun setAskAfterCrash(v: Boolean) = viewModelScope.launch { settingsRepository.setAskAfterCrash(v) }
     fun setHomepageLogoLookup(v: Boolean) = viewModelScope.launch { settingsRepository.setHomepageLogoLookup(v) }
     fun setSongHistoryEnabled(v: Boolean) = viewModelScope.launch { settingsRepository.setSongHistoryEnabled(v) }
 
@@ -157,9 +170,9 @@ class SettingsViewModel @Inject constructor(
      * Composable) is responsible for writing it to the SAF `Uri` it obtained from the
      * `CreateDocument` picker, since that's a `ContentResolver`/`Context` concern.
      */
-    fun exportFavorites(onResult: (String) -> Unit) {
+    fun exportFavorites(onResult: (FavoritesBackup) -> Unit) {
         viewModelScope.launch {
-            onResult(favoriteRepository.exportFavoritesJson())
+            onResult(favoriteRepository.exportFavorites())
         }
     }
 

@@ -22,7 +22,7 @@
   </a>
 
   <h3>Die moderne, werbefreie Internet-Radio-App fuer Android.</h3>
-  <p>Schnell | Privacy-first | Kein Tracking | 45.000+ Sender</p>
+  <p>Schnell | Privacy-first | Keine Werbe-Tracker | 45.000+ Sender</p>
   <p>Projekt-Website: <a href="https://radiowave.sven-neurath.de">radiowave.sven-neurath.de</a></p>
 </div>
 
@@ -49,7 +49,7 @@ Die oeffentliche Roadmap liegt in [ROADMAP.de.md](./ROADMAP.de.md).
 **Neu in 1.0.20:** Auto-Modus mit großen Tasten fürs Armaturenbrett, Audio-Spektrum im Player, anpassbare Startseite (Genres, sortierte Favoriten, „Weiterhören“), gemerkte Titel, neu gegliederte Einstellungen mit Suche, Hell/Dunkel/System, getrennte Qualität für WLAN und Mobil, Wiedergabe nur im WLAN, Ausweich-Streams und ein neues Design.
 
 - Kein Account noetig; Favoriten, Verlauf und Einstellungen bleiben auf dem Geraet
-- Komplett werbefrei, keine Analytics, kein Verhaltenstracking
+- Komplett werbefrei, keine Werbe-Tracker, keine eigenen Analysen
 - 45.000+ Sender ueber Radio Browser
 - Album-Cover ueber die iTunes Search API
 - Launcher Quick Actions fuer `Suche`, `Favoriten`, `Player` und `Settings`
@@ -57,9 +57,10 @@ Die oeffentliche Roadmap liegt in [ROADMAP.de.md](./ROADMAP.de.md).
 - Android Auto mit Favoriten, Quick Access, Podcasts, Suche und Vor/Zurueck im Car-Player
 - Chromecast / Google Cast mit direkter Geräteauswahl aus dem Player
 - Sleep Timer und direkte Teilen-Aktion im Fullscreen-Player
+- Erinnerungen an Sendungen: Benachrichtigung mit „Jetzt hören“ zur gewählten Zeit, einmalig oder wöchentlich
 - Kostenlose EQ-Presets (Bass-Boost, Höhen-Boost, Stimme) — keine Paywall
-- Favoriten-Backup/-Wiederherstellung (JSON) und Sender-Bulk-Import aus M3U/PLS-Playlists
-- Lokaler Crash-Report mit Export/Share und vorbereiteter GitHub-Issue-Erstellung
+- Backup/Wiederherstellung von Favoriten und gemerkten Titeln (JSON) und Sender-Bulk-Import aus M3U/PLS-Playlists
+- Freiwillige Absturzberichte: Nachfrage nach einem Absturz, gesendet nur mit deinem Tippen; auch zum Teilen oder fuer ein GitHub-Issue
 
 ## Screenshots
 
@@ -204,36 +205,42 @@ Unter `Actions -> Manual Android Build -> Run workflow`.
 - Signierte Releases entstehen ueber `Actions -> Release Build`
 - Der Workflow:
   - aktualisiert `app.versionName` und `app.versionCode`
-  - baut eine signierte Play-APK plus ein Play-Store-App-Bundle (`.aab`)
+  - baut eine signierte APK der GitHub-Ausgabe plus ein Play-Store-App-Bundle (`.aab`)
   - erstellt Tag und GitHub Release
   - haengt Release-Artefakte inklusive nativer Debug-Symbole fuer die Play Console an
 - Die Workflows sind fuer die GitHub-Actions-Node-24-Umstellung vorbereitet (`actions/checkout@v5`)
 
 ## Datenschutz
 
-- Keine Analytics, keine Werbung, kein Account, keine Tracking-SDKs
-- Favoriten, Verlauf, eigene Sender, Podcast-Abos, Hoerfortschritt und Einstellungen werden nur auf dem Gerät gespeichert
-- Auch der Songverlauf („Zuletzt gespielt“ im Player: bis zu 200 Songs je Sender, 30 Tage lang) liegt nur auf dem Geraet; er ist nicht Teil der Favoriten-Sicherung und wird nirgendwohin gesendet. Abschalten oder loeschen unter Einstellungen -> Datenschutz & Daten
-- Songtitel von Pixel „Now Playing“ (Opt-in, nur Pixel): Mit erteiltem Benachrichtigungszugriff liest RadioWave nur den Titel der „Now Playing“-Benachrichtigung (Titel und Interpret) und verwirft alle anderen Benachrichtigungen ungelesen; Benachrichtigungen werden nie gespeichert, RadioWave nutzt kein Mikrofon. Ein erkannter Song wird danach wie ein Sendertitel behandelt: im Songverlauf gespeichert, falls der an ist, und fuer das Cover an die iTunes Search API gesendet, falls „Song-Cover online suchen“ an ist
-- Crash-Reports werden nur lokal gespeichert und nur aktiv vom Nutzer geteilt
+- Keine Werbung, kein Account, keine Werbe-Tracker, keine eigenen Analysen
+- Chromecast nutzt das Google-Cast-SDK. Es sendet anonymisierte Nutzungsdaten an Google; Google bietet dafuer keinen Schalter
+- Favoriten, Verlauf, letzte Suchbegriffe, gemerkte Titel, Sendungs-Erinnerungen, eigene Sender, Podcast-Abos, Hoerfortschritt und Einstellungen werden nur auf dem Gerät gespeichert
+- Auch der Titelverlauf („Zuletzt gespielt“ im Player: bis zu 200 Titel je Sender, 30 Tage lang) liegt nur auf dem Geraet; er ist nicht Teil der Favoriten-Sicherung und wird nirgendwohin gesendet. Abschalten oder loeschen unter Einstellungen -> Datenschutz & Daten
+- Die Hoerstatistik (Opt-in, standardmaessig aus) wird nur auf dem Geraet gezaehlt und gespeichert: Zeit je Sender und Tag, Lieder und Interpreten. Sie ist nicht Teil der Favoriten-Sicherung und verlaesst das Geraet nur als Text, den du selbst teilst. Nach etwa 13 Monaten werden Lieder geloescht und Zeiten je Monat und Wochentag zusammengefasst; „Alles löschen“ auf der Statistikseite entfernt alles
+- Songtitel von Pixel „Now Playing“ (Opt-in, nur Pixel): Mit erteiltem Benachrichtigungszugriff liest RadioWave nur den Titel der „Now Playing“-Benachrichtigung (Titel und Interpret) und verwirft alle anderen Benachrichtigungen ungelesen; Benachrichtigungen werden nie gespeichert, RadioWave nutzt kein Mikrofon. Ein erkannter Song wird danach wie ein Sendertitel behandelt: im Titelverlauf gespeichert, falls der an ist, und fuer das Cover an die iTunes Search API gesendet, falls „Cover online suchen“ an ist
+- Absturzberichte: Wurde die App unerwartet beendet, fragt sie beim naechsten Start, ob ein Bericht gesendet werden soll. Ohne dein Tippen geht nichts raus, „Bericht ansehen“ zeigt vorher genau den Text, „Nicht senden“ loescht ihn. Ein Bericht enthaelt eine zufaellige ID nur fuer diesen Bericht, App-Version, Android-Version, Handymodell, Art des Fehlers mit technischer Spur, die letzten Schritte als feste Woerter (etwa `PLAY` oder `NETWORK_LOST`), ob gerade etwas lief oder die App offen war, die Stunde und das, was du selbst dazuschreibst. Den Text einer Fehlermeldung enthaelt er nur, wenn es eine bekannte von Android oder den Bibliotheken ist, sonst nur die Art des Fehlers; Adressen, Dateinamen und Texte in Anfuehrungszeichen werden entfernt. Auf dem Geraet bleiben hoechstens drei Berichte, hoechstens 30 Tage. Einstellungen -> Datenschutz & Daten -> „Nach Abstürzen fragen“ schaltet das ab; dann wird keiner gespeichert
+- „Nur auf dem Geraet“ hat eine Ausnahme, die du selbst ausloest: Beim direkten Umzug auf ein neues Handy kann Android die App-Daten mitnehmen (ohne die letzten Suchbegriffe). Das Cloud-Backup ist abgeschaltet
 
 Eine Internetradio-App muss mit dem Internet sprechen. Das sind alle Verbindungen, die RadioWave aufbaut:
 
 | Ziel | Wann | Was wird übertragen | Abschalten |
 |---|---|---|---|
-| Radio-Browser-API (`all.api.radio-browser.info`) | Stoebern, Suche, Topliste, Genres/Laender, Abfrage der Stream-Qualitaeten, Sync des Offline-Verzeichnisses | Suchbegriffe, Filter und Sender-IDs, dazu die IP-Adresse | Fuer das Verzeichnis noetig; das Offline-Verzeichnis (Einstellungen -> Speicher & Daten) reduziert Live-Anfragen |
-| Radio-Browser-Klickzaehler (`json/url/<sender-id>`) | Einmal pro Sendersitzung, nachdem der Stream laeuft | Die Sender-ID (und die IP-Adresse) — fliesst in die Beliebtheitsliste der Community | Einstellungen -> Speicher & Daten -> Datenschutz -> „Senderaufrufe an Radio Browser melden“ |
-| iTunes Search API (`itunes.apple.com`) | Wenn ein Sender Interpret/Titel, aber kein eigenes Cover liefert | Interpret und Titel des laufenden Songs (und die IP-Adresse) | Einstellungen -> Speicher & Daten -> Datenschutz -> „Song-Cover online suchen“ (dann erscheint das Senderlogo) |
-| iTunes Search API (`itunes.apple.com`), Podcast-Suche | Nur wenn du im Tab „Podcasts“ suchst | Der Suchbegriff und dein Store-Land (Systemregion, sonst Land des Mobilfunknetzes oder der SIM) (und die IP-Adresse) | Podcast-Suche nicht nutzen; Sendungen stattdessen per RSS-Link hinzufuegen |
-| Apple-Podcast-Charts (`rss.marketingtools.apple.com`, `itunes.apple.com`) | Solange der Tab „Podcasts“ „Entdecken“ zeigt (hoechstens alle 12 Stunden je Land und Kategorie; die letzte Liste bleibt gespeichert und erscheint, wenn das Laden scheitert). Mit „Podcast-Vorschlaege“ ausserdem die Charts der 1–3 haeufigsten Kategorien deiner Podcasts, sobald dieser Bereich sichtbar wird | Dein Store-Land (Systemregion, sonst Land des Mobilfunknetzes) und bei einer Kategorie deren Genre-ID (und die IP-Adresse). Apple kann dadurch erfahren, welche Kategorien dir vorgeschlagen werden, nie aber deine Podcast-Liste selbst | Charts: nicht einstellbar, nur bei geoeffnetem Podcasts-Tab. Vorschlaege: Einstellungen -> Datenschutz & Daten -> „Podcast-Vorschlaege“ |
+| Radio-Browser-API (`all.api.radio-browser.info`) | Stoebern, Suche, Topliste, Genres/Laender, Abfrage der Stream-Qualitaeten, Sync des Offline-Verzeichnisses | Suchbegriffe, Filter und Sender-IDs, dazu die IP-Adresse | Fuer das Verzeichnis noetig; das Offline-Verzeichnis (Einstellungen -> Netzwerk & Speicher) reduziert Live-Anfragen |
+| Radio-Browser-Klickzaehler (`json/url/<sender-id>`) | Einmal pro Sendersitzung, nachdem der Stream laeuft | Die Sender-ID (und die IP-Adresse) — fliesst in die Beliebtheitsliste der Community | Einstellungen -> Datenschutz & Daten -> „Senderaufrufe an Radio Browser melden“ |
+| iTunes Search API (`itunes.apple.com`) | Wenn ein Sender Interpret/Titel, aber kein eigenes Cover liefert | Interpret und Titel des laufenden Songs (und die IP-Adresse) | Einstellungen -> Datenschutz & Daten -> „Cover online suchen“ (dann erscheint das Senderlogo) |
+| iTunes Search API (`itunes.apple.com`), Podcast-Suche | Nur wenn du im Tab „Podcasts“ suchst | Der Suchbegriff und dein Store-Land (nur die Region aus deinen Android-Spracheinstellungen; ohne Region der US-Store) (und die IP-Adresse) | Podcast-Suche nicht nutzen; Sendungen stattdessen per RSS-Link hinzufuegen |
+| Apple-Podcast-Charts (`rss.marketingtools.apple.com`, `itunes.apple.com`) | Solange der Tab „Podcasts“ „Entdecken“ zeigt (hoechstens alle 12 Stunden je Land und Kategorie; die letzte Liste bleibt gespeichert und erscheint, wenn das Laden scheitert). Mit „Podcast-Vorschlaege“ ausserdem die Charts der 1–3 haeufigsten Kategorien deiner Podcasts, sobald dieser Bereich sichtbar wird | Dein Store-Land (nur die Region aus deinen Android-Spracheinstellungen; ohne Region die US-Charts) und bei einer Kategorie deren Genre-ID (und die IP-Adresse). Apple kann dadurch erfahren, welche Kategorien dir vorgeschlagen werden, nie aber deine Podcast-Liste selbst | Charts: nicht einstellbar, nur bei geoeffnetem Podcasts-Tab. Vorschlaege: Einstellungen -> Datenschutz & Daten -> „Podcast-Vorschlaege“ |
 | iTunes-Lookup (`itunes.apple.com/lookup`) | Nur wenn du eine Sendung aus den Charts oeffnest (fuer ihre Vorschau) | Apples ID dieser Sendung und dein Store-Land (und die IP-Adresse), um die Feed-Adresse zu erfahren | Keine Sendungen aus den Charts oeffnen |
 | Server der Podcast-Feeds und -Folgen | Beim Folgen oder Aktualisieren eines Podcasts, beim Abspielen oder Herunterladen einer Folge, beim Oeffnen einer Folge mit Kapiteldatei (nur https), beim OPML-Import und beim Oeffnen einer Vorschau (der Feed liegt nur im Speicher und wird erst beim Folgen gespeichert). Mit „Podcast-Vorschlaege“ und nur im WLAN/Ethernet: Feeds, die ein gefolgter Podcast empfiehlt (`podcast:podroll`; nur https zu oeffentlichen Adressen, die ersten 256 KB, hoechstens 4 gleichzeitig und einmal pro Woche, fuer Titel und Cover) | Eine normale HTTP(S)-Anfrage fuer Feed, Audio- oder Kapiteldatei (IP-Adresse, User-Agent `RadioWave/1.0`); es gibt keinen RadioWave-Proxy | Keinen Podcasts folgen; Podroll: Einstellungen -> Datenschutz & Daten -> „Podcast-Vorschlaege“ |
-| Stream-Server der Sender | Waehrend der Wiedergabe | Eine normale HTTP(S)-Anfrage fuer den Stream (IP-Adresse, User-Agent `RadioWave/1.0`) | Gehoert zur Wiedergabe; reine HTTP-Sender lassen sich unter Einstellungen -> Speicher & Daten ausblenden |
+| Stream-Server der Sender | Waehrend der Wiedergabe | Eine normale HTTP(S)-Anfrage fuer den Stream (IP-Adresse, User-Agent `RadioWave/1.0`) | Gehoert zur Wiedergabe; reine HTTP-Sender lassen sich unter Einstellungen -> Netzwerk & Speicher ausblenden |
 | Stream-Server des naechsten/vorherigen Senders | Nur mit "Nachbarsender vorladen", waehrend der Wiedergabe im WLAN: einmal pro Nachbarsender, danach alle paar Minuten eine Pruefung der Weiterleitung | Dieselbe Anfrage wie beim Abspielen (IP-Adresse, User-Agent `RadioWave/1.0`), direkt nach den Antwort-Headern beendet; DNS-Abfragen des Stream-Servers | Standardmaessig aus; Einstellungen -> Netzwerk & Speicher -> "Nachbarsender vorladen" |
 | Server fuer Senderlogos/Cover und Podcast-Cover | Wenn eine Liste, der Player, die Benachrichtigung oder Android Auto ein Logo oder Cover zeigt – auch Podcast-Cover in Charts, Vorschlaegen und Vorschauen | Eine Bildanfrage an den im Verzeichniseintrag, in den Charts oder im Feed genannten Server (IP-Adresse) | Nicht einstellbar |
 | Homepage des Senders (Ersatz fuer fehlende Logos) | Nur wenn ein angezeigter Sender im Verzeichnis kein Logo hat oder es nicht laedt; hoechstens einmal pro Sender in 30 Tagen (3 Tage, wenn nichts gefunden wurde), nicht ueber mobile Daten, wenn die Wiedergabe nur ueber WLAN erlaubt ist | Eine Anfrage an die im Verzeichniseintrag genannte Homepage (bis 512 KB HTML) und danach an das dort gefundene Symbol (IP-Adresse, User-Agent `RadioWave/1.0`); nur oeffentliche Internetadressen werden kontaktiert | Einstellungen -> Datenschutz & Daten -> „Fehlende Senderlogos auf der Sender-Website suchen“ |
-| Google Cast (Google-Play-Dienste, Default Media Receiver) | Nur beim Oeffnen des Cast-Dialogs oder beim Casten | Geraetesuche im lokalen Netz; beim Casten gehen Stream-URL, Sendername und Logo-URL an das Cast-Geraet, das sich dann selbst mit dem Stream-Server verbindet | Cast nicht nutzen |
-| Spotify (`open.spotify.com`) | Nur beim Antippen von „Spotify“ im Player oder neben einem gemerkten Titel | Oeffnet einen Suchlink mit Interpret und Titel in der Spotify-App oder im Browser; vor dem Antippen wird nichts gesendet | Nicht antippen |
+| Google Cast (Google-Play-Dienste, Default Media Receiver) | Das Cast-SDK startet zusammen mit der App; Geraete werden beim Oeffnen des Cast-Dialogs oder beim Casten gesucht | Anonymisierte Nutzungsdaten des SDK an Google (wann genau, bestimmt Google); Geraetesuche im lokalen Netz; beim Casten gehen Stream-URL, Sendername und Logo-URL an das Cast-Geraet, das sich dann selbst mit dem Stream-Server verbindet | Casten: nicht nutzen. Nutzungsdaten: kein Schalter vorhanden |
+| Deine Musik-App (standardmaessig Spotify `open.spotify.com`; oder `music.youtube.com`, `www.deezer.com`, `music.apple.com`, `music.amazon.com`) | Nur beim Antippen der Titelsuche im Player oder neben einem gemerkten oder zuletzt gespielten Titel | Oeffnet einen Suchlink mit Interpret und Titel in der App des Dienstes oder im Browser; vor dem Antippen wird nichts gesendet | Nicht antippen; Dienst in den Einstellungen waehlbar |
+| Absturzbericht (`radiowave.sven-neurath.de`, bei Cloudflare) | Nur wenn du nach einem Absturz auf „Senden“ tippst | Der Bericht, wie ihn „Bericht ansehen“ zeigt (und deine IP-Adresse, die nicht gespeichert wird); dort nach 90 Tagen geloescht | „Nicht senden“ tippen oder Einstellungen -> Datenschutz & Daten -> „Nach Abstürzen fragen“ |
+| Google Play (Hinweis auf neue Versionen, nur die Ausgabe aus Google Play) | Beim Oeffnen der App, ausser der Hinweis ist aus; das Update selbst erst nach Tippen auf „Aktualisieren“ | RadioWave fragt den Play Store auf deinem Geraet. Laut Google erfasst die Play-Bibliothek Geraete-Metadaten, die App-Version und die installierten Module, um festzustellen, ob es ein Update gibt und wie gross es ist | Einstellungen -> Über RadioWave & Support -> „Auf neue Versionen hinweisen“ |
+| GitHub-API (`api.github.com`, Hinweis auf neue Versionen, nur die APK von GitHub) | Beim Oeffnen der App, hoechstens einmal am Tag | Eine normale Anfrage nach dem neuesten Release (IP-Adresse, User-Agent `RadioWave/1.0`); weder deine Version noch eine Kennung | Einstellungen -> Über RadioWave & Support -> „Auf neue Versionen hinweisen“ |
 | GitHub | Nur beim Antippen eines GitHub-Links oder von „GitHub-Issue oeffnen“ | Was du dort selbst absendest | Nicht antippen |
 | dontkillmyapp.com | Nur beim Antippen von „Schritt-für-Schritt-Anleitung“ auf der Seite „Hintergrund & Wecker“ | Oeffnet die Anleitung fuer deinen Handyhersteller im Browser; ausser dem Seitenabruf wird nichts gesendet | Nicht antippen |
 
@@ -241,7 +248,7 @@ Das Bluetooth-Autoplay (standardmaessig aus) baut ebenfalls keine Verbindungen a
 
 Das Startbildschirm-Widget baut keine eigenen Verbindungen auf: Senderlogos kommen nur aus dem lokalen Bildcache der App, sonst zeigt es die Initialen des Senders.
 
-Wiedergabeverlauf, Songverlauf, Favoriten und Geraetekennungen werden nirgendwohin gesendet.
+RadioWave sendet Wiedergabeverlauf, Titelverlauf und Favoriten nie als Liste und erzeugt keine Geraetekennung. Was einzeln hinausgeht (zum Beispiel die ID des laufenden Senders), steht oben in der Tabelle.
 
 ## Lizenz
 

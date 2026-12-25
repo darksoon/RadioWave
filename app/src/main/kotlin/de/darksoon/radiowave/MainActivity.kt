@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -30,7 +31,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +43,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -76,6 +80,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.res.stringResource
@@ -92,7 +97,10 @@ import androidx.annotation.StringRes
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -103,13 +111,20 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dagger.hilt.android.AndroidEntryPoint
 import de.darksoon.radiowave.core.cast.CastManager
+import de.darksoon.radiowave.core.data.crash.CrashRecorder
+import de.darksoon.radiowave.core.data.crash.CrashStep
+import de.darksoon.radiowave.core.data.update.AppUpdates
+import de.darksoon.radiowave.core.data.update.WhatsNew
 import de.darksoon.radiowave.core.model.AppSettings
 import de.darksoon.radiowave.core.model.PlayerState
 import de.darksoon.radiowave.core.player.MissedAlarms
 import de.darksoon.radiowave.core.ui.components.AmbientBackground
+import de.darksoon.radiowave.core.ui.theme.AlwaysDarkTheme
 import de.darksoon.radiowave.core.ui.theme.DarkBackground
 import de.darksoon.radiowave.core.ui.theme.RadioWaveTheme
-import de.darksoon.radiowave.feature.browse.BrowseScreen
+import de.darksoon.radiowave.feature.browse.BROWSE_ROUTE
+import de.darksoon.radiowave.feature.browse.BrowseRequests
+import de.darksoon.radiowave.feature.browse.browseDestinations
 import de.darksoon.radiowave.feature.favorites.FavoritesScreen
 import de.darksoon.radiowave.feature.home.HomeScreen
 import de.darksoon.radiowave.feature.home.HomeViewModel
@@ -119,10 +134,14 @@ import de.darksoon.radiowave.feature.podcasts.PODCASTS_ROUTE
 import de.darksoon.radiowave.feature.podcasts.podcastsGraph
 import de.darksoon.radiowave.feature.settings.SettingsPageRequests
 import de.darksoon.radiowave.feature.settings.SettingsScreen
+import de.darksoon.radiowave.feature.stats.LISTENING_STATS_ROUTE
+import de.darksoon.radiowave.feature.stats.ListeningStatsScreen
 import de.darksoon.radiowave.R
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
@@ -132,13 +151,22 @@ class MainActivity : AppCompatActivity() {
     @javax.inject.Inject
     lateinit var voicePlayIntentHandler: VoicePlayIntentHandler
 
+    @javax.inject.Inject
+    lateinit var appUpdates: AppUpdates
+
+    @javax.inject.Inject
+    lateinit var whatsNew: WhatsNew
+
     private var shortcutTarget by mutableStateOf<String?>(null)
     private var shortcutRequestNonce by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        shortcutTarget = intent.shortcutTarget
+        // Each intent counts once: not again after a rotation or a restored process (there only a
+        // target not reached yet), and not when the app is opened from the recent apps.
+        val isNewRequest = savedInstanceState == null && !intent.isFromRecents
+        shortcutTarget = if (isNewRequest) intent.shortcutTarget else savedInstanceState?.getString(STATE_SHORTCUT_TARGET)
         // Only a fresh launcher start may auto-play — not rotation/process restore
         // (savedInstanceState) and not shortcuts, which carry their own intent.
         val isColdLauncherStart = savedInstanceState == null &&
@@ -146,7 +174,7 @@ class MainActivity : AppCompatActivity() {
             shortcutTarget == null
         // "Hey Google, spiele SWR3 auf RadioWave" — only on a fresh start, not when the
         // activity is recreated with the same intent (rotation, process restore).
-        if (savedInstanceState == null && voicePlayIntentHandler.isVoicePlayIntent(intent)) {
+        if (isNewRequest && voicePlayIntentHandler.isVoicePlayIntent(intent)) {
             voicePlayIntentHandler.handle(intent)
         }
         enableEdgeToEdge()
@@ -219,6 +247,8 @@ class MainActivity : AppCompatActivity() {
                         shortcutRequestNonce = shortcutRequestNonce,
                         onShortcutConsumed = { shortcutTarget = null },
                         castManager = castManager,
+                        appUpdates = appUpdates,
+                        whatsNew = whatsNew,
                     )
                 }
             }
@@ -236,10 +266,19 @@ class MainActivity : AppCompatActivity() {
         shortcutRequestNonce++
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_SHORTCUT_TARGET, shortcutTarget)
+    }
+
     override fun onDestroy() {
         // Rotation keeps a running voice request; closing the app drops it and its result.
         if (isFinishing) voicePlayIntentHandler.onActivityFinishing()
         super.onDestroy()
+    }
+
+    private companion object {
+        const val STATE_SHORTCUT_TARGET = "shortcut_target"
     }
 }
 
@@ -257,7 +296,7 @@ sealed class BottomNavItem(
     )
 
     object Browse : BottomNavItem(
-        route = "browse",
+        route = BROWSE_ROUTE,
         titleRes = R.string.nav_browse,
         selectedIcon = Icons.Filled.Search,
         unselectedIcon = Icons.Outlined.Search,
@@ -356,9 +395,10 @@ private fun OnboardingDialog(
     val isLast = safeStep >= steps.lastIndex
 
     Dialog(
-        onDismissRequest = { },
+        // Back key: one step back; on the first step like "Skip".
+        onDismissRequest = { if (safeStep > 0) onStepChange(safeStep - 1) else onSkip() },
         properties = DialogProperties(
-            dismissOnBackPress = false,
+            dismissOnBackPress = true,
             dismissOnClickOutside = false,
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
@@ -397,7 +437,17 @@ private fun OnboardingDialog(
                     .padding(horizontal = 32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Spacer(modifier = Modifier.weight(1f))
+                // Everything but the buttons scrolls, so they stay reachable in landscape and with
+                // large text.
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
 
                 // Icon with glowing circle
                 Box(contentAlignment = Alignment.Center) {
@@ -499,8 +549,7 @@ private fun OnboardingDialog(
                         )
                     }
                 }
-
-                Spacer(modifier = Modifier.weight(1f))
+                }
 
                 // Page dots
                 Row(
@@ -520,14 +569,14 @@ private fun OnboardingDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(32.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 // Primary button
                 Button(
                     onClick = { if (isLast) onFinish() else onStepChange(safeStep + 1) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp),
+                        .heightIn(min = 56.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                         containerColor = content.accentColor,
@@ -544,7 +593,7 @@ private fun OnboardingDialog(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 // Skip / Back row
                 Row(
@@ -572,7 +621,7 @@ private fun OnboardingDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(8.dp))
             }
             }
         }
@@ -586,6 +635,8 @@ fun RadioWaveMainScreen(
     shortcutRequestNonce: Int = 0,
     onShortcutConsumed: () -> Unit = {},
     castManager: CastManager,
+    appUpdates: AppUpdates,
+    whatsNew: WhatsNew,
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
@@ -650,6 +701,24 @@ fun RadioWaveMainScreen(
         }
     }
 
+    // "New version" hint on Home: looks when the app is opened, not before the introduction is done.
+    val updateHint by appUpdates.hint.collectAsStateWithLifecycle(initialValue = null)
+    val updateScope = rememberCoroutineScope()
+    val activity = LocalActivity.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(showOnboarding, lifecycle) {
+        if (showOnboarding) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            try {
+                appUpdates.refresh()
+                awaitCancellation()
+            } finally {
+                // Turning the device is not leaving the app.
+                if (activity?.isChangingConfigurations != true) appUpdates.onAppLeft()
+            }
+        }
+    }
+
     BackHandler(enabled = showFullscreenPlayer) {
         showFullscreenPlayer = false
     }
@@ -673,6 +742,21 @@ fun RadioWaveMainScreen(
     val isPodcastRoute = currentDestination
         ?.hierarchy
         ?.any { destination -> destination.route == PODCASTS_ROUTE } == true
+
+    val screenStep = when {
+        showFullscreenPlayer -> CrashStep.SCREEN_PLAYER
+        isCarRoute -> CrashStep.SCREEN_CAR_MODE
+        isPodcastRoute -> CrashStep.SCREEN_PODCASTS
+        isSettingsRoute -> CrashStep.SCREEN_SETTINGS
+        else -> when (currentDestination?.route?.substringBefore('?')) {
+            BottomNavItem.Home.route -> CrashStep.SCREEN_HOME
+            BottomNavItem.Browse.route -> CrashStep.SCREEN_BROWSE
+            BottomNavItem.Favorites.route -> CrashStep.SCREEN_FAVORITES
+            LISTENING_STATS_ROUTE -> CrashStep.SCREEN_STATISTICS
+            else -> null
+        }
+    }
+    LaunchedEffect(screenStep) { screenStep?.let(CrashRecorder::step) }
 
     val currentStation = playerState.currentStation
     val showPlayerBar = currentStation != null && !isSettingsRoute && !isPodcastRoute
@@ -699,6 +783,9 @@ fun RadioWaveMainScreen(
     }
 
     val navigateToTopLevel: (String) -> Unit = { route ->
+        // Close the statistics page first, otherwise the tab it was opened from would restore
+        // it instead of its own start page.
+        navController.popBackStack(LISTENING_STATS_ROUTE, inclusive = true)
         navController.navigate(route) {
             popUpTo(navController.graph.findStartDestination().id) {
                 saveState = true
@@ -706,6 +793,10 @@ fun RadioWaveMainScreen(
             launchSingleTop = true
             restoreState = true
         }
+    }
+
+    val openListeningStats: () -> Unit = {
+        navController.navigate(LISTENING_STATS_ROUTE) { launchSingleTop = true }
     }
 
     // "Reopen the last view" (asked for by car head-unit users): restore the tab and the
@@ -750,6 +841,8 @@ fun RadioWaveMainScreen(
     LaunchedEffect(shortcutRequestNonce, shortcutTarget, currentStation) {
         when (shortcutTarget) {
             ShortcutTarget.BROWSE -> {
+                showFullscreenPlayer = false
+                BrowseRequests.openKeyboard()
                 navigateToTopLevel(BottomNavItem.Browse.route)
                 onShortcutConsumed()
             }
@@ -854,37 +947,25 @@ fun RadioWaveMainScreen(
                                 navigateToTopLevel(BottomNavItem.Favorites.route)
                             },
                             onNavigateToBrowse = { category ->
-                                // Pass initial query via navigation argument so BrowseViewModel
-                                // can read it from SavedStateHandle on creation.
-                                val encoded = java.net.URLEncoder.encode(category, "UTF-8")
-                                navController.navigate("browse?q=$encoded") {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
+                                if (category.isBlank()) {
+                                    BrowseRequests.openKeyboard()
+                                } else {
+                                    BrowseRequests.openGenre(category)
                                 }
+                                navigateToTopLevel(BottomNavItem.Browse.route)
                             },
                             // Cast-aware player state and play/pause for the
                             // "continue listening" card.
                             playerState = effectivePlayerState,
                             onTogglePlayPause = handlePlayPause,
+                            onOpenListeningStats = openListeningStats,
+                            updateHint = updateHint,
+                            onUpdate = { activity?.let { updateScope.launch { appUpdates.start(it) } } },
+                            onDismissUpdate = { update -> updateScope.launch { appUpdates.dismiss(update) } },
                             viewModel = homeViewModel,
                         )
                     }
-                    // Browse route accepts an optional `q` argument so taps on genres
-                    // in Home can pre-fill the search via SavedStateHandle in BrowseViewModel.
-                    // The BottomNav "browse" route falls through to q="" via the default.
-                    composable(
-                        route = "${BottomNavItem.Browse.route}?q={q}",
-                        arguments = listOf(
-                            androidx.navigation.navArgument("q") {
-                                type = androidx.navigation.NavType.StringType
-                                defaultValue = ""
-                            },
-                        ),
-                    ) { backStackEntry ->
-                        val q = backStackEntry.arguments?.getString("q").orEmpty()
-                        BrowseScreen(initialGenre = q)
-                    }
+                    browseDestinations()
                     composable(BottomNavItem.Favorites.route) {
                         FavoritesScreen()
                     }
@@ -900,17 +981,23 @@ fun RadioWaveMainScreen(
                             },
                             // Entry into the in-app car mode.
                             onOpenCarMode = { navController.navigate(CAR_MODE_ROUTE) },
+                            onOpenListeningStats = openListeningStats,
                         )
+                    }
+                    composable(LISTENING_STATS_ROUTE) {
+                        ListeningStatsScreen(onBack = { navController.popBackStack() })
                     }
                     podcastsGraph(navController)
                     composable(CAR_MODE_ROUTE) {
-                        CarModeScreen(
-                            homeViewModel = homeViewModel,
-                            playerState = effectivePlayerState,
-                            onPlayPauseClick = handlePlayPause,
-                            onStationClick = { station -> homeViewModel.playStation(station) },
-                            onClose = { navController.popBackStack() },
-                        )
+                        AlwaysDarkTheme {
+                            CarModeScreen(
+                                homeViewModel = homeViewModel,
+                                playerState = effectivePlayerState,
+                                onPlayPauseClick = handlePlayPause,
+                                onStationClick = { station -> homeViewModel.playStation(station) },
+                                onClose = { navController.popBackStack() },
+                            )
+                        }
                     }
                 }
             }
@@ -968,77 +1055,90 @@ fun RadioWaveMainScreen(
                         decorFitsSystemWindows = false,
                     ),
                 ) {
-                    PlayerScreen(
-                        playerState = effectivePlayerState,
-                        isFavorite = isCurrentFavorite,
-                        isCasting = isCasting,
-                        onFavoriteClick = {
-                            currentStation.let { station ->
-                                val willBeFavorite = !isCurrentFavorite
-                                homeViewModel.toggleFavorite(station)
-                                if (showQuickToasts) {
-                                    val message = if (willBeFavorite) favoriteAddedText else favoriteRemovedText
-                                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    AlwaysDarkTheme {
+                        PlayerScreen(
+                            playerState = effectivePlayerState,
+                            isFavorite = isCurrentFavorite,
+                            isCasting = isCasting,
+                            onFavoriteClick = {
+                                currentStation.let { station ->
+                                    val willBeFavorite = !isCurrentFavorite
+                                    homeViewModel.toggleFavorite(station)
+                                    if (showQuickToasts) {
+                                        val message = if (willBeFavorite) favoriteAddedText else favoriteRemovedText
+                                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                    }
                                 }
-                            }
-                        },
-                        onPlayPauseClick = handlePlayPause,
-                        onPreviousStationClick = { homeViewModel.playPreviousStation() },
-                        onVolumeToggle = { homeViewModel.toggleMute() },
-                        onRandomStationClick = { homeViewModel.playRandomStation() },
-                        onSimilarStationClick = { station -> homeViewModel.playStation(station) },
-                        onPreviousFavoriteClick = if (isCurrentFavorite && favoriteStationIds.size > 1) {
-                            { homeViewModel.playAdjacentFavorite(-1) }
-                        } else {
-                            null
-                        },
-                        // Hidden when the only favorite is already playing — nothing to skip to.
-                        onNextFavoriteClick = if (favoriteStationIds.size > (if (isCurrentFavorite) 1 else 0)) {
-                            { homeViewModel.playAdjacentFavorite(+1) }
-                        } else {
-                            null
-                        },
-                        onSleepTimerClick = { minutes ->
-                            homeViewModel.setSleepTimer(minutes)
-                        },
-                        onSleepTimerExtend = { homeViewModel.extendSleepTimer(15) },
-                        sleepTimerEndsAtElapsedMs = sleepTimerEndsAtElapsedMs,
-                        sleepTimerMode = sleepTimerMode,
-                        onSleepTimerUntilTrackEnd = {
-                            if (!homeViewModel.setSleepTimerUntilTrackEnd()) {
-                                Toast.makeText(context, sleepTrackEndUnavailableText, Toast.LENGTH_LONG).show()
-                            }
-                        },
-                        onDismiss = { showFullscreenPlayer = false },
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                            },
+                            onPlayPauseClick = handlePlayPause,
+                            onPreviousStationClick = { homeViewModel.playPreviousStation() },
+                            onVolumeToggle = { homeViewModel.toggleMute() },
+                            onRandomStationClick = { homeViewModel.playRandomStation() },
+                            onSimilarStationClick = { station -> homeViewModel.playStation(station) },
+                            favoriteStationIds = favoriteStationIds,
+                            onSimilarFavoriteClick = { station -> homeViewModel.toggleFavorite(station) },
+                            onPreviousFavoriteClick = if (isCurrentFavorite && favoriteStationIds.size > 1) {
+                                { homeViewModel.playAdjacentFavorite(-1) }
+                            } else {
+                                null
+                            },
+                            // Hidden when the only favorite is already playing — nothing to skip to.
+                            onNextFavoriteClick = if (favoriteStationIds.size > (if (isCurrentFavorite) 1 else 0)) {
+                                { homeViewModel.playAdjacentFavorite(+1) }
+                            } else {
+                                null
+                            },
+                            onSleepTimerClick = { minutes ->
+                                homeViewModel.setSleepTimer(minutes)
+                            },
+                            onSleepTimerExtend = { homeViewModel.extendSleepTimer(15) },
+                            sleepTimerEndsAtElapsedMs = sleepTimerEndsAtElapsedMs,
+                            sleepTimerMode = sleepTimerMode,
+                            onSleepTimerUntilTrackEnd = {
+                                if (!homeViewModel.setSleepTimerUntilTrackEnd()) {
+                                    Toast.makeText(context, sleepTrackEndUnavailableText, Toast.LENGTH_LONG).show()
+                                }
+                            },
+                            onDismiss = { showFullscreenPlayer = false },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
 
             if (showOnboarding) {
                 var onboardingMirrorOptIn by remember { mutableStateOf(false) }
-                OnboardingDialog(
-                    step = onboardingStep,
-                    onStepChange = { onboardingStep = it },
-                    onSkip = {
-                        homeViewModel.setFirstRunOnboardingDone()
-                        showOnboarding = false
-                        onboardingStep = 0
-                    },
-                    onFinish = {
-                        if (onboardingMirrorOptIn) {
-                            homeViewModel.enableStationMirror()
-                        }
-                        homeViewModel.setFirstRunOnboardingDone()
-                        showOnboarding = false
-                        onboardingStep = 0
-                    },
-                    mirrorOptIn = onboardingMirrorOptIn,
-                    onMirrorOptInChange = { onboardingMirrorOptIn = it },
-                )
+                AlwaysDarkTheme {
+                    OnboardingDialog(
+                        step = onboardingStep,
+                        onStepChange = { onboardingStep = it },
+                        onSkip = {
+                            homeViewModel.setFirstRunOnboardingDone()
+                            showOnboarding = false
+                            onboardingStep = 0
+                        },
+                        onFinish = {
+                            if (onboardingMirrorOptIn) {
+                                homeViewModel.enableStationMirror()
+                            }
+                            homeViewModel.setFirstRunOnboardingDone()
+                            showOnboarding = false
+                            onboardingStep = 0
+                        },
+                        mirrorOptIn = onboardingMirrorOptIn,
+                        onMirrorOptInChange = { onboardingMirrorOptIn = it },
+                    )
+                }
             }
         }
     }
+
+    CrashReportPrompt(canShow = !showOnboarding && !isCarRoute)
+    WhatsNewHost(
+        whatsNew = whatsNew,
+        allowed = !showOnboarding && !showFullscreenPlayer && shortcutTarget == null && lastViewRestoreDone &&
+            (restorableTopLevelRoute == BottomNavItem.Home.route || restorableTopLevelRoute == BottomNavItem.Favorites.route),
+    )
 
     // Request notification permission only after onboarding is done — otherwise the
     // system dialog overlaps the welcome flow, which is jarring.
@@ -1076,6 +1176,10 @@ private object ShortcutTarget {
     const val SETTINGS = "settings"
     const val RELIABILITY = "reliability"
 }
+
+/** Android repeats the intent the task began with, however long ago that was. */
+internal val Intent?.isFromRecents: Boolean
+    get() = this != null && flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
 
 private val Intent?.shortcutTarget: String?
     get() = this

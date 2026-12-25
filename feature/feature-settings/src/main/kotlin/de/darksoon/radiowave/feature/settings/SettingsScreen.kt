@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Tune
@@ -107,8 +108,10 @@ import de.darksoon.radiowave.core.data.update.LocalIssueReporter
 import de.darksoon.radiowave.core.model.AppSettings
 import de.darksoon.radiowave.core.model.DataUsageEstimate
 import de.darksoon.radiowave.core.model.FavoritesImportOutcome
+import de.darksoon.radiowave.core.model.MusicApp
 // Shared audio output button (+ dialog), also used by the player and the car mode.
 import de.darksoon.radiowave.feature.player.AudioOutputButton
+import de.darksoon.radiowave.feature.reminders.RemindersOverview
 import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -125,6 +128,7 @@ private enum class SettingsCategory(val titleRes: Int, val icon: ImageVector) {
     DISPLAY(R.string.settings_display_category, Icons.Filled.Tune),
     PLAYBACK(R.string.settings_playback_category, Icons.AutoMirrored.Filled.VolumeUp),
     ALARM(R.string.settings_alarm_category, Icons.Filled.Alarm),
+    REMINDERS(R.string.settings_reminders_category, Icons.Filled.Notifications),
     RELIABILITY(R.string.settings_reliability_category, Icons.Filled.VerifiedUser),
     CAR(R.string.settings_car_category, Icons.Filled.DirectionsCar),
     NETWORK(R.string.settings_network_category, Icons.Filled.Storage),
@@ -144,6 +148,8 @@ private data class SettingsEntry(
     val key: String,
     val category: SettingsCategory,
     val searchTerms: List<Int>,
+    /** Searched as well: names that are the same in every language. */
+    val searchNames: List<String> = emptyList(),
     val content: @Composable () -> Unit,
 )
 
@@ -154,6 +160,7 @@ fun SettingsScreen(
     onRestartOnboarding: () -> Unit = {},
     // Opens the in-app car mode.
     onOpenCarMode: () -> Unit = {},
+    onOpenListeningStats: () -> Unit = {},
 ) {
     val context = LocalContext.current
     // Config-change-aware resource lookups for use inside non-composable callbacks
@@ -206,6 +213,7 @@ fun SettingsScreen(
     // der Toast „Verlauf gelöscht“ ist entfallen (String im Build entfernt).
     var showClearHistoryDialog by rememberSaveable { mutableStateOf(false) }
     var showClearSongHistoryDialog by rememberSaveable { mutableStateOf(false) }
+    var showWhatsNew by rememberSaveable { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
 
     // SAF pickers for favorites export/import. Declared unconditionally so the launcher's
@@ -214,22 +222,26 @@ fun SettingsScreen(
         contract = ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        viewModel.exportFavorites { favoritesJson ->
+        viewModel.exportFavorites { backup ->
             coroutineScope.launch {
                 val success = withContext(Dispatchers.IO) {
                     runCatching {
-                        context.contentResolver.openOutputStream(uri)?.use { stream ->
-                            stream.write(favoritesJson.toByteArray(Charsets.UTF_8))
+                        // "wt": a longer file that is overwritten must not keep its old end.
+                        context.contentResolver.openOutputStream(uri, "wt")?.use { stream ->
+                            stream.write(backup.json.toByteArray(Charsets.UTF_8))
                         } ?: error("openOutputStream returned null")
                     }.isSuccess
                 }
                 Toast.makeText(
                     context,
                     resources.getString(
-                        if (success) R.string.settings_export_favorites_success
-                        else R.string.settings_export_favorites_failed,
+                        when {
+                            !success -> R.string.settings_export_favorites_failed
+                            backup.savedTracksMissing -> R.string.settings_export_favorites_without_songs
+                            else -> R.string.settings_export_favorites_success
+                        },
                     ),
-                    Toast.LENGTH_SHORT,
+                    if (success && backup.savedTracksMissing) Toast.LENGTH_LONG else Toast.LENGTH_SHORT,
                 ).show()
             }
         }
@@ -259,6 +271,26 @@ fun SettingsScreen(
                                 outcome.skippedInvalid,
                             ),
                         )
+                        if (outcome.savedTracksAdded > 0) {
+                            append(" · ")
+                            append(
+                                resources.getQuantityString(
+                                    R.plurals.settings_import_saved_songs_added,
+                                    outcome.savedTracksAdded,
+                                    outcome.savedTracksAdded,
+                                ),
+                            )
+                        }
+                        if (outcome.savedTracksNotAdded > 0) {
+                            append(" · ")
+                            append(
+                                resources.getQuantityString(
+                                    R.plurals.settings_import_saved_songs_not_added,
+                                    outcome.savedTracksNotAdded,
+                                    outcome.savedTracksNotAdded,
+                                ),
+                            )
+                        }
                         if (outcome.foldersCreated > 0) {
                             append(" · ")
                             append(
@@ -549,6 +581,32 @@ fun SettingsScreen(
             )
         },
         SettingsEntry(
+            key = "notification_save_song",
+            category = SettingsCategory.DISPLAY,
+            searchTerms = listOf(R.string.settings_notification_save_song_title, R.string.settings_notification_save_song_subtitle),
+        ) {
+            SettingToggleRow(
+                title = stringResource(R.string.settings_notification_save_song_title),
+                subtitle = stringResource(R.string.settings_notification_save_song_subtitle),
+                checked = settingsFlow.value.notificationShowSaveSong,
+                onCheckedChange = { checked -> viewModel.setNotificationShowSaveSong(checked) },
+            )
+        },
+        SettingsEntry(
+            key = "music_app",
+            category = SettingsCategory.DISPLAY,
+            searchTerms = listOf(R.string.settings_music_app_title, R.string.settings_music_app_hint),
+            searchNames = MusicApp.entries.map { it.label },
+        ) {
+            SettingChoiceRow(
+                title = stringResource(R.string.settings_music_app_title),
+                options = MusicApp.entries.map { app -> ChoiceOption(app.id, app.label) },
+                selectedValue = settingsFlow.value.musicApp.id,
+                onSelected = { id -> viewModel.setMusicApp(MusicApp.fromId(id)) },
+                hint = stringResource(R.string.settings_music_app_hint),
+            )
+        },
+        SettingsEntry(
             key = "SOUND_2",
             category = SettingsCategory.PLAYBACK,
             searchTerms = listOf(
@@ -698,6 +756,13 @@ fun SettingsScreen(
             )
         },
         SettingsEntry(
+            key = "program_reminders",
+            category = SettingsCategory.REMINDERS,
+            searchTerms = listOf(R.string.settings_reminders_category, R.string.settings_reminders_summary),
+        ) {
+            RemindersOverview()
+        },
+        SettingsEntry(
             key = "reliability",
             category = SettingsCategory.RELIABILITY,
             searchTerms = listOf(
@@ -805,6 +870,17 @@ fun SettingsScreen(
             )
         },
         SettingsEntry(
+            key = "privacy_policy",
+            category = SettingsCategory.PRIVACY,
+            searchTerms = listOf(R.string.settings_privacy_policy_title, R.string.settings_privacy_policy_subtitle),
+        ) {
+            LinkRow(
+                title = stringResource(R.string.settings_privacy_policy_title),
+                subtitle = stringResource(R.string.settings_privacy_policy_subtitle),
+                onClick = { uriHandler.openUri(resources.getString(R.string.settings_privacy_policy_url)) },
+            )
+        },
+        SettingsEntry(
             key = "DATA_6",
             category = SettingsCategory.PRIVACY,
             searchTerms = listOf(R.string.settings_online_cover_lookup_title, R.string.settings_online_cover_lookup_subtitle),
@@ -845,6 +921,18 @@ fun SettingsScreen(
                 subtitle = stringResource(R.string.settings_report_station_clicks_subtitle),
                 checked = settingsFlow.value.reportStationClicks,
                 onCheckedChange = { checked -> viewModel.setReportStationClicks(checked) },
+            )
+        },
+        SettingsEntry(
+            key = "ask_after_crash",
+            category = SettingsCategory.PRIVACY,
+            searchTerms = listOf(R.string.settings_ask_after_crash_title, R.string.settings_ask_after_crash_subtitle),
+        ) {
+            SettingToggleRow(
+                title = stringResource(R.string.settings_ask_after_crash_title),
+                subtitle = stringResource(R.string.settings_ask_after_crash_subtitle),
+                checked = settingsFlow.value.askAfterCrash,
+                onCheckedChange = { checked -> viewModel.setAskAfterCrash(checked) },
             )
         },
         SettingsEntry(
@@ -1123,6 +1211,40 @@ fun SettingsScreen(
             InfoTextRow(label = stringResource(R.string.settings_version_label), value = appVersion)
         },
         SettingsEntry(
+            key = "whats_new",
+            category = SettingsCategory.INFO,
+            searchTerms = listOf(R.string.settings_whats_new_action, R.string.settings_whats_new_subtitle),
+        ) {
+            LinkRow(
+                title = stringResource(R.string.settings_whats_new_action),
+                subtitle = stringResource(R.string.settings_whats_new_subtitle),
+                onClick = { showWhatsNew = true },
+            )
+        },
+        SettingsEntry(
+            key = "update_hints",
+            category = SettingsCategory.INFO,
+            searchTerms = listOf(R.string.settings_update_hints_title, R.string.settings_update_hints_subtitle),
+        ) {
+            SettingToggleRow(
+                title = stringResource(R.string.settings_update_hints_title),
+                subtitle = stringResource(R.string.settings_update_hints_subtitle),
+                checked = settingsFlow.value.updateHints,
+                onCheckedChange = { checked -> viewModel.setUpdateHints(checked) },
+            )
+        },
+        SettingsEntry(
+            key = "privacy_policy_info",
+            category = SettingsCategory.INFO,
+            searchTerms = listOf(R.string.settings_privacy_policy_title, R.string.settings_privacy_policy_subtitle),
+        ) {
+            LinkRow(
+                title = stringResource(R.string.settings_privacy_policy_title),
+                subtitle = stringResource(R.string.settings_privacy_policy_subtitle),
+                onClick = { uriHandler.openUri(resources.getString(R.string.settings_privacy_policy_url)) },
+            )
+        },
+        SettingsEntry(
             key = "INFO_3",
             category = SettingsCategory.INFO,
             searchTerms = listOf(R.string.settings_github_repository_title, R.string.settings_github_repository_value),
@@ -1211,6 +1333,17 @@ fun SettingsScreen(
             )
         },
         SettingsEntry(
+            key = "listening_stats",
+            category = SettingsCategory.PRIVACY,
+            searchTerms = listOf(R.string.settings_listening_stats_title, R.string.settings_listening_stats_subtitle),
+        ) {
+            LinkRow(
+                title = stringResource(R.string.settings_listening_stats_title),
+                subtitle = stringResource(R.string.settings_listening_stats_subtitle),
+                onClick = onOpenListeningStats,
+            )
+        },
+        SettingsEntry(
             key = "support",
             category = SettingsCategory.INFO,
             searchTerms = listOf(R.string.settings_home_support_title, R.string.settings_testers_title),
@@ -1288,7 +1421,7 @@ fun SettingsScreen(
             entry.category == selectedCategory
         } else {
             val needle = query.trim()
-            (listOf(context.getString(entry.category.titleRes)) + entry.searchTerms.map { resources.getString(it) })
+            (listOf(context.getString(entry.category.titleRes)) + entry.searchTerms.map { resources.getString(it) } + entry.searchNames)
                 .any { it.contains(needle, ignoreCase = true) }
         }
     }
@@ -1385,6 +1518,11 @@ fun SettingsScreen(
 
     BackHandler(enabled = query.isNotBlank()) {
         query = ""
+    }
+
+    if (showWhatsNew) {
+        val updatedFrom by viewModel.updatedFrom.collectAsStateWithLifecycle()
+        WhatsNewDialog(updatedFrom = updatedFrom, onDismiss = { showWhatsNew = false })
     }
 
     if (showClearHistoryDialog) {
@@ -1531,11 +1669,12 @@ private fun categorySummary(
         SettingsCategory.ALARM -> if (settings.alarmEnabled) {
             stringResource(
                 R.string.settings_alarm_summary_on,
-                "%02d:%02d".format(settings.alarmHour, settings.alarmMinute),
+                formatTime(LocalContext.current, settings.alarmHour, settings.alarmMinute),
             )
         } else {
             stringResource(R.string.settings_alarm_summary_off)
         }
+        SettingsCategory.REMINDERS -> stringResource(R.string.settings_reminders_summary)
         SettingsCategory.RELIABILITY -> stringResource(
             if (reliabilityBlocked) {
                 R.string.settings_reliability_summary_check
