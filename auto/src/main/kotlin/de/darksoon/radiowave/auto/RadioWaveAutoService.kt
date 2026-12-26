@@ -301,7 +301,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         // Automotive performance mode is no longer toggled here unconditionally;
         // instead, [onPostConnect] turns it on only when a true Auto package
         // connects, and [onDisconnected] turns it back off when the last one leaves.
-        val player = playerController.ensureSessionPlayer()
+        val player = playerController.ensureSessionView()
         val callback = RadioWaveLibraryCallback()
         mediaLibrarySession = MediaLibrarySession.Builder(this, player, callback).build().also { session ->
             session.setSessionExtras(buildAutoSessionExtras())
@@ -330,7 +330,7 @@ class RadioWaveAutoService : MediaLibraryService() {
                 override fun pause() = podcastPlayer.pause()
                 override fun saveProgress() = podcastPlayer.saveProgress()
             },
-            radioPlayer = { playerController.ensureSessionPlayer() },
+            radioPlayer = { playerController.ensureSessionView() },
             setSessionPlayer = { player -> mediaLibrarySession?.setPlayer(player) },
             onSwitched = ::refreshConnectedAutoControllers,
         )
@@ -530,6 +530,7 @@ class RadioWaveAutoService : MediaLibraryService() {
      * other (whichever fires first wins, the second is a no-op).
      */
     private fun onCarProjectionEnded() {
+        CrashRecorder.step(CrashStep.AUTO_PROJECTION_ENDED)
         carConnectPlayGuard.onCarDisconnected()
         if (!automotiveSessionActive) return
         automotiveSessionActive = false
@@ -1119,6 +1120,7 @@ class RadioWaveAutoService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            if (isAutomotiveController(controller)) CrashRecorder.step(CrashStep.AUTO_ITEM_TAPPED)
             return serviceFuture {
                 val resolvedStartIndex = when {
                     startIndex >= 0 && startIndex < mediaItems.size -> startIndex
@@ -1152,6 +1154,7 @@ class RadioWaveAutoService : MediaLibraryService() {
                         0L,
                     )
                 } else {
+                    CrashRecorder.step(CrashStep.AUTO_ITEM_UNKNOWN)
                     logInfo("Auto onSetMediaItems unresolved; size=${mediaItems.size}, startIndex=$startIndex")
                     @UnstableApi
                     MediaSession.MediaItemsWithStartPosition(
@@ -1408,6 +1411,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         station: Station,
         firstAttemptDone: CompletableDeferred<Boolean>? = null,
     ) {
+        CrashRecorder.step(CrashStep.AUTO_START)
         logInfo("Auto start playback '${station.name}' (${station.streamUrl})")
         // Cancel any previous start attempt so the newest user/system intent always wins.
         // This prevents an old retry-loop from overwriting a station the user just selected.
@@ -1429,6 +1433,7 @@ class RadioWaveAutoService : MediaLibraryService() {
                     val shouldRetry = !started || shouldRetryPlayback(selectedStation)
                     if (!shouldRetry) return@launch
                     if (attemptIndex < AUTO_RESUME_MAX_ATTEMPTS - 1) {
+                        CrashRecorder.step(CrashStep.AUTO_START_AGAIN)
                         logInfo(
                             "Auto playback verify failed, retrying '${selectedStation.name}' " +
                                 "(${attemptIndex + 2}/$AUTO_RESUME_MAX_ATTEMPTS)",
@@ -1592,6 +1597,7 @@ class RadioWaveAutoService : MediaLibraryService() {
                 !stateAfterStart.isBuffering &&
                 !stateAfterStart.isPlaying
         if (blockedBeforePlayerStart) {
+            CrashRecorder.step(CrashStep.AUTO_START_BLOCKED)
             logInfo("Auto playback start blocked for '${station.name}', will retry")
             return false
         }
@@ -1600,7 +1606,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         val activePlayer = playerController.ensureSessionPlayer()
         // Apply queue metadata without re-preparing the player (fix for double-prepare bug).
         applyAutoQueueMetadata(activePlayer, station, queue)
-        if (podcastPresented) presentRadio() else mediaLibrarySession?.setPlayer(activePlayer)
+        if (podcastPresented) presentRadio() else mediaLibrarySession?.setPlayer(playerController.ensureSessionView())
         refreshConnectedAutoControllers()
         activePlayer.playWhenReady = true
         activePlayer.play()

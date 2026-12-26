@@ -96,6 +96,24 @@ class CrashReportsTest {
         assertNull(started().prompt.value)
     }
 
+    @Test fun `a problem can be reported without a crash, and nothing of it is stored`() = runTest {
+        val reports = started()
+        leaveSteps(pid = 8, wallMs = now - 50_000, playing = true)
+        val problem = reports.problem()
+        val text = problem.texts("no sound").single()
+        assertTrue(text, "\"kind\": \"problem\"" in text && "-60s PLAY" in text && "no sound" in text)
+        assertNull(reports.prompt.value)
+        assertTrue(CrashReportStore(dir).reports().isEmpty())
+        assertEquals(0, server.requestCount)
+
+        server.enqueue(MockResponse().setResponseCode(503))
+        assertEquals(CrashSendResult.FAILED, reports.sendProblem(problem, "no sound"))
+        server.enqueue(MockResponse().setResponseCode(201))
+        assertEquals(CrashSendResult.SENT, reports.sendProblem(problem, "no sound"))
+        server.takeRequest()
+        assertEquals(text, server.takeRequest().body.readUtf8())
+    }
+
     @Test fun `what Android remembers from before the first start does not count`() = runTest {
         exits = listOf(exit(3, now - 1_000, ProcessExit.Reason.NOT_RESPONDING))
         assertNull(started().prompt.value)

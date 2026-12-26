@@ -16,6 +16,9 @@ enum class CrashKind(val id: String) {
     NOT_RESPONDING("anr"),
     NATIVE("native"),
     LOW_MEMORY("low_memory"),
+
+    /** Nothing ended: the user reports that something did not work. */
+    PROBLEM("problem"),
 }
 
 /** How a process of this app ended, as Android remembers it (Android 11 and newer). */

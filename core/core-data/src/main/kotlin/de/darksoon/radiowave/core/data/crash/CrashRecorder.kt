@@ -204,6 +204,9 @@ object CrashRecorder {
         File(dir, "$CRASH_PREFIX${System.currentTimeMillis()}-${Process.myPid()}").writeBytes(dump)
     }
 
+    /** The running process, for a report about a problem that did not end it. */
+    internal fun current(): CrashDump = dump()
+
     private fun dump(errors: List<CrashDump.Error> = emptyList()) = CrashDump(
         pid = Process.myPid(),
         wallMs = System.currentTimeMillis(),

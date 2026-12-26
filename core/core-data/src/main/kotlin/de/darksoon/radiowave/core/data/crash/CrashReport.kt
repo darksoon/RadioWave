@@ -114,6 +114,18 @@ internal data class CrashReport(val json: JsonObject) {
             "-${seconds}s ${step.id}"
         }
 
+        /**
+         * [stepsOf] for the running process together with earlier ones, whose uptime may count
+         * from another start of the phone.
+         */
+        fun stepsOf(dumps: List<CrashDump>, nowMs: Long): List<String> = stepsOf(
+            dumps.flatMap { dump ->
+                val bootMs = dump.wallMs - dump.elapsedMs
+                dump.steps.map { it.copy(elapsedMs = it.elapsedMs + bootMs) }
+            }.filter { nowMs - it.elapsedMs < PROBLEM_WINDOW_MS }.sortedBy { it.elapsedMs },
+            endElapsedMs = nowMs,
+        )
+
         fun tidyComment(comment: String): String = comment
             .replace(NOT_IN_A_COMMENT, " ")
             .trim()
@@ -133,6 +145,7 @@ internal data class CrashReport(val json: JsonObject) {
         private fun word(text: String): String =
             text.replace(CONTROL, " ").trim().take(MAX_WORD).ifEmpty { "?" }
 
+        private const val PROBLEM_WINDOW_MS = 2L * 24 * 60 * 60_000
         private const val LINE_OVERHEAD = 12
         private val CONTROL = Regex("\\p{Cc}")
         private val NOT_IN_A_COMMENT = Regex("[\\p{Cc}&&[^\\n]]")

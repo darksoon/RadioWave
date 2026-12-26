@@ -61,8 +61,21 @@ class CrashReportTest {
             )
             val text = large.text("\"".repeat(5_000))
             assertTrue(piece, text.encodeToByteArray().size <= CrashReport.MAX_BYTES)
-            assertEquals(40, large.json.getValue("steps").jsonArray.size)
+            assertEquals(150, large.json.getValue("steps").jsonArray.size)
         }
+    }
+
+    @Test fun `steps of several processes are put in order, across a restart of the phone`() {
+        fun dump(wallMs: Long, elapsedMs: Long, vararg steps: Pair<String, Long>) = CrashDump(
+            1, wallMs, elapsedMs, 43, "1.0.25", playing = false, foreground = false,
+            steps = steps.map { (id, at) -> CrashDump.Step(id, at) },
+        )
+        val hour = 60 * 60_000L
+        val now = 100 * hour
+        val current = dump(now, 10_000, "PLAY" to 4_000)
+        val beforeRestart = dump(now - hour, 50 * hour, "STOP" to 50 * hour, "PAUSE" to hour)
+        // PAUSE was 50 hours ago: too old to say anything about today.
+        assertEquals(listOf("-3600s STOP", "-6s PLAY"), CrashReport.stepsOf(listOf(current, beforeRestart), now))
     }
 
     @Test fun `steps say how long before the end they were`() = assertEquals(

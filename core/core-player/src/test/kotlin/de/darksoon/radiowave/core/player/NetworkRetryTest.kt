@@ -3,6 +3,7 @@ package de.darksoon.radiowave.core.player
 
 import android.content.Context
 import android.media.AudioManager
+import android.os.Looper
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.test.core.app.ApplicationProvider
@@ -25,6 +26,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
@@ -71,6 +73,40 @@ class NetworkRetryTest {
             runCurrent()
         }
         return controller
+    }
+
+    @Test fun `the car sees connecting while the app still tries, and the end once it gave up`() = runTest {
+        val controller = createController()
+        controller.playStation(station)
+        runCurrent()
+        val view = controller.ensureSessionView()
+        val seen = mutableSetOf<Int>()
+        val errors = mutableListOf<PlaybackException?>()
+        view.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) { seen += playbackState }
+            override fun onPlayerErrorChanged(error: PlaybackException?) { errors += error }
+        })
+        repeat(6) {
+            // As after a failed attempt: the player itself is idle.
+            controller.sessionPlayer()!!.stop()
+            controller.testPlayerError(networkError())
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(Player.STATE_IDLE, controller.sessionPlayer()!!.playbackState)
+            assertEquals(Player.STATE_BUFFERING, view.playbackState)
+            if (!controller.testIsNetworkRetryActive()) {
+                advanceTimeBy(10_100L)
+                runCurrent()
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+        }
+        assertTrue(controller.testIsNetworkRetryActive())
+        assertFalse(Player.STATE_IDLE in seen)
+        assertTrue(errors.isEmpty())
+
+        view.pause()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(controller.testIsNetworkRetryActive())
+        assertEquals(Player.STATE_IDLE, view.playbackState)
     }
 
     @Test fun `keeps waiting after the fast attempts and shows it`() = runTest {

@@ -188,6 +188,33 @@ class CrashReports internal constructor(
         }
     }
 
+    /** What the user can send when something went wrong without a crash. Nothing is stored. */
+    suspend fun problem(): CrashPrompt = withContext(Dispatchers.IO) {
+        val now = nowMs()
+        val current = CrashRecorder.current()
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        val earlier = runCatching { CrashRecorder.leftovers(dir).steps }.getOrDefault(emptyList())
+        CrashPrompt(
+            listOf(
+                CrashReport.create(
+                    environment = environment(),
+                    kind = CrashKind.PROBLEM,
+                    versionName = info.versionName.orEmpty(),
+                    versionCode = PackageInfoCompat.getLongVersionCode(info),
+                    wallMs = now,
+                    playing = current.playing,
+                    foreground = current.foreground,
+                    trace = emptyList(),
+                    steps = CrashReport.stepsOf(earlier + current, now),
+                ),
+            ),
+        )
+    }
+
+    /** Sends what [problem] returned. Only after a tap; no retry by itself. */
+    suspend fun sendProblem(problem: CrashPrompt, comment: String): CrashSendResult =
+        withContext(Dispatchers.IO) { post(problem.texts(comment).single()) }
+
     private fun post(text: String): CrashSendResult {
         val request = Request.Builder()
             .url(url)

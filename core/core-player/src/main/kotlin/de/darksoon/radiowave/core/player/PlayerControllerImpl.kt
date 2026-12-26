@@ -389,6 +389,11 @@ class PlayerControllerImpl @Inject constructor(
                 .collect { preset -> equalizerController.applyPreset(preset) }
         }
         controllerScope.launch {
+            playerState.map { it.isLoading to it.error }.distinctUntilChanged().collect {
+                if (exoPlayer != null) sessionView?.refresh()
+            }
+        }
+        controllerScope.launch {
             RecognizedTitleMerger(nowMs = SystemClock::elapsedRealtime)
                 .run(playerState, externalTrackSource.track, ::applyRecognizedTitle)
         }
@@ -404,6 +409,17 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     private var onSessionPlayerChanged: ((Player) -> Unit)? = null
+    private var sessionView: RadioSessionPlayer? = null
+
+    /** The stream is not running, but it is still wanted and the app is about to try again. */
+    private fun isConnecting(): Boolean {
+        if (isReleased || isStopping || userPausedPlayback || isPermanentPlaybackFailure) return false
+        return _playerState.value.isLoading ||
+            reconnectJob?.isActive == true ||
+            streamFailoverJob?.isActive == true ||
+            playbackLostRecoveryJob?.isActive == true ||
+            networkRetryJob?.isActive == true
+    }
 
     private fun getOrCreatePlayer(): ExoPlayer {
         return exoPlayer ?: createPlayer(getSelectedBufferProfile(_playerState.value.currentStation?.uuid)).also { player ->
@@ -426,7 +442,8 @@ class PlayerControllerImpl @Inject constructor(
             }
             // Notify the session so it re-binds to the freshly created player. Runs on the
             // controller (main) thread, the same looper the player and session use.
-            onSessionPlayerChanged?.invoke(player)
+            val view = RadioSessionPlayer(player, ::isConnecting).also { sessionView = it }
+            onSessionPlayerChanged?.invoke(view)
         }
     }
 
@@ -524,6 +541,7 @@ class PlayerControllerImpl @Inject constructor(
         station: Station? = _playerState.value.currentStation,
     ): Boolean {
         if (!isPlaybackBlockedByMobileDataPolicy()) return false
+        CrashRecorder.step(CrashStep.MOBILE_DATA_BLOCKED)
         userPausedPlayback = true // returning Wi-Fi must not unexpectedly start playback
         cancelNetworkRetry()
         streamFailoverJob?.cancel()
@@ -597,6 +615,7 @@ class PlayerControllerImpl @Inject constructor(
         visualizerTap.setPlaybackActive(false)
         exoPlayer?.release()
         exoPlayer = null
+        sessionView = null
         CrashRecorder.setPlaying(CrashRecorder.RADIO, false)
         // The Equalizer is attached to the OLD player's audio session, which just died
         // with it — release it now rather than waiting for the new player's
@@ -614,6 +633,7 @@ class PlayerControllerImpl @Inject constructor(
         exoPlayerListener?.let { player.removeListener(it) }
         val listener = object : Player.Listener {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                recordOutsideCommand(playWhenReady, reason)
                 if (playWhenReady) {
                     lastResumeAtElapsedMs = SystemClock.elapsedRealtime()
                 } else if (silentSinceElapsedMs == null) {
@@ -734,6 +754,8 @@ class PlayerControllerImpl @Inject constructor(
                         isInternalRestartInProgress = false
                         restartGuardJob?.cancel()
                         logDebug("Player: STATE_BUFFERING")
+                        // Every slow attempt without a network would push out what came before.
+                        if (networkRetryStartedAtMs == 0L) CrashRecorder.step(CrashStep.RADIO_CONNECTING)
                         startBufferingWatchdog(player)
                     }
 
@@ -796,7 +818,7 @@ class PlayerControllerImpl @Inject constructor(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                CrashRecorder.step(CrashStep.PLAYER_ERROR)
+                CrashRecorder.step(errorStep(error))
                 // Error handling:
                 //  1. bis zu [maxQuickRetries] normale Reconnects (exponentiell, kein 350-ms-
                 //     Schnellversuch mehr) — außer der Fehler ist dauerhaft (4xx, Format …),
@@ -1520,6 +1542,9 @@ class PlayerControllerImpl @Inject constructor(
      */
     private fun handleDefaultNetworkValidated(validated: Boolean) {
         val previous = defaultNetworkValidated
+        if (previous != validated) {
+            CrashRecorder.step(if (validated) CrashStep.NETWORK_USABLE else CrashStep.NETWORK_UNUSABLE)
+        }
         defaultNetworkValidated = validated
         if (previous != null && previous != validated) lastNetworkChangeAtElapsedMs = SystemClock.elapsedRealtime()
         if (!validated) {
@@ -1656,6 +1681,21 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
+    private fun errorStep(error: PlaybackException): CrashStep = when {
+        PlayerErrors.map(error) == PlayerError.NetworkError -> CrashStep.PLAYER_ERROR_NETWORK
+        error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> CrashStep.PLAYER_ERROR_SERVER
+        else -> CrashStep.PLAYER_ERROR
+    }
+
+    /** Play and pause on the player itself: car, notification, headset, or the app giving up. */
+    private fun recordOutsideCommand(playWhenReady: Boolean, reason: Int) {
+        if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) {
+            CrashRecorder.step(CrashStep.PAUSE_OUTPUT_GONE)
+        } else if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST && !isProgrammaticPlayWhenReady) {
+            CrashRecorder.step(if (playWhenReady) CrashStep.PLAYER_TOLD_TO_PLAY else CrashStep.PLAYER_TOLD_TO_PAUSE)
+        }
+    }
+
     /** Any I/O error (network, timeout, 5xx/408/429 — 4xx are permanent) or a live-window slip. */
     private fun isRetryableNetworkError(error: PlaybackException): Boolean =
         error.errorCode in IO_ERROR_CODES ||
@@ -1675,7 +1715,10 @@ class PlayerControllerImpl @Inject constructor(
             giveUpNetworkRetry()
             return
         }
-        if (networkRetryStartedAtMs == 0L) networkRetryStartedAtMs = SystemClock.elapsedRealtime().coerceAtLeast(1L)
+        if (networkRetryStartedAtMs == 0L) {
+            networkRetryStartedAtMs = SystemClock.elapsedRealtime().coerceAtLeast(1L)
+            CrashRecorder.step(CrashStep.WAITING_FOR_NETWORK)
+        }
         _playerState.update { it.copy(notice = PlayerNotice.WaitingForNetwork) }
         val generation = playbackGeneration
         acquireRecoveryWakeLock()
@@ -1794,6 +1837,7 @@ class PlayerControllerImpl @Inject constructor(
      * again. Audio focus goes back, so another app may resume.
      */
     private fun giveUpNetworkRetry() {
+        CrashRecorder.step(CrashStep.GAVE_UP_WAITING)
         cancelNetworkRetry()
         exoPlayer?.playWhenReady = false
         abandonAudioFocus()
@@ -2636,6 +2680,11 @@ class PlayerControllerImpl @Inject constructor(
 
     override fun ensureSessionPlayer(): Player = getOrCreatePlayer()
 
+    override fun ensureSessionView(): Player {
+        val player = getOrCreatePlayer()
+        return sessionView ?: player
+    }
+
     override fun setOnSessionPlayerChangedListener(listener: ((Player) -> Unit)?) {
         onSessionPlayerChanged = listener
     }
@@ -2742,6 +2791,7 @@ class PlayerControllerImpl @Inject constructor(
         equalizerController.release()
         exoPlayer?.release()
         exoPlayer = null
+        sessionView = null
         CrashRecorder.setPlaying(CrashRecorder.RADIO, false)
         leaveAlarmSound()
         activeBufferProfile = null
