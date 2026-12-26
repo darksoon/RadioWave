@@ -558,8 +558,20 @@ class RadioWaveAutoService : MediaLibraryService() {
         else -> CrashStep.RADIO_SERVICE_START_OTHER
     }
 
+    private var lastOtherStartAtMs = 0L
+
+    /** Media3 starts its own service several times per station; one of those says it all. */
+    private fun recordStart(step: CrashStep) {
+        if (step == CrashStep.RADIO_SERVICE_START_OTHER) {
+            val now = SystemClock.elapsedRealtime()
+            if (lastOtherStartAtMs != 0L && now - lastOtherStartAtMs < OTHER_START_STEP_INTERVAL_MS) return
+            lastOtherStartAtMs = now
+        }
+        CrashRecorder.step(step)
+    }
+
     override fun onStartCommand(intent: android.content.Intent?, flags: Int, startId: Int): Int {
-        CrashRecorder.step(startStep(intent))
+        recordStart(startStep(intent))
         val isColdStart = awaitingFirstStartCommand
         awaitingFirstStartCommand = false
         if (intent != null && radioAlarmRequests.isAlarmRequest(intent)) {
@@ -2408,6 +2420,7 @@ class RadioWaveAutoService : MediaLibraryService() {
          *  same-teardown reconnect blip can't immediately resume on the phone speaker. */
         const val DISCONNECT_RESUME_GUARD_MS = 2500L
         const val AUTO_RESUME_MAX_ATTEMPTS = 3
+        const val OTHER_START_STEP_INTERVAL_MS = 60_000L
         /** Upper bound for holding Media3's play request while the resumed station starts. */
         const val RESUMPTION_START_WAIT_MS = 8_000L
         /** How long a media-button cold start may take before the service leaves the
