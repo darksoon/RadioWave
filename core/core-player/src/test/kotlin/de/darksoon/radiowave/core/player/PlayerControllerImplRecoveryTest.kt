@@ -2,6 +2,7 @@
 
 package de.darksoon.radiowave.core.player
 
+import android.os.Looper
 import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
 import de.darksoon.radiowave.core.player.visualizer.AudioVisualizerTap
 import androidx.media3.common.Player
@@ -35,6 +36,7 @@ import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetwork
 import java.lang.reflect.Proxy
@@ -147,6 +149,42 @@ class PlayerControllerImplRecoveryTest {
 
         // Stop the controller's loops (watchdog / slow retry) before runTest drains the
         // scheduler — otherwise an endless virtual-time loop keeps the test from ending.
+        controller.release()
+    }
+
+    @Test
+    fun `first attempt after the network returned is given up sooner, the next gets the full time`() = runTest {
+        setTimeshiftGuardEnabled(false)
+        val controller = createController()
+        controller.playStation(station(uuid = "returned"))
+        runCurrent()
+        controller.testHandleDefaultNetworkValidated(false)
+        controller.testHandleDefaultNetworkValidated(true)
+        advanceTimeBy(1_000L)
+        runCurrent()
+        shadowOf(Looper.getMainLooper()).idle()
+        val player = createBufferingPlayerProxy(bufferedPosition = { 0L })
+
+        controller.testStartBufferingWatchdog(player)
+        runCurrent()
+        advanceTimeBy(RETURN_STALL_GRACE_MS - 1_000L)
+        runCurrent()
+        assertEquals(0, controller.testPlaybackLostRecoveryAttempts())
+        advanceTimeBy(1_001L)
+        runCurrent()
+        assertEquals(1, controller.testPlaybackLostRecoveryAttempts())
+
+        advanceTimeBy(1_000L)
+        runCurrent()
+        shadowOf(Looper.getMainLooper()).idle()
+        controller.testStartBufferingWatchdog(player)
+        runCurrent()
+        advanceTimeBy(STARTUP_STALL_GRACE_MS - 1_000L)
+        runCurrent()
+        assertEquals(1, controller.testPlaybackLostRecoveryAttempts())
+        advanceTimeBy(1_001L)
+        runCurrent()
+        assertEquals(2, controller.testPlaybackLostRecoveryAttempts())
         controller.release()
     }
 

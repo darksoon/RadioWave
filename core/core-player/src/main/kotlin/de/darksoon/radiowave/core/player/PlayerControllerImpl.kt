@@ -179,6 +179,9 @@ class PlayerControllerImpl @Inject constructor(
     // The running attempt came from the slow retry: a network error goes straight back to
     // waiting instead of through ten more fast attempts.
     private var isSlowRetryAttempt = false
+    // The running attempt is the first one after the network returned. On a shaky network it
+    // often hangs while the next one connects at once, so it gets less time.
+    private var isFirstAttemptAfterReturn = false
     // Last known VALIDATED state of the default network; a false -> true change means the
     // internet is back (cellular dead spots usually never fire onLost).
     private var defaultNetworkValidated: Boolean? = null
@@ -765,6 +768,7 @@ class PlayerControllerImpl @Inject constructor(
                         isInternalRestartInProgress = false
                         restartGuardJob?.cancel()
                         logDebug("Player: STATE_READY")
+                        isFirstAttemptAfterReturn = false
                         reconnectAttempts = 0
                         quickRetryCount = 0
                         playbackLostRecoveryAttempts = 0
@@ -1147,10 +1151,10 @@ class PlayerControllerImpl @Inject constructor(
         }
         // A fresh connection (nothing buffered yet) also needs DNS, TCP, TLS and the first
         // audio: give it the full connect + read budget before the first check (Audit W4).
-        val stallThresholdMs = if (player.bufferedPosition <= 0L) {
-            maxOf(rebufferThresholdMs, STARTUP_STALL_GRACE_MS)
-        } else {
-            rebufferThresholdMs
+        val stallThresholdMs = when {
+            player.bufferedPosition > 0L -> rebufferThresholdMs
+            isFirstAttemptAfterReturn -> RETURN_STALL_GRACE_MS
+            else -> maxOf(rebufferThresholdMs, STARTUP_STALL_GRACE_MS)
         }
 
         bufferingWatchdogJob = controllerScope.launch {
@@ -1209,6 +1213,7 @@ class PlayerControllerImpl @Inject constructor(
         }
 
         playbackLostRecoveryAttempts++
+        isFirstAttemptAfterReturn = false
         acquireRecoveryWakeLock()
         logWarning(
             "Playback lost recovery $playbackLostRecoveryAttempts/$maxPlaybackLostRecoveryAttempts ($reason)",
@@ -1601,6 +1606,7 @@ class PlayerControllerImpl @Inject constructor(
         logDebug("Network restored. Triggering fast stream recovery.")
         reconnectAttempts = 0
         scheduleReconnect(station, delayOverrideMs = networkRecoveryDelayMs, countAttempt = false)
+        isFirstAttemptAfterReturn = true
     }
 
     private fun scheduleReconnect(
@@ -1612,6 +1618,7 @@ class PlayerControllerImpl @Inject constructor(
         if (countAttempt) {
             reconnectAttempts++
         }
+        isFirstAttemptAfterReturn = false
         val effectiveAttempt = if (reconnectAttempts == 0) 1 else reconnectAttempts
         val delayMs = delayOverrideMs ?: computeReconnectDelayMs(effectiveAttempt)
         reconnectJob?.cancel()
@@ -1761,6 +1768,7 @@ class PlayerControllerImpl @Inject constructor(
                 playbackLostRecoveryAttempts = 0
                 failedStreamUrls.clear()
                 isSlowRetryAttempt = true
+                isFirstAttemptAfterReturn = false
                 _playerState.update { it.copy(error = null, isBuffering = true, isLoading = true) }
                 restartStream(player, current)
                 return@launch
@@ -2393,6 +2401,7 @@ class PlayerControllerImpl @Inject constructor(
         currentStreamReachedReady = false
         failedStreamUrls.clear()
         quickRetryCount = 0
+        isFirstAttemptAfterReturn = false
         reconnectJob?.cancel()
         bufferingWatchdogJob?.cancel()
         playbackLostRecoveryJob?.cancel()
@@ -3195,6 +3204,9 @@ internal const val STREAM_READ_TIMEOUT_MS = 12_000
 private const val MIN_BUFFER_PROGRESS_MS = 500L
 // Connect + read timeout: the first check after a fresh prepare waits at least this long.
 internal const val STARTUP_STALL_GRACE_MS = 20_000L
+
+// First attempt after the network returned; good connections took up to 7 s on the road.
+internal const val RETURN_STALL_GRACE_MS = 10_000L
 private val IO_ERROR_CODES = 2000..2999
 
 /**
