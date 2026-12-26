@@ -118,7 +118,7 @@ internal data class CrashReport(val json: JsonObject) {
          * [stepsOf] for the running process together with earlier ones, whose uptime may count
          * from another start of the phone.
          */
-        fun stepsOf(dumps: List<CrashDump>, nowMs: Long): List<String> = stepsOf(
+        fun stepsOfAll(dumps: List<CrashDump>, nowMs: Long): List<String> = stepsOf(
             dumps.flatMap { dump ->
                 val bootMs = dump.wallMs - dump.elapsedMs
                 dump.steps.map { it.copy(elapsedMs = it.elapsedMs + bootMs) }

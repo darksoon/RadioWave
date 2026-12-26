@@ -75,7 +75,7 @@ class CrashReportTest {
         val current = dump(now, 10_000, "PLAY" to 4_000)
         val beforeRestart = dump(now - hour, 50 * hour, "STOP" to 50 * hour, "PAUSE" to hour)
         // PAUSE was 50 hours ago: too old to say anything about today.
-        assertEquals(listOf("-3600s STOP", "-6s PLAY"), CrashReport.stepsOf(listOf(current, beforeRestart), now))
+        assertEquals(listOf("-3600s STOP", "-6s PLAY"), CrashReport.stepsOfAll(listOf(current, beforeRestart), now))
     }
 
     @Test fun `steps say how long before the end they were`() = assertEquals(

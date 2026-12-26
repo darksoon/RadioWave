@@ -205,7 +205,7 @@ class CrashReports internal constructor(
                     playing = current.playing,
                     foreground = current.foreground,
                     trace = emptyList(),
-                    steps = CrashReport.stepsOf(earlier + current, now),
+                    steps = CrashReport.stepsOfAll(earlier + current, now),
                 ),
             ),
         )
