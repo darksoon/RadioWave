@@ -301,7 +301,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         // Automotive performance mode is no longer toggled here unconditionally;
         // instead, [onPostConnect] turns it on only when a true Auto package
         // connects, and [onDisconnected] turns it back off when the last one leaves.
-        val player = playerController.ensureSessionPlayer()
+        val player = playerController.ensureSessionView()
         val callback = RadioWaveLibraryCallback()
         mediaLibrarySession = MediaLibrarySession.Builder(this, player, callback).build().also { session ->
             session.setSessionExtras(buildAutoSessionExtras())
@@ -330,7 +330,7 @@ class RadioWaveAutoService : MediaLibraryService() {
                 override fun pause() = podcastPlayer.pause()
                 override fun saveProgress() = podcastPlayer.saveProgress()
             },
-            radioPlayer = { playerController.ensureSessionPlayer() },
+            radioPlayer = { playerController.ensureSessionView() },
             setSessionPlayer = { player -> mediaLibrarySession?.setPlayer(player) },
             onSwitched = ::refreshConnectedAutoControllers,
         )
@@ -530,6 +530,7 @@ class RadioWaveAutoService : MediaLibraryService() {
      * other (whichever fires first wins, the second is a no-op).
      */
     private fun onCarProjectionEnded() {
+        CrashRecorder.step(CrashStep.AUTO_PROJECTION_ENDED)
         carConnectPlayGuard.onCarDisconnected()
         if (!automotiveSessionActive) return
         automotiveSessionActive = false
@@ -557,8 +558,20 @@ class RadioWaveAutoService : MediaLibraryService() {
         else -> CrashStep.RADIO_SERVICE_START_OTHER
     }
 
+    private var lastOtherStartAtMs = 0L
+
+    /** Media3 starts its own service several times per station; one of those says it all. */
+    private fun recordStart(step: CrashStep) {
+        if (step == CrashStep.RADIO_SERVICE_START_OTHER) {
+            val now = SystemClock.elapsedRealtime()
+            if (lastOtherStartAtMs != 0L && now - lastOtherStartAtMs < OTHER_START_STEP_INTERVAL_MS) return
+            lastOtherStartAtMs = now
+        }
+        CrashRecorder.step(step)
+    }
+
     override fun onStartCommand(intent: android.content.Intent?, flags: Int, startId: Int): Int {
-        CrashRecorder.step(startStep(intent))
+        recordStart(startStep(intent))
         val isColdStart = awaitingFirstStartCommand
         awaitingFirstStartCommand = false
         if (intent != null && radioAlarmRequests.isAlarmRequest(intent)) {
@@ -1119,6 +1132,7 @@ class RadioWaveAutoService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            if (isAutomotiveController(controller)) CrashRecorder.step(CrashStep.AUTO_ITEM_TAPPED)
             return serviceFuture {
                 val resolvedStartIndex = when {
                     startIndex >= 0 && startIndex < mediaItems.size -> startIndex
@@ -1152,6 +1166,7 @@ class RadioWaveAutoService : MediaLibraryService() {
                         0L,
                     )
                 } else {
+                    CrashRecorder.step(CrashStep.AUTO_ITEM_UNKNOWN)
                     logInfo("Auto onSetMediaItems unresolved; size=${mediaItems.size}, startIndex=$startIndex")
                     @UnstableApi
                     MediaSession.MediaItemsWithStartPosition(
@@ -1408,6 +1423,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         station: Station,
         firstAttemptDone: CompletableDeferred<Boolean>? = null,
     ) {
+        CrashRecorder.step(CrashStep.AUTO_START)
         logInfo("Auto start playback '${station.name}' (${station.streamUrl})")
         // Cancel any previous start attempt so the newest user/system intent always wins.
         // This prevents an old retry-loop from overwriting a station the user just selected.
@@ -1429,6 +1445,7 @@ class RadioWaveAutoService : MediaLibraryService() {
                     val shouldRetry = !started || shouldRetryPlayback(selectedStation)
                     if (!shouldRetry) return@launch
                     if (attemptIndex < AUTO_RESUME_MAX_ATTEMPTS - 1) {
+                        CrashRecorder.step(CrashStep.AUTO_START_AGAIN)
                         logInfo(
                             "Auto playback verify failed, retrying '${selectedStation.name}' " +
                                 "(${attemptIndex + 2}/$AUTO_RESUME_MAX_ATTEMPTS)",
@@ -1592,6 +1609,7 @@ class RadioWaveAutoService : MediaLibraryService() {
                 !stateAfterStart.isBuffering &&
                 !stateAfterStart.isPlaying
         if (blockedBeforePlayerStart) {
+            CrashRecorder.step(CrashStep.AUTO_START_BLOCKED)
             logInfo("Auto playback start blocked for '${station.name}', will retry")
             return false
         }
@@ -1600,7 +1618,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         val activePlayer = playerController.ensureSessionPlayer()
         // Apply queue metadata without re-preparing the player (fix for double-prepare bug).
         applyAutoQueueMetadata(activePlayer, station, queue)
-        if (podcastPresented) presentRadio() else mediaLibrarySession?.setPlayer(activePlayer)
+        if (podcastPresented) presentRadio() else mediaLibrarySession?.setPlayer(playerController.ensureSessionView())
         refreshConnectedAutoControllers()
         activePlayer.playWhenReady = true
         activePlayer.play()
@@ -2402,6 +2420,7 @@ class RadioWaveAutoService : MediaLibraryService() {
          *  same-teardown reconnect blip can't immediately resume on the phone speaker. */
         const val DISCONNECT_RESUME_GUARD_MS = 2500L
         const val AUTO_RESUME_MAX_ATTEMPTS = 3
+        const val OTHER_START_STEP_INTERVAL_MS = 60_000L
         /** Upper bound for holding Media3's play request while the resumed station starts. */
         const val RESUMPTION_START_WAIT_MS = 8_000L
         /** How long a media-button cold start may take before the service leaves the
@@ -2459,7 +2478,7 @@ class RadioWaveAutoService : MediaLibraryService() {
 
     /** True if [controller] belongs to an Android Auto / Automotive package. */
     private fun isAutomotiveController(controller: MediaSession.ControllerInfo): Boolean {
-        return controller.packageName in AUTOMOTIVE_CONTROLLER_PACKAGES
+        return controller.packageName in AUTOMOTIVE_CONTROLLER_PACKAGES || controller.packageName == testControllerPackage
     }
 
     /**

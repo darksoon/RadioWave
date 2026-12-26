@@ -21,14 +21,18 @@ interface PlayerController {
     fun pauseForExternalPlayback()
     fun toggleMute()
     fun ensureSessionPlayer(): Player
+
+    /** The same player for the media session: shows "connecting" while a start is still being tried. */
+    fun ensureSessionView(): Player = ensureSessionPlayer()
+
     fun setAutomotivePerformanceModeEnabled(enabled: Boolean)
 
     /**
      * Registers a listener invoked (on the player's application thread) whenever the
      * underlying ExoPlayer is (re)created — e.g. after a buffer-profile/thermal/automotive
-     * change releases and rebuilds it. The MediaLibrarySession must re-bind to the new
-     * player via this callback, otherwise it keeps forwarding transport commands to a
-     * released player. Pass null to clear.
+     * change releases and rebuilds it, with the new [ensureSessionView]. The MediaLibrarySession
+     * must re-bind to it via this callback, otherwise it keeps forwarding transport commands
+     * to a released player. Pass null to clear.
      */
     fun setOnSessionPlayerChangedListener(listener: ((Player) -> Unit)?)
 

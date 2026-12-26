@@ -27,6 +27,9 @@
     <string name="settings_open">Öffnen</string>
     <string name="settings_ask_after_crash_title">Nach Abstürzen fragen</string>
     <string name="settings_ask_after_crash_subtitle">Wurde RadioWave unerwartet beendet, fragt die App beim nächsten Start, ob du einen Bericht senden möchtest. Ohne dein Tippen wird nichts gesendet. Aus: Es werden keine Berichte gespeichert, vorhandene werden gelöscht.</string>
+    <string name="settings_report_problem_title">Problem melden</string>
+    <string name="settings_report_problem_subtitle">Etwas hat nicht geklappt, zum Beispiel im Auto? Sende die letzten Schritte der App. Du kannst vorher alles lesen.</string>
+    <string name="settings_report_problem_action">Melden</string>
     <string name="settings_issue_report_status_label">Absturzbericht</string>
     <string name="settings_issue_report_status_none">Kein lokaler Absturzbericht verfügbar</string>
     <string name="settings_issue_report_title">Absturzbericht teilen</string>

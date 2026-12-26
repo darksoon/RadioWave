@@ -66,7 +66,7 @@ internal data class CrashDump(
     }
 
     companion object {
-        const val MAX_STEPS = 40
+        const val MAX_STEPS = 150
         private const val MAGIC = 0x52574331 // "RWC1"
         private const val HEADER_BYTES = 16
         private const val INITIAL_BYTES = 2_048

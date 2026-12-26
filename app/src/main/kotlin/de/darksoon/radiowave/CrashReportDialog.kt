@@ -3,6 +3,7 @@
 package de.darksoon.radiowave
 
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -62,6 +63,28 @@ class CrashReportViewModel @Inject constructor(private val crashReports: CrashRe
     var failure by mutableStateOf<CrashSendResult?>(null)
         private set
 
+    /** The report the user asked for in the settings, while its dialog is open. */
+    var problem by mutableStateOf<CrashPrompt?>(null)
+        private set
+
+    fun openProblem() = viewModelScope.launch {
+        failure = null
+        problem = crashReports.problem()
+    }
+
+    fun closeProblem() {
+        failure = null
+        problem = null
+    }
+
+    fun sendProblem(comment: String, onDone: (CrashSendResult) -> Unit) {
+        val report = problem ?: return
+        sending({ crashReports.sendProblem(report, comment) }) { result ->
+            closeProblem()
+            onDone(result)
+        }
+    }
+
     fun refresh() = viewModelScope.launch { crashReports.refresh() }
     fun onShown() = viewModelScope.launch { crashReports.onShown() }
 
@@ -76,12 +99,14 @@ class CrashReportViewModel @Inject constructor(private val crashReports: CrashRe
     }
 
     /** [onDone]: the reports are gone from the device, sent or useless to the server. */
-    fun send(comment: String, onDone: (CrashSendResult) -> Unit) {
+    fun send(comment: String, onDone: (CrashSendResult) -> Unit) = sending({ crashReports.send(comment) }, onDone)
+
+    private fun sending(send: suspend () -> CrashSendResult, onDone: (CrashSendResult) -> Unit) {
         if (isSending) return
         isSending = true
         failure = null
         viewModelScope.launch {
-            val result = crashReports.send(comment)
+            val result = send()
             isSending = false
             if (result == CrashSendResult.SENT || result == CrashSendResult.REJECTED) onDone(result) else failure = result
         }
@@ -122,6 +147,10 @@ fun CrashReportPrompt(canShow: Boolean, viewModel: CrashReportViewModel = hiltVi
         ReportTextDialog(texts = remember(current, comment) { current.texts(comment) }, onClose = { isViewing = false })
     } else {
         ReportQuestionDialog(
+            title = stringResource(R.string.crash_report_title),
+            body = stringResource(R.string.crash_report_body),
+            commentLabel = stringResource(R.string.crash_report_comment),
+            discardLabel = stringResource(R.string.crash_report_discard),
             count = current.count,
             comment = comment,
             onCommentChange = { comment = it.take(MAX_COMMENT) },
@@ -140,8 +169,58 @@ fun CrashReportPrompt(canShow: Boolean, viewModel: CrashReportViewModel = hiltVi
     }
 }
 
+/** "Report a problem" in the settings: the same report without a crash, sent once or not at all. */
+@Composable
+fun ProblemReportPrompt(viewModel: CrashReportViewModel = hiltViewModel()) {
+    var comment by rememberSaveable { mutableStateOf("") }
+    var isViewing by rememberSaveable { mutableStateOf(false) }
+    val alarm by AlarmRinging.state.collectAsStateWithLifecycle()
+    val current = viewModel.problem
+    if (current == null) {
+        LaunchedEffect(Unit) {
+            comment = ""
+            isViewing = false
+        }
+        return
+    }
+    if (alarm != null) return
+    val context = LocalContext.current
+    val thanks = stringResource(R.string.crash_report_sent)
+    val rejected = stringResource(R.string.problem_report_rejected)
+    if (isViewing) {
+        ReportTextDialog(texts = remember(current, comment) { current.texts(comment) }, onClose = { isViewing = false })
+    } else {
+        ReportQuestionDialog(
+            title = stringResource(R.string.problem_report_title),
+            body = stringResource(R.string.problem_report_body),
+            commentLabel = stringResource(R.string.problem_report_comment),
+            discardLabel = stringResource(R.string.problem_report_cancel),
+            failedText = R.string.problem_report_failed,
+            fullText = R.string.problem_report_full,
+            count = 1,
+            comment = comment,
+            onCommentChange = { comment = it.take(MAX_COMMENT) },
+            isSending = viewModel.isSending,
+            failure = viewModel.failure,
+            onView = { isViewing = true },
+            onSend = {
+                viewModel.sendProblem(comment) { result ->
+                    val message = if (result == CrashSendResult.SENT) thanks else rejected
+                    Toast.makeText(context.applicationContext, message, Toast.LENGTH_LONG).show()
+                }
+            },
+            onDiscard = viewModel::closeProblem,
+            onLater = viewModel::closeProblem,
+        )
+    }
+}
+
 @Composable
 private fun ReportQuestionDialog(
+    title: String,
+    body: String,
+    commentLabel: String,
+    discardLabel: String,
     count: Int,
     comment: String,
     onCommentChange: (String) -> Unit,
@@ -151,18 +230,20 @@ private fun ReportQuestionDialog(
     onSend: () -> Unit,
     onDiscard: () -> Unit,
     onLater: () -> Unit,
+    @StringRes failedText: Int = R.string.crash_report_failed,
+    @StringRes fullText: Int = R.string.crash_report_full,
 ) {
     AlertDialog(
         // Back key: no answer, the reports stay for another day.
         onDismissRequest = { if (!isSending) onLater() },
         properties = DialogProperties(dismissOnClickOutside = false),
-        title = { Text(stringResource(R.string.crash_report_title)) },
+        title = { Text(title) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(stringResource(R.string.crash_report_body))
+                Text(body)
                 if (count > 1) Text(pluralStringResource(R.plurals.crash_report_several, count, count))
                 TextButton(onClick = onView, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.crash_report_view))
@@ -171,7 +252,7 @@ private fun ReportQuestionDialog(
                     value = comment,
                     onValueChange = onCommentChange,
                     enabled = !isSending,
-                    label = { Text(stringResource(R.string.crash_report_comment)) },
+                    label = { Text(commentLabel) },
                     supportingText = { Text(stringResource(R.string.crash_report_comment_hint, comment.length, MAX_COMMENT)) },
                     maxLines = 4,
                     modifier = Modifier.fillMaxWidth(),
@@ -180,7 +261,7 @@ private fun ReportQuestionDialog(
                 if (failure != null) {
                     Text(
                         text = stringResource(
-                            if (failure == CrashSendResult.FULL) R.string.crash_report_full else R.string.crash_report_failed,
+                            if (failure == CrashSendResult.FULL) fullText else failedText,
                         ),
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -195,7 +276,7 @@ private fun ReportQuestionDialog(
         },
         dismissButton = {
             TextButton(onClick = onDiscard, enabled = !isSending, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.crash_report_discard))
+                Text(discardLabel)
             }
         },
     )

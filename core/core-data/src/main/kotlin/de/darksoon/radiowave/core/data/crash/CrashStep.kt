@@ -3,7 +3,7 @@
 package de.darksoon.radiowave.core.data.crash
 
 /**
- * Everything the "last steps" of a crash report can say. Fixed words only: never a station name,
+ * Everything the "last steps" of a crash or problem report can say. Fixed words only: never a station name,
  * an address or a search text. [id] is what the report contains; it is written out because R8
  * renames the constants themselves in release builds.
  */
@@ -30,7 +30,16 @@ enum class CrashStep(val id: String) {
     STOP("STOP"),
     SOUND_ON("SOUND_ON"),
     SOUND_OFF("SOUND_OFF"),
+    PLAYER_TOLD_TO_PLAY("PLAYER_TOLD_TO_PLAY"),
+    PLAYER_TOLD_TO_PAUSE("PLAYER_TOLD_TO_PAUSE"),
+    PAUSE_OUTPUT_GONE("PAUSE_OUTPUT_GONE"),
+    RADIO_CONNECTING("RADIO_CONNECTING"),
     PLAYER_ERROR("PLAYER_ERROR"),
+    PLAYER_ERROR_NETWORK("PLAYER_ERROR_NETWORK"),
+    PLAYER_ERROR_SERVER("PLAYER_ERROR_SERVER"),
+    WAITING_FOR_NETWORK("WAITING_FOR_NETWORK"),
+    GAVE_UP_WAITING("GAVE_UP_WAITING"),
+    MOBILE_DATA_BLOCKED("MOBILE_DATA_BLOCKED"),
 
     // Podcasts
     PODCAST_PLAY("PODCAST_PLAY"),
@@ -46,6 +55,8 @@ enum class CrashStep(val id: String) {
     FOCUS_GAINED("FOCUS_GAINED"),
     NETWORK_LOST("NETWORK_LOST"),
     NETWORK_AVAILABLE("NETWORK_AVAILABLE"),
+    NETWORK_USABLE("NETWORK_USABLE"),
+    NETWORK_UNUSABLE("NETWORK_UNUSABLE"),
 
     // Who asked for a service. FGS = startForegroundService(), a promise to call startForeground().
     ASK_RADIO_SERVICE("ASK_RADIO_SERVICE"),
@@ -88,4 +99,10 @@ enum class CrashStep(val id: String) {
 
     AUTO_CONNECTED("AUTO_CONNECTED"),
     AUTO_DISCONNECTED("AUTO_DISCONNECTED"),
+    AUTO_PROJECTION_ENDED("AUTO_PROJECTION_ENDED"),
+    AUTO_ITEM_TAPPED("AUTO_ITEM_TAPPED"),
+    AUTO_ITEM_UNKNOWN("AUTO_ITEM_UNKNOWN"),
+    AUTO_START("AUTO_START"),
+    AUTO_START_BLOCKED("AUTO_START_BLOCKED"),
+    AUTO_START_AGAIN("AUTO_START_AGAIN"),
 }

@@ -161,6 +161,7 @@ fun SettingsScreen(
     // Opens the in-app car mode.
     onOpenCarMode: () -> Unit = {},
     onOpenListeningStats: () -> Unit = {},
+    onReportProblem: () -> Unit = {},
 ) {
     val context = LocalContext.current
     // Config-change-aware resource lookups for use inside non-composable callbacks
@@ -1129,6 +1130,18 @@ fun SettingsScreen(
                 subtitle = stringResource(R.string.settings_thermal_mode_subtitle),
                 checked = thermalMode,
                 onCheckedChange = { checked -> viewModel.setThermalMode(checked) },
+            )
+        },
+        SettingsEntry(
+            key = "report_problem",
+            category = SettingsCategory.ADVANCED,
+            searchTerms = listOf(R.string.settings_report_problem_title, R.string.settings_report_problem_subtitle),
+        ) {
+            SettingActionRow(
+                title = stringResource(R.string.settings_report_problem_title),
+                subtitle = stringResource(R.string.settings_report_problem_subtitle),
+                actionLabel = stringResource(R.string.settings_report_problem_action),
+                onActionClick = onReportProblem,
             )
         },
         SettingsEntry(
