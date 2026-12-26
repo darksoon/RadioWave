@@ -42,6 +42,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 - Android Auto: while the connection is lost, the car shows “connecting” instead of an error or nothing between two attempts.
+- Dead zones: when the internet is back but the first attempt hangs, the radio tries again after 10 instead of 20 seconds.
 - App closed by Android (“did not then call Service.startForeground()”): starting a station and pausing, stopping or switching right away, an unusable stream address or a phone call at that moment could make Android close the app seconds later. The same applied to “Play” in the notification up to Android 12 when playback was refused.
 - Dead zones: after a longer one the radio now really goes on by itself. It stopped for good after about two minutes when every connection attempt failed at once (tunnel, router restart, airplane mode); now it keeps trying every 15 seconds for about 10 minutes and at once when the network is back, and the player says so. Not if you paused or stopped it, another app plays, or “Wi-Fi only” forbids it; after that time only you start it again.
 - Dead zones: the network was no longer watched after a pause or stop followed by another station, so reconnecting was slower and “Wi-Fi only” could react late.
