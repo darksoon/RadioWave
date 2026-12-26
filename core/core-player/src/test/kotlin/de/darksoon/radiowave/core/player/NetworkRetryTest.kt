@@ -109,6 +109,21 @@ class NetworkRetryTest {
         assertEquals(Player.STATE_IDLE, view.playbackState)
     }
 
+    @Test fun `the car does not see the stop between two stations`() = runTest {
+        val controller = createController()
+        controller.playStation(station)
+        runCurrent()
+        shadowOf(Looper.getMainLooper()).idle()
+        val seen = mutableSetOf<Int>()
+        controller.ensureSessionView().addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) { seen += playbackState }
+        })
+        controller.playStation(station.copy(uuid = "s2", streamUrl = "https://example.test/other"))
+        runCurrent()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(Player.STATE_IDLE in seen)
+    }
+
     @Test fun `keeps waiting after the fast attempts and shows it`() = runTest {
         val controller = controllerWithoutNetwork()
 

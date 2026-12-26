@@ -414,7 +414,9 @@ class PlayerControllerImpl @Inject constructor(
     /** The stream is not running, but it is still wanted and the app is about to try again. */
     private fun isConnecting(): Boolean {
         if (isReleased || isStopping || userPausedPlayback || isPermanentPlaybackFailure) return false
-        return _playerState.value.isLoading ||
+        // A restart stops the player for a moment before it connects again.
+        return isInternalRestartInProgress ||
+            _playerState.value.isLoading ||
             reconnectJob?.isActive == true ||
             streamFailoverJob?.isActive == true ||
             playbackLostRecoveryJob?.isActive == true ||
