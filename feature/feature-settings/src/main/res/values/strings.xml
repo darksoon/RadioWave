@@ -119,8 +119,8 @@
     <string name="settings_clear_cache">Clear cache</string>
     <string name="settings_history_cleared">History cleared</string>
     <string name="settings_clear_history">Clear history</string>
-    <string name="settings_favorites_backup_title">Backup of favorites and saved songs</string>
-    <string name="settings_favorites_backup_subtitle">Save your favorites and saved songs to a file, or restore them from a previous backup. Restoring only adds, nothing is deleted.</string>
+    <string name="settings_favorites_backup_title">Backup of favorites, own stations and saved songs</string>
+    <string name="settings_favorites_backup_subtitle">Save your favorites, own stations and saved songs to a file, or restore them from a previous backup. Restoring only adds, nothing is deleted.</string>
     <string name="settings_export_favorites">Export backup</string>
     <string name="settings_import_favorites">Import backup</string>
     <string name="settings_export_favorites_success">Backup exported</string>
@@ -130,6 +130,10 @@
     <string name="settings_import_favorites_parse_error">This file isn\'t a valid RadioWave backup</string>
     <string name="settings_import_favorites_unsupported_version">This backup was created with a newer version of RadioWave and can\'t be imported yet</string>
     <string name="settings_import_favorites_result">Imported %1$d favorites (%2$d already existed, %3$d invalid or not allowed)</string>
+    <plurals name="settings_import_custom_stations_added">
+        <item quantity="one">%1$d own station added</item>
+        <item quantity="other">%1$d own stations added</item>
+    </plurals>
     <plurals name="settings_import_saved_songs_added">
         <item quantity="one">%1$d saved song added</item>
         <item quantity="other">%1$d saved songs added</item>

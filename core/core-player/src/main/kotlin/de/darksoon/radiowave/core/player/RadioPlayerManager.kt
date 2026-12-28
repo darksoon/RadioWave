@@ -54,6 +54,9 @@ class RadioPlayerManager @Inject constructor(
     private var sleepTimerJob: Job? = null
     private var externalPlaybackStopper: (() -> Unit)? = null
 
+    /** Number of the newest start or stop; see [playStation]. */
+    private var latestRequest = 0
+
     /**
      * When the timer stops playback at the latest; null without a timer and for
      * [SleepTimerMode.END_OF_EPISODE]. For [SleepTimerMode.END_OF_TRACK] it is the safety cap.
@@ -219,12 +222,16 @@ class RadioPlayerManager @Inject constructor(
      * [pickedFrom]: the user picked this very stream among these of the station. It plays as it
      * is and stays the choice for the station until the app process ends, see
      * [StreamQualityResolver.choose].
+     *
+     * Choosing the stream can take a moment (directory lookup). What the user did meanwhile
+     * wins: a start that was overtaken by a newer one, or by a stop, no longer plays.
      */
     suspend fun playStation(
         station: Station,
         automotiveMode: Boolean = false,
         pickedFrom: List<Station>? = null,
     ) {
+        val request = ++latestRequest
         // An episode end can't come while the radio plays: don't let it linger.
         if (_sleepTimerMode.value == SleepTimerMode.END_OF_EPISODE) setSleepTimer(null)
         val selectedStation = if (pickedFrom != null) {
@@ -236,14 +243,17 @@ class RadioPlayerManager @Inject constructor(
                 automotiveMode = automotiveMode,
             )
         }
+        if (request != latestRequest) return
         playerController.playStation(selectedStation)
     }
 
     fun playPreviousStation() {
+        latestRequest++
         playerController.playPreviousStation()
     }
 
     fun playNextStation() {
+        latestRequest++
         playerController.playNextStation()
     }
 
@@ -253,6 +263,8 @@ class RadioPlayerManager @Inject constructor(
      * too; dismissing the radio mini player passes false and leaves a podcast alone.
      */
     fun stop(pauseOtherPlayers: Boolean = true) {
+        // The alarm's own start is not called off by e.g. a sleep timer ending just then.
+        if (!isAlarmActive) latestRequest++
         setSleepTimer(null)
         if (pauseOtherPlayers) playbackCoordinator.pauseAll(except = PlaybackSource.RADIO)
         try {

@@ -341,8 +341,10 @@ class PodcastRepository(
 
     suspend fun savePosition(episodeId: Long, positionMs: Long, durationMs: Long?) {
         val current = dao.getState(episodeId)
-        // Within the last 30 s of a known duration the episode counts as played.
-        val nearEnd = durationMs != null && durationMs > 0 && positionMs >= durationMs - PLAYED_THRESHOLD_MS
+        // Within the last 30 s of a known duration the episode counts as played; in a short
+        // one only in its second half, otherwise it would count from the first second on.
+        val nearEnd = durationMs != null && durationMs > 0 &&
+            positionMs >= durationMs - minOf(PLAYED_THRESHOLD_MS, durationMs / 2)
         dao.upsertState(
             EpisodeStateEntity(
                 episodeId = episodeId,

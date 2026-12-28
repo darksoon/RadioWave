@@ -272,6 +272,16 @@ fun SettingsScreen(
                                 outcome.skippedInvalid,
                             ),
                         )
+                        if (outcome.customStationsAdded > 0) {
+                            append(" · ")
+                            append(
+                                resources.getQuantityString(
+                                    R.plurals.settings_import_custom_stations_added,
+                                    outcome.customStationsAdded,
+                                    outcome.customStationsAdded,
+                                ),
+                            )
+                        }
                         if (outcome.savedTracksAdded > 0) {
                             append(" · ")
                             append(

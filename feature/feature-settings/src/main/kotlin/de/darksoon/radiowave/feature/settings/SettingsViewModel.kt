@@ -197,7 +197,7 @@ class SettingsViewModel @Inject constructor(
      * Every entry goes through [StationInputValidator] — the same gate as the manual
      * "add custom station" flow and the favorites JSON import — and is skipped
      * individually if invalid or blocked. Dedupes both within the playlist itself and
-     * against custom stations that already exist; at most
+     * against custom stations and favorites that already exist; at most
      * [StationInputValidator.MAX_IMPORT_ENTRIES] entries are imported.
      *
      * Never throws — file I/O and parsing errors (including an oversized file) are
@@ -216,7 +216,9 @@ class SettingsViewModel @Inject constructor(
             return PlaylistImportResult(imported = 0, skipped = 0, totalFound = 0)
         }
 
-        val existingUrls = customStationRepository.getCustomStations().first().map { it.streamUrl }.toSet()
+        val existingUrls = (customStationRepository.getCustomStations().first() + favoriteRepository.getFavorites().first())
+            .map { it.streamUrl }
+            .toSet()
         val seenUrlsInBatch = mutableSetOf<String>()
         var imported = 0
         var skipped = (entries.size - StationInputValidator.MAX_IMPORT_ENTRIES).coerceAtLeast(0)
