@@ -287,7 +287,8 @@ class FavoritesViewModel @Inject constructor(
     fun deleteCustomStation(station: Station) {
         viewModelScope.launch {
             customStationRepository.deleteCustomStation(station.uuid)
-            favoriteRepository.toggleFavorite(station.copy(isFavorite = true))
+            // Not a toggle: that would add the deleted station again when it was no favorite.
+            favoriteRepository.removeFavorite(station.uuid)
         }
     }
 }

@@ -39,6 +39,15 @@ class CastLoadTrackerTest {
         assertTrue(tracker.shouldLoad("a", force = false, isLocalLoading = false))
     }
 
+    @Test fun `only a phone silenced by the cast may resume, also after an interruption`() {
+        assertFalse(tracker.isLocalPausedForCast)
+        tracker.onLocalPausedForCast()
+        tracker.reset() // session resumed after an interruption
+        assertTrue(tracker.isLocalPausedForCast)
+        tracker.forgetLocalPause()
+        assertFalse(tracker.isLocalPausedForCast)
+    }
+
     @Test fun `stale results are ignored`() {
         val first = tracker.onLoadRequested("a")
         val second = tracker.onLoadRequested("b")

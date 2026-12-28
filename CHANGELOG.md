@@ -65,6 +65,13 @@ All notable changes to this project will be documented in this file.
 - Light theme: unreadable white text in the sleep timer, the empty Favorites tab and other places.
 - Introduction: usable in landscape and with large text, and the back key works.
 - Accessibility: the heart on favorite cards has a description, and the Cast button is large enough to hit.
+- Own stations: deleting one that was no longer a favorite put it back into the favorites.
+- Tapping two stations quickly after each other could end up playing the first one. The last tap wins now, and stopping also calls off a start that is still being prepared.
+- Backup: own stations are included even when they are not favorites, and come back as own stations. Older backups restore those that were favorites.
+- Playlist import: a stream that is already a favorite is no longer added a second time.
+- The warning about a missed radio alarm and the “tap to play” notice of Bluetooth autoplay no longer replace each other.
+- Cast: if the receiver can't play the station, a radio you had paused stays paused on the phone.
+- Podcasts: episodes shorter than 30 seconds no longer count as played right away.
 
 ## [1.0.24] - 2026-12-21
 
