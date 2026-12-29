@@ -140,4 +140,37 @@ object DatabaseMigrations {
             )
         }
     }
+
+    /**
+     * Listening statistics: `listening_days` (time per station and day) and `listening_songs`
+     * (plays per song and day). Purely additive — no existing table changes.
+     */
+    val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `listening_days` (
+                    `day` INTEGER NOT NULL,
+                    `stationUuid` TEXT NOT NULL,
+                    `stationName` TEXT NOT NULL,
+                    `listenedMs` INTEGER NOT NULL,
+                    PRIMARY KEY(`day`, `stationUuid`)
+                )
+                """.trimIndent(),
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `listening_songs` (
+                    `day` INTEGER NOT NULL,
+                    `artistKey` TEXT NOT NULL,
+                    `titleKey` TEXT NOT NULL,
+                    `artist` TEXT NOT NULL,
+                    `title` TEXT NOT NULL,
+                    `plays` INTEGER NOT NULL,
+                    PRIMARY KEY(`day`, `artistKey`, `titleKey`)
+                )
+                """.trimIndent(),
+            )
+        }
+    }
 }

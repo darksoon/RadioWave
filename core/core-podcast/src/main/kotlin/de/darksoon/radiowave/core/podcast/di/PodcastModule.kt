@@ -100,7 +100,7 @@ object PodcastModule {
 
     @Provides
     @Singleton
-    fun provideStoreCountry(@ApplicationContext context: Context): StoreCountry = StoreCountry(context)
+    fun provideStoreCountry(): StoreCountry = StoreCountry()
 
     @Provides
     @Singleton

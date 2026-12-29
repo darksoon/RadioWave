@@ -136,4 +136,86 @@ class StreamQualityResolverTest {
         settings.update { it.copy(limitAndroidAutoQuality = false) }
         assertEquals(192, StreamQualityResolver(carRepository, settings).resolve(original, true).bitrate)
     }
+
+    // Three directory entries of one station; the settings would always take the middle one.
+    private fun stream(kbps: Int, name: String = "Sender X", home: String = "https://sender-x.example", url: String = "https://sender-x.example/$kbps") =
+        Station(uuid = "x$kbps", name = name, streamUrl = url, homepageUrl = home, countryCode = "DE", bitrate = kbps)
+    private val streams = listOf(stream(64), stream(128), stream(320))
+    private val streamRepository = object : PlaybackTestStations() {
+        override suspend fun getCachedStationVariants(station: Station) = (listOf(station) + streams).distinctBy { it.streamUrl }
+    }
+
+    @Test fun `a stream picked by hand is the one that plays, for the whole station`() = runTest {
+        val resolver = StreamQualityResolver(streamRepository, PlaybackTestSettings()) { false }
+        assertEquals("the settings decide first", 128, resolver.resolve(streams[2], false).bitrate)
+        for (picked in listOf(streams[2], streams[0])) {
+            resolver.choose(picked, streams)
+            // Whichever entry of the station is started next: list, favourite, widget.
+            for (started in streams) assertEquals(picked.streamUrl, resolver.resolve(started, false).streamUrl)
+        }
+        val namesake = stream(256, home = "https://other.example", url = "https://other.example/live")
+        assertEquals("another station keeps its own", namesake, StreamQualityResolver(PlaybackTestStations(), PlaybackTestSettings()) { false }
+            .also { it.choose(streams[0], streams) }.resolve(namesake, false))
+    }
+
+    @Test fun `a choice made on wifi does not raise mobile data use later`() = runTest {
+        var metered = false
+        val resolver = StreamQualityResolver(streamRepository, PlaybackTestSettings()) { metered }
+        resolver.choose(streams[2], streams)
+        metered = true
+        assertEquals(128, resolver.resolve(streams[2], false).bitrate)
+        metered = false
+        assertEquals("back on wifi it counts again", 320, resolver.resolve(streams[2], false).bitrate)
+
+        metered = true
+        resolver.choose(streams[2], streams)
+        assertEquals("chosen on mobile data it counts there", 320, resolver.resolve(streams[1], false).bitrate)
+
+        metered = false
+        resolver.choose(streams[0], streams)
+        metered = true
+        assertEquals("a smaller one always does", 64, resolver.resolve(streams[1], false).bitrate)
+    }
+
+    @Test fun `the limit for android auto stays above an earlier choice`() = runTest {
+        val settings = PlaybackTestSettings()
+        val resolver = StreamQualityResolver(streamRepository, settings) { false }
+        resolver.choose(streams[2], streams)
+        assertEquals(128, resolver.resolve(streams[2], true).bitrate)
+        settings.update { it.copy(limitAndroidAutoQuality = false) }
+        assertEquals(320, resolver.resolve(streams[2], true).bitrate)
+    }
+
+    @Test fun `an insecure choice ends when the setting forbids it`() = runTest {
+        val settings = PlaybackTestSettings()
+        val resolver = StreamQualityResolver(streamRepository, settings) { false }
+        val insecure = stream(192, url = "http://sender-x.example/192")
+        resolver.choose(insecure, streams + insecure)
+        assertEquals(insecure.streamUrl, resolver.resolve(streams[1], false).streamUrl)
+        settings.update { it.copy(showInsecureStreams = false) }
+        assertEquals(streams[1].streamUrl, resolver.resolve(streams[1], false).streamUrl)
+    }
+
+    @Test fun `the manager hands a picked stream to the player unchanged`() = runTest {
+        val played = mutableListOf<Station>()
+        val controller = java.lang.reflect.Proxy.newProxyInstance(
+            PlayerController::class.java.classLoader,
+            arrayOf(PlayerController::class.java),
+        ) { _, method, args ->
+            when (method.name) {
+                "getPlayerState" -> kotlinx.coroutines.flow.MutableStateFlow(de.darksoon.radiowave.core.model.PlayerState())
+                "playStation" -> played.add(args[0] as Station).let { }
+                else -> error("Unexpected call: ${method.name}")
+            }
+        } as PlayerController
+        val manager = RadioPlayerManager(
+            controller,
+            StreamQualityResolver(streamRepository, PlaybackTestSettings()) { false },
+            de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator(),
+        )
+        manager.playStation(streams[2])
+        manager.playStation(streams[2], pickedFrom = streams)
+        manager.playStation(streams[1])
+        assertEquals(listOf(128, 320, 320), played.map { it.bitrate })
+    }
 }

@@ -15,6 +15,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import de.darksoon.radiowave.core.model.AlarmSchedule
 import de.darksoon.radiowave.core.model.AppSettings
 import de.darksoon.radiowave.core.model.HomeGenres
+import de.darksoon.radiowave.core.model.MusicApp
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -53,6 +54,10 @@ data class AppSettingsState(
     val notificationShowStop: Boolean = true,
     val notificationShowPrevious: Boolean = true,
     val notificationShowNext: Boolean = true,
+    // Bookmark ("save song") in the media notification; the heart is for favourite stations.
+    val notificationShowSaveSong: Boolean = true,
+    /** Service that opens the song search. */
+    val musicApp: MusicApp = MusicApp.DEFAULT,
     val defaultAudioQuality: String = AppSettings.QUALITY_AUTO,
     // Only used when defaultAudioQuality == auto: chosen at station start by network type
     // (unmetered Wi-Fi/Ethernet vs. mobile or metered Wi-Fi). Values: low/medium/high.
@@ -96,6 +101,12 @@ data class AppSettingsState(
     val homepageLogoLookup: Boolean = true,
     // Local song history per station ("Zuletzt gespielt"), stored only on the device.
     val songHistoryEnabled: Boolean = true,
+    // Local listening statistics: opt-in, nothing is counted before the user turns it on.
+    val listeningStatsEnabled: Boolean = false,
+    // After a crash, offer to send a report. Off: none is written at all.
+    val askAfterCrash: Boolean = true,
+    // Hint on Home when there is a newer version (asks the Play Store or GitHub).
+    val updateHints: Boolean = true,
     val firstRunOnboardingDone: Boolean = false,
     // Local station-directory mirror (full Radio Browser dump in Room).
     val stationMirrorEnabled: Boolean = false,
@@ -119,6 +130,7 @@ data class AppSettingsState(
 // .xml is deleted; data is preserved.
 private val Context.settingsDataStore by preferencesDataStore(
     name = "settings",
+    corruptionHandler = BrokenDataStores.startEmpty("settings"),
     produceMigrations = { ctx -> listOf(SharedPreferencesMigration(ctx, AppSettings.PREFS_NAME)) },
 )
 
@@ -146,6 +158,8 @@ open class SettingsRepository @Inject constructor(
         val NOTIFICATION_SHOW_STOP = booleanPreferencesKey(AppSettings.KEY_NOTIFICATION_SHOW_STOP)
         val NOTIFICATION_SHOW_PREVIOUS = booleanPreferencesKey(AppSettings.KEY_NOTIFICATION_SHOW_PREVIOUS)
         val NOTIFICATION_SHOW_NEXT = booleanPreferencesKey(AppSettings.KEY_NOTIFICATION_SHOW_NEXT)
+        val NOTIFICATION_SHOW_SAVE_SONG = booleanPreferencesKey(AppSettings.KEY_NOTIFICATION_SHOW_SAVE_SONG)
+        val MUSIC_APP = stringPreferencesKey(AppSettings.KEY_MUSIC_APP)
         val DEFAULT_AUDIO_QUALITY = stringPreferencesKey(AppSettings.KEY_DEFAULT_AUDIO_QUALITY)
         val WIFI_AUDIO_QUALITY = stringPreferencesKey(AppSettings.KEY_WIFI_AUDIO_QUALITY)
         val MOBILE_AUDIO_QUALITY = stringPreferencesKey(AppSettings.KEY_MOBILE_AUDIO_QUALITY)
@@ -176,6 +190,9 @@ open class SettingsRepository @Inject constructor(
         val ONLINE_COVER_LOOKUP = booleanPreferencesKey(AppSettings.KEY_ONLINE_COVER_LOOKUP)
         val HOMEPAGE_LOGO_LOOKUP = booleanPreferencesKey(AppSettings.KEY_HOMEPAGE_LOGO_LOOKUP)
         val SONG_HISTORY_ENABLED = booleanPreferencesKey(AppSettings.KEY_SONG_HISTORY_ENABLED)
+        val LISTENING_STATS_ENABLED = booleanPreferencesKey(AppSettings.KEY_LISTENING_STATS_ENABLED)
+        val ASK_AFTER_CRASH = booleanPreferencesKey(AppSettings.KEY_ASK_AFTER_CRASH)
+        val UPDATE_HINTS = booleanPreferencesKey(AppSettings.KEY_UPDATE_HINTS)
         val FIRST_RUN_ONBOARDING_DONE = booleanPreferencesKey(AppSettings.KEY_FIRST_RUN_ONBOARDING_DONE)
         val LAST_STATION_UUID = stringPreferencesKey(AppSettings.KEY_LAST_STATION_UUID)
         val LAST_STATION_NAME = stringPreferencesKey(AppSettings.KEY_LAST_STATION_NAME)
@@ -285,6 +302,8 @@ open class SettingsRepository @Inject constructor(
     suspend fun setNotificationShowStop(v: Boolean) = edit { it[Keys.NOTIFICATION_SHOW_STOP] = v }
     suspend fun setNotificationShowPrevious(v: Boolean) = edit { it[Keys.NOTIFICATION_SHOW_PREVIOUS] = v }
     suspend fun setNotificationShowNext(v: Boolean) = edit { it[Keys.NOTIFICATION_SHOW_NEXT] = v }
+    suspend fun setNotificationShowSaveSong(v: Boolean) = edit { it[Keys.NOTIFICATION_SHOW_SAVE_SONG] = v }
+    suspend fun setMusicApp(v: MusicApp) = edit { it[Keys.MUSIC_APP] = v.id }
     suspend fun setDefaultAudioQuality(v: String) = edit { it[Keys.DEFAULT_AUDIO_QUALITY] = v }
 
     // Both setters only accept low/medium/high (require); "auto" is not allowed here.
@@ -333,6 +352,9 @@ open class SettingsRepository @Inject constructor(
     suspend fun setOnlineCoverLookup(v: Boolean) = edit { it[Keys.ONLINE_COVER_LOOKUP] = v }
     suspend fun setHomepageLogoLookup(v: Boolean) = edit { it[Keys.HOMEPAGE_LOGO_LOOKUP] = v }
     suspend fun setSongHistoryEnabled(v: Boolean) = edit { it[Keys.SONG_HISTORY_ENABLED] = v }
+    suspend fun setListeningStatsEnabled(v: Boolean) = edit { it[Keys.LISTENING_STATS_ENABLED] = v }
+    suspend fun setAskAfterCrash(v: Boolean) = edit { it[Keys.ASK_AFTER_CRASH] = v }
+    suspend fun setUpdateHints(v: Boolean) = edit { it[Keys.UPDATE_HINTS] = v }
     suspend fun setFirstRunOnboardingDone(v: Boolean) = edit { it[Keys.FIRST_RUN_ONBOARDING_DONE] = v }
     suspend fun setStationMirrorEnabled(v: Boolean) = edit { it[Keys.STATION_MIRROR_ENABLED] = v }
     suspend fun setStationMirrorIntervalHours(v: Int) = edit { it[Keys.STATION_MIRROR_INTERVAL_HOURS] = v }
@@ -384,6 +406,8 @@ open class SettingsRepository @Inject constructor(
             notificationShowStop = this[Keys.NOTIFICATION_SHOW_STOP] ?: true,
             notificationShowPrevious = this[Keys.NOTIFICATION_SHOW_PREVIOUS] ?: true,
             notificationShowNext = this[Keys.NOTIFICATION_SHOW_NEXT] ?: true,
+            notificationShowSaveSong = this[Keys.NOTIFICATION_SHOW_SAVE_SONG] ?: true,
+            musicApp = MusicApp.fromId(this[Keys.MUSIC_APP]),
             defaultAudioQuality = this[Keys.DEFAULT_AUDIO_QUALITY] ?: AppSettings.QUALITY_AUTO,
             wifiAudioQuality = this[Keys.WIFI_AUDIO_QUALITY] ?: AppSettings.QUALITY_HIGH,
             mobileAudioQuality = this[Keys.MOBILE_AUDIO_QUALITY] ?: AppSettings.QUALITY_MEDIUM,
@@ -418,6 +442,9 @@ open class SettingsRepository @Inject constructor(
             onlineCoverLookup = this[Keys.ONLINE_COVER_LOOKUP] ?: true,
             homepageLogoLookup = this[Keys.HOMEPAGE_LOGO_LOOKUP] ?: true,
             songHistoryEnabled = this[Keys.SONG_HISTORY_ENABLED] ?: true,
+            listeningStatsEnabled = this[Keys.LISTENING_STATS_ENABLED] ?: false,
+            askAfterCrash = this[Keys.ASK_AFTER_CRASH] ?: true,
+            updateHints = this[Keys.UPDATE_HINTS] ?: true,
             firstRunOnboardingDone = this[Keys.FIRST_RUN_ONBOARDING_DONE] ?: false,
             stationMirrorEnabled = this[Keys.STATION_MIRROR_ENABLED] ?: false,
             stationMirrorIntervalHours = this[Keys.STATION_MIRROR_INTERVAL_HOURS] ?: 168,

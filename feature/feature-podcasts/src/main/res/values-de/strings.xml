@@ -6,7 +6,7 @@
     <string name="podcasts_refresh_all">Alle aktualisieren</string>
     <string name="podcasts_empty_title">Noch keine Podcasts</string>
     <string name="podcasts_empty_body">Durchsuche das Podcast-Verzeichnis oder füge den RSS-Link einer Sendung ein. Eine OPML-Datei aus einer anderen Podcast-App kannst du in den Einstellungen importieren.</string>
-    <string name="podcasts_privacy_note">Feeds und Folgen werden direkt vom Server des Podcasts geladen; der sieht deine IP-Adresse. Charts und Vorschläge unter „Entdecken“ schicken Apple nur Land und Kategorie, nie deine Podcast-Liste. RadioWave hat kein Konto und kein Tracking.</string>
+    <string name="podcasts_privacy_note">Feeds und Folgen werden direkt vom Server des Podcasts geladen; der sieht deine IP-Adresse. Charts und Vorschläge unter „Entdecken“ schicken Apple nur Land und Kategorie, nie deine Podcast-Liste. RadioWave hat kein Konto und keine Werbe-Tracker.</string>
     <plurals name="podcasts_unplayed_count">
         <item quantity="one">%d neue Folge</item>
         <item quantity="other">%d neue Folgen</item>
@@ -28,7 +28,7 @@
     <string name="podcasts_refresh_result">%1$d Podcasts aktualisiert, %2$d fehlgeschlagen.</string>
 
     <string name="podcasts_search_hint">Name oder Thema des Podcasts</string>
-    <string name="podcasts_search_note">Die Suche nutzt Apples öffentliches Podcast-Verzeichnis (iTunes). Übertragen wird nur dein Suchbegriff.</string>
+    <string name="podcasts_search_note">Die Suche nutzt Apples öffentliches Podcast-Verzeichnis (iTunes). Übertragen werden dein Suchbegriff und das Land aus deinen Android-Einstellungen.</string>
     <string name="podcasts_search_error">Suche fehlgeschlagen. Prüfe deine Internetverbindung.</string>
     <string name="podcasts_search_no_results">Keine Podcasts gefunden.</string>
     <string name="podcasts_subscribe">Folgen</string>
@@ -71,7 +71,7 @@
     <string name="podcasts_opml_import_invalid">Diese Datei ist keine OPML-Podcast-Liste.</string>
     <string name="podcasts_opml_read_failed">Die Datei konnte nicht gelesen werden.</string>
 
-    <string name="podcasts_sleep_timer">Sleep Timer</string>
+    <string name="podcasts_sleep_timer">Einschlaftimer</string>
     <string name="podcasts_sleep_active">Pause in %1$s</string>
     <string name="podcasts_sleep_active_episode_end">Pause am Ende der Folge</string>
     <plurals name="podcasts_sleep_minutes">
@@ -79,7 +79,7 @@
         <item quantity="other">%1$d Minuten</item>
     </plurals>
     <string name="podcasts_sleep_episode_end">Bis Folgenende</string>
-    <string name="podcasts_sleep_off">Sleep Timer ausschalten</string>
+    <string name="podcasts_sleep_off">Einschlaftimer ausschalten</string>
     <string name="podcasts_download">Herunterladen</string>
     <string name="podcasts_download_episode">%1$s herunterladen</string>
     <string name="podcasts_download_cancel">Download abbrechen</string>

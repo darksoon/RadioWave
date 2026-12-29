@@ -52,9 +52,13 @@
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
+        <!-- singleTask: one instance, however the app is opened. With the default mode the launcher
+             icon put another one on top whenever the task had begun with a different intent
+             (voice search, shortcut, notification). Every entry arrives in onNewIntent. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:theme="@style/Theme.RadioWave.Starting"
             android:windowSoftInputMode="adjustResize">
             <meta-data

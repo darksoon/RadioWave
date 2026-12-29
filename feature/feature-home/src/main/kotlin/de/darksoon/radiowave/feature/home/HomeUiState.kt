@@ -9,7 +9,7 @@ data class HomeUiState(
     val favoriteStations: List<Station> = emptyList(),
     val topStations: List<Station> = emptyList(),
     val isLoading: Boolean = false,
-    val error: String? = null,
+    val hasError: Boolean = false,
 )
 
 /**

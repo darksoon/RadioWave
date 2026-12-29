@@ -13,8 +13,12 @@ dependencies {
     implementation(project(":core:core-cast"))
     // Save track / saved tracks buttons in the player.
     implementation(project(":feature:feature-savedtracks"))
+    // "Remind me" button for the current station.
+    implementation(project(":feature:feature-reminders"))
 
     implementation(libs.media3.cast)
+    // Dark theme for the Cast button.
+    implementation(libs.androidx.appcompat)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

@@ -36,6 +36,10 @@ include(":feature:feature-player")
 include(":feature:feature-settings")
 // Saved tracks ("Gemerkte Titel"), shared by home and player.
 include(":feature:feature-savedtracks")
+// Programme reminders, shared by player, favorites and settings.
+include(":feature:feature-reminders")
+// Listening statistics page, opened from settings and home.
+include(":feature:feature-stats")
 include(":feature:feature-widget")
 include(":feature:feature-podcasts")
 

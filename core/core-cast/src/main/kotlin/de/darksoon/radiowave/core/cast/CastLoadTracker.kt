@@ -28,8 +28,31 @@ internal class CastLoadTracker {
     var lastLoadFailed: Boolean = false
         private set
 
-    fun shouldLoad(stationUuid: String, force: Boolean, isLocalLoading: Boolean): Boolean {
+    /**
+     * True while the phone is silent only because the receiver took over. A radio the user
+     * paused must not start on the phone when a load fails.
+     */
+    var isLocalPausedForCast: Boolean = false
+        private set
+
+    fun onLocalPausedForCast() {
+        isLocalPausedForCast = true
+    }
+
+    /** The phone plays again, or the session is over: a later pause is the user's own. */
+    fun forgetLocalPause() {
+        isLocalPausedForCast = false
+    }
+
+    /** [alarmActive]: the radio alarm plays on the phone; nothing moves to the receiver by itself. */
+    fun shouldLoad(
+        stationUuid: String,
+        force: Boolean,
+        isLocalLoading: Boolean,
+        alarmActive: Boolean = false,
+    ): Boolean {
         if (!isLocalLoading) retryArmed = true
+        if (alarmActive) return false
         if (force) return true
         if (stationUuid == pendingStationUuid || stationUuid == loadedStationUuid) return false
         if (stationUuid == failedStationUuid) return isLocalLoading && retryArmed
@@ -66,6 +89,7 @@ internal class CastLoadTracker {
         return true
     }
 
+    /** For a new or resumed session; [isLocalPausedForCast] outlives a mere interruption. */
     fun reset() {
         loadedStationUuid = null
         failedStationUuid = null

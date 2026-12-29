@@ -80,6 +80,11 @@ class CastManager @Inject constructor(
         override fun onSessionResuming(session: CastSession, sessionId: String) = Unit
 
         override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) {
+            if (radioPlayerManager.isAlarmActive) {
+                // An old session comes back while the alarm rings: stay on the phone.
+                endSessionForAlarm()
+                return
+            }
             loadTracker.reset()
             attachRemoteMediaClient(session.remoteMediaClient)
             loadCurrentStationIntoSession(session)
@@ -95,6 +100,7 @@ class CastManager @Inject constructor(
 
         override fun onSessionEnded(session: CastSession, error: Int) {
             loadTracker.reset()
+            loadTracker.forgetLocalPause()
             detachRemoteMediaClient()
         }
     }
@@ -105,6 +111,7 @@ class CastManager @Inject constructor(
         }.getOrNull() ?: return
 
         castContext = sharedCastContext
+        radioPlayerManager.setExternalSessionEnder(::endSessionForAlarm)
         attachRemoteMediaClient(sharedCastContext.sessionManager.currentCastSession?.remoteMediaClient)
         if (!didRegisterListener) {
             sharedCastContext.sessionManager.addSessionManagerListener(
@@ -128,6 +135,7 @@ class CastManager @Inject constructor(
      */
     fun release() {
         scope.cancel()
+        radioPlayerManager.setExternalSessionEnder(null)
         castContext?.sessionManager?.let { sm ->
             if (didRegisterListener) {
                 runCatching { sm.removeSessionManagerListener(sessionListener, CastSession::class.java) }
@@ -141,6 +149,7 @@ class CastManager @Inject constructor(
     private fun observePlayerState() {
         scope.launch {
             radioPlayerManager.playerState.collectLatest { playerState ->
+                if (playerState.isPlaying) loadTracker.forgetLocalPause()
                 val session = castContext?.sessionManager?.currentCastSession ?: return@collectLatest
                 loadStationIntoSessionIfNeeded(session, playerState)
             }
@@ -148,16 +157,24 @@ class CastManager @Inject constructor(
     }
 
     private fun loadCurrentStationIntoSession(session: CastSession) {
-        loadStationIntoSessionIfNeeded(session, radioPlayerManager.playerState.value, force = true)
+        // Also during an alarm: connecting now is the user's own choice.
+        loadStationIntoSessionIfNeeded(session, radioPlayerManager.playerState.value, force = true, alarmActive = false)
     }
 
     private fun loadStationIntoSessionIfNeeded(
         session: CastSession,
         playerState: PlayerState,
         force: Boolean = false,
+        alarmActive: Boolean = radioPlayerManager.isAlarmActive,
     ) {
         val station = playerState.currentStation ?: return
-        if (!loadTracker.shouldLoad(station.uuid, force, isLocalLoading = playerState.isLoading)) return
+        val shouldLoad = loadTracker.shouldLoad(
+            station.uuid,
+            force,
+            isLocalLoading = playerState.isLoading,
+            alarmActive = alarmActive,
+        )
+        if (!shouldLoad) return
 
         val remoteMediaClient = session.remoteMediaClient ?: return
         val mediaInfo = buildMediaInfo(station)
@@ -199,16 +216,19 @@ class CastManager @Inject constructor(
         publishCastingState()
         if (success) {
             radioPlayerManager.pauseForExternalPlayback()
+            loadTracker.onLocalPausedForCast()
             return
         }
-        // Keep (or bring back) the phone as output. After a forced load on session
-        // start/resume the local player may already be paused for the previous cast.
+        // Keep (or bring back) the phone as output: after a forced load on session resume
+        // the local player may still be paused for the cast. One the user paused stays paused.
         val playerState = radioPlayerManager.playerState.value
         if (
+            loadTracker.isLocalPausedForCast &&
             playerState.currentStation?.uuid == station.uuid &&
             !playerState.isPlaying &&
             !playerState.isLoading
         ) {
+            loadTracker.forgetLocalPause()
             radioPlayerManager.togglePlayPause()
         }
         _loadFailures.tryEmit(station)
@@ -250,7 +270,18 @@ class CastManager @Inject constructor(
         castContext?.sessionManager?.endCurrentSession(true)
         detachRemoteMediaClient()
         loadTracker.reset()
+        loadTracker.forgetLocalPause()
         radioPlayerManager.stop()
+    }
+
+    /** The radio alarm rings on the phone: end the session, but leave the phone's radio alone. */
+    private fun endSessionForAlarm() {
+        val sessionManager = castContext?.sessionManager ?: return
+        // Detached first, so a load result still on its way can't pause the phone.
+        detachRemoteMediaClient()
+        loadTracker.reset()
+        loadTracker.forgetLocalPause()
+        if (sessionManager.currentCastSession != null) sessionManager.endCurrentSession(true)
     }
 
     private fun attachRemoteMediaClient(remoteMediaClient: RemoteMediaClient?) {

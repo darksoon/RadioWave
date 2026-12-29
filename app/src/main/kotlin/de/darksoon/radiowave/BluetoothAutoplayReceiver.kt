@@ -22,6 +22,8 @@ import de.darksoon.radiowave.auto.CarProjection
 import de.darksoon.radiowave.core.data.bluetooth.BluetoothAutoplayPolicy
 import de.darksoon.radiowave.core.data.bluetooth.BluetoothAutoplayStore
 import de.darksoon.radiowave.core.data.bluetooth.BluetoothConnectionDebouncer
+import de.darksoon.radiowave.core.data.crash.CrashRecorder
+import de.darksoon.radiowave.core.data.crash.CrashStep
 import de.darksoon.radiowave.core.player.PlaybackServiceIntents
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -127,6 +129,7 @@ class BluetoothAutoplayReceiver : BroadcastReceiver() {
             store.deviceName(address)?.let { putExtra(BluetoothAutoplayNotice.EXTRA_DEVICE_NAME, it) }
         }
         try {
+            CrashRecorder.step(CrashStep.ASK_FGS_BLUETOOTH)
             ContextCompat.startForegroundService(context, start)
         } catch (refused: IllegalStateException) {
             // ForegroundServiceStartNotAllowedException (Android 12+) or background start limit.

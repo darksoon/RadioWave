@@ -12,6 +12,8 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import de.darksoon.radiowave.core.data.crash.CrashRecorder
+import de.darksoon.radiowave.core.data.crash.CrashStep
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -57,6 +59,7 @@ class RadioWaveMediaButtonReceiver : MediaButtonReceiver() {
             Log.i(LOG_TAG, "Call active, ignoring media button resumption")
             return false
         }
+        CrashRecorder.step(CrashStep.ASK_FGS_MEDIA_BUTTON)
         return true
     }
 

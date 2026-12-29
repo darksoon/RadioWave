@@ -7,8 +7,10 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import de.darksoon.radiowave.core.data.repository.AppSettingsState
+import de.darksoon.radiowave.core.data.update.InstalledApp
 import de.darksoon.radiowave.core.model.AlarmSchedule
 import de.darksoon.radiowave.core.model.MissedAlarmReason
+import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -202,5 +204,16 @@ class MissedAlarmsTest {
         plan(registered = false)
 
         assertEquals(MissedAlarmReason.NOT_ALLOWED, checkAt(20 * minute))
+    }
+
+    /** "What's new" recognizes 1.0.24 and later by this file (InstalledApp in core-data). */
+    @Test fun `every app start leaves the trace file, also with the alarm off`() {
+        val trace = File(context.applicationInfo.dataDir, InstalledApp.TRACE_OF_1_0_24)
+        trace.delete()
+        AlarmScheduler.update(context, AppSettingsState(alarmEnabled = false))
+        // Written in the background by SharedPreferences.apply().
+        val deadline = System.nanoTime() + 5_000_000_000L
+        while (!trace.exists() && System.nanoTime() < deadline) Thread.sleep(20)
+        assertTrue(trace.exists())
     }
 }

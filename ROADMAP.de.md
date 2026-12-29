@@ -39,10 +39,6 @@ Diese Roadmap ist fuer GitHub gedacht und zeigt den oeffentlichen Produktstatus 
 - Android-Auto-Low-Load-Verhalten automatisch waehrend Verbindung
 - Android-Auto-Qualitaetsbegrenzung in den Einstellungen fuer Car-Sessions konfigurierbar
 - Erststart-Info-Dialog integriert
-- In-App-Updateflow ueber GitHub Releases
-- Update-Settings mit Popup-Toggle, Auto-Check-Toggle, manueller Pruefung und Versionsstatus
-- Live-Download-Fortschritt fuer Updates
-- Stable/Beta-Updatekanal
 - Manueller Signed-Release-Workflow mit Versionspflege in `gradle.properties`
 - Release-/Distributions-Split fuer GitHub-APK (`github`) und Play-Store-AAB (`play`)
 - Android-Auto-Dev-Mode-Anleitung in App und Doku verlinkt
@@ -72,7 +68,8 @@ Diese Roadmap ist fuer GitHub gedacht und zeigt den oeffentlichen Produktstatus 
 - Accessibility-Labels fuer interaktive Icons in Browse und Favorites ergaenzt
 - Automotive-Modus hat jetzt Vorrang vor Timeshift-Guard, reduziert Akku-Verbrauch im Auto
 - WiFi-Lock-Typ von High-Perf auf Standard reduziert (genuegt fuer Audio-Streaming)
-- GitHub-Updater und What's-New-Dialog entfernt — nur noch Play Store
+- Erster In-App-Updater (lud und installierte APKs von GitHub, mit Beta-Kanal) und sein What's-New-Dialog entfernt
+- Leiste "Neue Version" auf der Startseite und "Neu in dieser Version" nach einem Update (1.0.25): Google-Play-In-App-Update in der Play-Ausgabe; die GitHub-Ausgabe verweist nur auf die Release-Seite und installiert selbst nichts
 - Sichtbarer Player-Error-Banner mit Retry (Netzwerk, kaputter Stream, etc.)
 - Custom-Station-URL-Validierung mit Live-Inline-Feedback
 - Android Auto Auto-Resume bei aktivem Telefonat oder Klingeln unterdrueckt
@@ -112,6 +109,10 @@ Diese Roadmap ist fuer GitHub gedacht und zeigt den oeffentlichen Produktstatus 
 - Favoriten-Ordner (z. B. Auto, Arbeit, Einschlafen): Filter-Chips in Favoriten, Zuordnen per ⋮-Menue oder Langdruck, Ordner umbenennen/sortieren/loeschen (Sender bleiben Favoriten); Android Auto zeigt die Ordner unter Favoriten, Vor/Zurueck bleibt im Ordner; Backup enthaelt die Ordner (abwaertskompatibel)
 - Sprachsteuerung "Spiele <Sender> auf RadioWave" (Google Assistant am Handy, Sprachbefehl in Android Auto): bester Treffer aus Favoriten, Verlauf, eigenen Sendern, dann Radio-Browser-Suche (Namensaehnlichkeit, Beliebtheit, Land/Sprache); versteht "eins live"/"1LIVE", "SWR drei", Umlaute und kleine Tippfehler; leere Anfrage = letzter Sender, Genre-Anfragen ueber Tags
 - Opt-in "Nachbarsender vorladen": naechster/vorheriger Sender wird im WLAN vorbereitet (Stream-Auswahl, Weiterleitungen, DNS), damit Vor/Zurueck schneller startet; nie ueber Mobilfunk, nicht im Energiespar- oder Hitzemodus
+- Podcasts als eigener Bereich, Radiowecker und Sleep-Timer mit eigener Dauer und Ausblenden
+- Neue Suche (1.0.25): ruhig beim Tippen, verzeiht Tippfehler, Filter kombinierbar, Qualitaeten zusammengefasst
+- Titel merken aus Benachrichtigung und Android Auto, Musik-App waehlbar, Merkliste exportierbar (1.0.25)
+- Aehnliche Sender, Sendungs-Erinnerungen und lokale Hoerstatistik (1.0.25)
 
 ## In Arbeit
 
@@ -120,7 +121,6 @@ Diese Roadmap ist fuer GitHub gedacht und zeigt den oeffentlichen Produktstatus 
 ## Als Naechstes
 - Radio-Timeshift ueber MVP hinaus (laengerer Buffer, optionaler Seek/LIVE)
 - Kaltstart liest die Einstellungen noch einmal synchron (`initialSnapshotBlocking`); der Lesevorgang wird jetzt abseits des Main-Threads vorgewaermt. Den Fallback zu entfernen braucht einen per Splash abgewarteten ersten Frame, weil Theme, Onboarding und die Datenrichtlinie des Players nicht mit Standardwerten starten duerfen
-- Sleep-Timer verfeinern: eigene Dauer und sanftes Ausblenden
 
 ## Spaeter
 
@@ -129,10 +129,8 @@ Diese Roadmap ist fuer GitHub gedacht und zeigt den oeffentlichen Produktstatus 
   - Sprachsuche-Vorschlaege aus lokaler Suchhistorie (kein Tracking)
   - Pruefen, ob der MediaSession-Zustand (Position, Metadaten, Artwork) die neue Swipe-Geste zwischen Medienkarten von Android Autos Coolwalk-Update 2026 uebersteht — neues Bedienmuster im Auto, noch nicht dagegen verifiziert
 - Stiller Reconnect-Zustand getrennt vom bestehenden manuellen Fehler-mit-Retry-Banner — nach einem laengeren Verbindungsabbruch (Tunnel, WLAN<->Mobilfunk-Wechsel) N-mal automatisch neu versuchen, bevor der Nutzer manuell auf Retry tippen muss; wiederkehrende Beschwerde bei Konkurrenz-Apps, dort als "gefaehrlich waehrend der Fahrt" eingestuft, weil man aktuell die App neu oeffnen muss
-- Podcasts-MVP als eigener Bereich
 - Android TV / Google TV Basis (Leanback-Launcher, D-Pad-/Focus-Navigation, TV-Layout-MVP)
 - Chromecast-Ausbau
-- Lokale Song-Merkliste: gehoerte Titel (Metadaten mit Sender und Zeit) merken und teilen — optional, loeschbar, keine Audioaufnahme
 - Mehr Transitions, Motion und Shimmer
 - Mehr Unit- und UI-Tests
 - Baseline Profiles fuer schnelleren Kaltstart
@@ -144,13 +142,7 @@ Diese Roadmap ist fuer GitHub gedacht und zeigt den oeffentlichen Produktstatus 
 - Wear OS Companion:
   - eher Remote-/Companion-Use-Case statt vollwertiger Radio-Client
   - Fokus auf Play/Pause, Favoriten, Recents und Player-Status
-- Separate Podcast-Quelle:
-  - Radio Browser ist senderzentriert, nicht episodenbasiert
-  - Podcasts brauchen voraussichtlich einen eigenen Provider
 - Optionaler Lautstaerke-Slider zusaetzlich zu Mute
-- Rein lokale Hoerstatistiken (nur auf dem Geraet, kein Server) — passt besser zur Privacy-first-Ausrichtung als die account-gebundenen Insights der Konkurrenz
-- "Aehnliche Sender" / Discover-Zeile ueber Radio-Browser-Tag-/Land-/Sprach-Metadaten — kein Tracking oder Account noetig, anders als bei den meisten Empfehlungsfunktionen der Konkurrenz
-- Wecker-Funktion / Aufwachen mit Radio — bei manchen Wettbewerbern Standard, aktuell nicht vorhanden
 - Hinweis: Offline-Stream-Aufnahme wurde geprueft und bewusst verworfen — Aufnahmerechte variieren je nach Sender-Lizenz, das ist ein rechtliches Risiko, kein Privacy-Thema
 
 ## Hinweis

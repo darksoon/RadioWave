@@ -42,8 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.darksoon.radiowave.core.model.SongHistoryEntry
+import de.darksoon.radiowave.feature.savedtracks.MusicSearchIconButton
 import de.darksoon.radiowave.feature.savedtracks.SaveTrackIconButton
-import de.darksoon.radiowave.feature.savedtracks.SpotifySearchIconButton
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -186,7 +186,7 @@ private fun RecentSongRow(entry: SongHistoryEntry, timeLabel: String, stationNam
                 )
             }
         }
-        entry.trackInfo?.let { track -> SpotifySearchIconButton(track) }
+        entry.trackInfo?.let { track -> MusicSearchIconButton(track) }
         SaveTrackIconButton(
             title = entry.title,
             artist = entry.trackInfo?.artist,

@@ -26,6 +26,7 @@ coroutines = "1.11.0"
 ksp = "2.3.16"
 robolectric = "4.18.1"
 work = "2.12.0"
+playAppUpdate = "2.1.0"
 versionsPlugin = "0.67.0"
 
 [libraries]
@@ -97,6 +98,9 @@ androidx-glance-material3 = { group = "androidx.glance", name = "glance-material
 # WorkManager (podcast episode downloads)
 androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "work" }
 androidx-work-testing = { group = "androidx.work", name = "work-testing", version.ref = "work" }
+
+# Google Play in-app updates (Play edition only)
+play-app-update = { group = "com.google.android.play", name = "app-update", version.ref = "playAppUpdate" }
 
 # Coroutines
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }

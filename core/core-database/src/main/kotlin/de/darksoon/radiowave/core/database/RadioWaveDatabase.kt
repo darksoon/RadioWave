@@ -7,12 +7,15 @@ import androidx.room.RoomDatabase
 import de.darksoon.radiowave.core.database.dao.CustomStationDao
 import de.darksoon.radiowave.core.database.dao.FavoriteDao
 import de.darksoon.radiowave.core.database.dao.FavoriteFolderDao
+import de.darksoon.radiowave.core.database.dao.ListeningStatsDao
 import de.darksoon.radiowave.core.database.dao.RecentDao
 import de.darksoon.radiowave.core.database.dao.SongHistoryDao
 import de.darksoon.radiowave.core.database.dao.StationDao
 import de.darksoon.radiowave.core.database.entity.CustomStationEntity
 import de.darksoon.radiowave.core.database.entity.FavoriteEntity
 import de.darksoon.radiowave.core.database.entity.FavoriteFolderEntity
+import de.darksoon.radiowave.core.database.entity.ListeningDayEntity
+import de.darksoon.radiowave.core.database.entity.ListeningSongEntity
 import de.darksoon.radiowave.core.database.entity.RecentEntity
 import de.darksoon.radiowave.core.database.entity.SongHistoryEntity
 import de.darksoon.radiowave.core.database.entity.StationEntity
@@ -28,8 +31,10 @@ import de.darksoon.radiowave.core.database.entity.StationEntity
         CustomStationEntity::class,
         FavoriteFolderEntity::class,
         SongHistoryEntity::class,
+        ListeningDayEntity::class,
+        ListeningSongEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class RadioWaveDatabase : RoomDatabase() {
@@ -39,5 +44,6 @@ abstract class RadioWaveDatabase : RoomDatabase() {
     abstract fun customStationDao(): CustomStationDao
     abstract fun favoriteFolderDao(): FavoriteFolderDao
     abstract fun songHistoryDao(): SongHistoryDao
+    abstract fun listeningStatsDao(): ListeningStatsDao
 }
 

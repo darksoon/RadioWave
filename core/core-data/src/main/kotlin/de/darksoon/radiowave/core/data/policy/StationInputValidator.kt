@@ -15,8 +15,11 @@ import java.io.InputStream
  */
 object StationInputValidator {
 
-    /** Import files above this size are rejected before parsing. */
-    const val MAX_IMPORT_BYTES: Int = 2 * 1024 * 1024
+    /**
+     * Import files above this size are rejected before parsing. Large enough for a backup with
+     * a full list of saved songs.
+     */
+    const val MAX_IMPORT_BYTES: Int = 4 * 1024 * 1024
 
     /** Entries beyond this count are skipped (reported as skipped, not silently dropped). */
     const val MAX_IMPORT_ENTRIES: Int = 5_000

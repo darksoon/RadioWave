@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_title">Listening statistics</string>
+    <string name="stats_back">Back</string>
+    <string name="stats_intro">See how long you listen to the radio, which stations you like most and which songs you hear often.</string>
+    <string name="stats_local_only">RadioWave sends none of this over the internet.</string>
+    <string name="stats_enable">Turn on</string>
+    <string name="stats_switch">Count listening time</string>
+    <string name="stats_period_week">This week</string>
+    <string name="stats_period_month">This month</string>
+    <string name="stats_period_year">This year</string>
+    <string name="stats_period_all">Total</string>
+    <string name="stats_listened">listened</string>
+    <string name="stats_weekdays">By weekday</string>
+    <string name="stats_weekday_value">%1$s: %2$s</string>
+    <string name="stats_top_stations">Top stations</string>
+    <string name="stats_top_songs">Most heard songs</string>
+    <string name="stats_top_artists">Most heard artists</string>
+    <plurals name="stats_plays">
+        <item quantity="one">%1$d time</item>
+        <item quantity="other">%1$d times</item>
+    </plurals>
+    <string name="stats_hours_minutes">%1$d h %2$d min</string>
+    <string name="stats_minutes">%1$d min</string>
+    <string name="stats_under_a_minute">less than 1 min</string>
+    <string name="stats_empty">Nothing here yet. Your listening time appears a few minutes after you start a station.</string>
+    <string name="stats_empty_off">Nothing was counted in this period.</string>
+    <string name="stats_footer">Counts radio playing on this device, also in the car and with the alarm. Podcasts and casting are not included. Songs come from the titles the stations send and are deleted after about 13 months.</string>
+    <string name="stats_clear">Delete all</string>
+    <string name="stats_clear_title">Delete listening statistics?</string>
+    <string name="stats_clear_body">All listening times, songs and artists of the statistics are deleted. This cannot be undone.</string>
+    <string name="stats_cancel">Cancel</string>
+    <string name="stats_share">Share summary</string>
+    <string name="stats_share_week">My radio time this week: %1$s</string>
+    <string name="stats_share_month">My radio time this month: %1$s</string>
+    <string name="stats_share_year">My radio time this year: %1$s</string>
+    <string name="stats_share_all">My total radio time: %1$s</string>
+    <string name="stats_share_footer">Listened with RadioWave</string>
+</resources>

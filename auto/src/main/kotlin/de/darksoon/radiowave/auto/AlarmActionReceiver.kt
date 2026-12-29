@@ -23,12 +23,16 @@ import de.darksoon.radiowave.core.player.RadioPlayerManager
  */
 class AlarmActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        handle(context, intent.action) {
+        val radio by lazy {
             EntryPointAccessors.fromApplication(context.applicationContext, AlarmEntryPoint::class.java)
                 .radioPlayerManager()
-                // Only the radio: a podcast the user started meanwhile is left alone.
-                .stop(pauseOtherPlayers = false)
         }
+        handle(context, intent.action) {
+            // Only the radio: a podcast the user started meanwhile is left alone.
+            radio.stop(pauseOtherPlayers = false)
+        }
+        // Swiped away: the alarm is over, its station plays on as ordinary radio.
+        if (intent.action == ACTION_PLAYING_DISMISS) radio.endAlarm()
     }
 
     @EntryPoint

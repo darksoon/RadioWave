@@ -3,6 +3,7 @@
 package de.darksoon.radiowave.core.data.repository
 
 import de.darksoon.radiowave.core.data.mapper.cleanStationName
+import de.darksoon.radiowave.core.data.mapper.toCustomEntity
 import de.darksoon.radiowave.core.data.mapper.toDomain
 import de.darksoon.radiowave.core.data.mapper.toFavoriteEntity
 import de.darksoon.radiowave.core.data.policy.StationInputValidator
@@ -18,6 +19,7 @@ import de.darksoon.radiowave.core.model.FavoritesExportFolder
 import de.darksoon.radiowave.core.model.FavoritesImportOutcome
 import de.darksoon.radiowave.core.model.GroupedFavorites
 import de.darksoon.radiowave.core.model.Station
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.firstOrNull
@@ -33,6 +35,7 @@ class FavoriteRepositoryImpl @Inject constructor(
     private val customStationDao: CustomStationDao,
     private val favoriteFolderDao: FavoriteFolderDao,
     private val json: Json,
+    private val savedTracks: SavedTracksBackup,
 ) : FavoriteRepository {
 
     override fun getFavorites(): Flow<List<Station>> {
@@ -152,11 +155,13 @@ class FavoriteRepositoryImpl @Inject constructor(
         favoriteDao.updateSortOrders(stationIds)
     }
 
-    override suspend fun exportFavoritesJson(): String {
+    override suspend fun exportFavorites(): FavoritesBackup {
         val favoriteEntities = favoriteDao.getAllFavorites().firstOrNull().orEmpty()
         val customStations = customStationDao.getAllCustomStations().firstOrNull().orEmpty()
         val folders = favoriteFolderDao.getAllFoldersOnce()
         val folderNameById = folders.associate { it.id to it.name }
+        // An unreadable song list must not prevent the backup of the favorites.
+        val songs = savedTracksOr(null) { savedTracks.allTracks() }
         val export = FavoritesExport(
             exportedAt = System.currentTimeMillis(),
             stations = favoritesToStations(favoriteEntities, customStations),
@@ -168,8 +173,13 @@ class FavoriteRepositoryImpl @Inject constructor(
                         ?.let { name -> favorite.stationUuid to name }
                 }
                 .toMap(),
+            savedTracks = songs.orEmpty(),
+            customStations = customStations.map { it.toDomain() },
         )
-        return json.encodeToString(FavoritesExport.serializer(), export)
+        return FavoritesBackup(
+            json = json.encodeToString(FavoritesExport.serializer(), export),
+            savedTracksMissing = songs == null,
+        )
     }
 
     override suspend fun importFavoritesJson(jsonString: String): FavoritesImportOutcome {
@@ -242,16 +252,66 @@ class FavoriteRepositoryImpl @Inject constructor(
                 }
             }
         }
+        val customStationsAdded = importCustomStations(export)
+        val readableSongs = export.savedTracks.filterNotNull()
+        val brokenSongs = export.savedTracks.size - readableSongs.size
+        val songs = if (readableSongs.isEmpty()) {
+            SavedTracksBackup.MergeResult(added = 0, notAdded = 0)
+        } else {
+            savedTracksOr(SavedTracksBackup.MergeResult(added = 0, notAdded = readableSongs.size)) {
+                savedTracks.merge(readableSongs)
+            }
+        }
         return FavoritesImportOutcome.Success(
             imported = imported,
             skippedExisting = skippedExisting,
             skippedInvalid = skippedInvalid,
             skippedBlocked = skippedBlocked,
             foldersCreated = foldersCreated,
+            savedTracksAdded = songs.added,
+            savedTracksNotAdded = songs.notAdded + brokenSongs,
+            customStationsAdded = customStationsAdded,
         )
     }
 
+    /**
+     * Adds the backup's own stations that are not there yet and returns their number. Older
+     * backups only know the favorites among them. Rejected entries are left out silently.
+     */
+    private suspend fun importCustomStations(export: FavoritesExport): Int {
+        val existing = customStationDao.getAllCustomStations().firstOrNull().orEmpty()
+        val uuids = existing.mapTo(HashSet()) { it.uuid }
+        val urls = existing.mapTo(HashSet()) { it.streamUrl }
+        var added = 0
+        (export.customStations + export.stations.filter { it.isCustom })
+            // Only ids this app made up itself: an own station replaces the details of a
+            // favorite with the same id, which must not happen to one from the directory.
+            .filter { it.uuid.startsWith(CUSTOM_UUID_PREFIX) }
+            .take(StationInputValidator.MAX_IMPORT_ENTRIES)
+            .forEach { entry ->
+                val station = (StationInputValidator.validate(entry) as? StationInputValidator.Result.Valid)
+                    ?.station
+                    ?: return@forEach
+                if (station.uuid in uuids || station.streamUrl in urls) return@forEach
+                customStationDao.insertCustomStation(station.toCustomEntity())
+                uuids += station.uuid
+                urls += station.streamUrl
+                added++
+            }
+        return added
+    }
+
+    private suspend fun <T> savedTracksOr(fallback: T, block: suspend () -> T): T = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        fallback
+    }
+
     private companion object {
+        const val CUSTOM_UUID_PREFIX = "custom-"
+
         /** Upper bound for folders created by one import (a real backup has a handful). */
         const val MAX_IMPORT_FOLDERS = 100
     }

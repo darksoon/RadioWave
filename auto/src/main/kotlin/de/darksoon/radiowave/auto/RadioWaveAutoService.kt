@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
+import android.widget.Toast
 import androidx.car.app.connection.CarConnection
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -30,18 +31,25 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import dagger.hilt.android.AndroidEntryPoint
+import de.darksoon.radiowave.core.data.crash.CrashRecorder
+import de.darksoon.radiowave.core.data.crash.CrashStep
 import de.darksoon.radiowave.core.data.repository.FavoriteRepository
 import de.darksoon.radiowave.core.data.repository.RecentRepository
+import de.darksoon.radiowave.core.data.repository.SaveSongResult
+import de.darksoon.radiowave.core.data.repository.SavedTracksRepository
 import de.darksoon.radiowave.core.data.repository.StationRepository
 import de.darksoon.radiowave.core.data.voice.VoiceSearchResolver
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.model.FavoriteFolder
 import de.darksoon.radiowave.core.model.GroupedFavorites
 import de.darksoon.radiowave.core.model.Genre
+import de.darksoon.radiowave.core.model.search.SuggestionPolicy
 import de.darksoon.radiowave.core.model.voice.StationNameMatcher
 import de.darksoon.radiowave.core.model.voice.StationNameNormalizer
 import de.darksoon.radiowave.core.model.voice.VoiceSearchRequest
 import de.darksoon.radiowave.core.model.voice.VoiceStationRanker
+import de.darksoon.radiowave.core.player.ForegroundObligation
+import de.darksoon.radiowave.core.player.PlaybackServiceIntents
 import de.darksoon.radiowave.core.player.PlayerController
 import de.darksoon.radiowave.core.player.RadioPlayerManager
 import de.darksoon.radiowave.core.player.StreamQualityResolver
@@ -53,10 +61,12 @@ import de.darksoon.radiowave.core.podcast.data.PodcastRepository
 import de.darksoon.radiowave.core.podcast.model.Episode
 import de.darksoon.radiowave.core.podcast.model.Podcast
 import de.darksoon.radiowave.core.podcast.playback.PodcastPlayer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Dispatchers
@@ -88,6 +98,9 @@ class RadioWaveAutoService : MediaLibraryService() {
 
     @Inject
     lateinit var recentRepository: RecentRepository
+
+    @Inject
+    lateinit var savedTracksRepository: SavedTracksRepository
 
     @Inject
     lateinit var streamQualityResolver: StreamQualityResolver
@@ -146,6 +159,7 @@ class RadioWaveAutoService : MediaLibraryService() {
             isAutomotiveSession = { automotiveSessionActive },
             notificationChannelId = NOTIFICATION_CHANNEL_ID,
             notificationId = NOTIFICATION_ID,
+            onForegroundEntered = ::onForegroundEntered,
         )
     }
 
@@ -213,6 +227,38 @@ class RadioWaveAutoService : MediaLibraryService() {
     // Used to distinguish "user left the car" (pause playback) from an ordinary
     // phone-side controller disconnect during normal phone playback (do nothing).
     private var automotiveSessionActive = false
+        set(value) {
+            if (field != value) {
+                CrashRecorder.step(if (value) CrashStep.AUTO_CONNECTED else CrashStep.AUTO_DISCONNECTED)
+            }
+            field = value
+        }
+    // The song that is on and whether it is saved, for the bookmark button. Main thread only.
+    private var songBookmark: SongBookmark? = null
+    private val songBookmarkGuard = SongBookmarkDoubleTapGuard(SystemClock::elapsedRealtime)
+    private val mediaButtonsGate = MediaButtonsGate(
+        playerState = { playerController.playerState.value },
+        startPending = ::isExternalStartPending,
+        carConnected = { automotiveSessionActive },
+        notificationShowing = ::isMediaNotificationShowing,
+        refresh = ::refreshMediaButtons,
+        recheckLater = ::recheckMediaButtonsLater,
+    )
+    private var mediaButtonsRecheck: Job? = null
+    private val foregroundStartGuard = ForegroundStartGuard(
+        scope = serviceScope,
+        nowMs = SystemClock::elapsedRealtime,
+        starting = {
+            val state = playerController.playerState.value
+            isExternalStartPending() || state.isLoading || state.isBuffering
+        },
+        notificationShowing = ::isMediaNotificationShowing,
+        requestUpdate = { triggerNotificationUpdate() },
+        leaveForeground = {
+            androidx.core.app.ServiceCompat.stopForeground(this, androidx.core.app.ServiceCompat.STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        },
+    )
     // The car's own "play" right after connecting only resumes with autoplay enabled (MA-1).
     private val carConnectPlayGuard = CarConnectPlayGuard(SystemClock::elapsedRealtime)
     // elapsedRealtime of the last disconnect-triggered pause — see onDisconnected and
@@ -243,7 +289,11 @@ class RadioWaveAutoService : MediaLibraryService() {
         }
     }
 
+    /** The last thing Media3 wanted; only changes are a step in a crash report. */
+    private var media3WantsForeground: Boolean? = null
+
     override fun onCreate() {
+        CrashRecorder.step(CrashStep.RADIO_SERVICE_CREATED)
         super.onCreate()
         // Unified Media3 service for BOTH phone notification AND Android Auto.
         // We no longer pre-disable a phone-side notification because Media3's own
@@ -251,7 +301,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         // Automotive performance mode is no longer toggled here unconditionally;
         // instead, [onPostConnect] turns it on only when a true Auto package
         // connects, and [onDisconnected] turns it back off when the last one leaves.
-        val player = playerController.ensureSessionPlayer()
+        val player = playerController.ensureSessionView()
         val callback = RadioWaveLibraryCallback()
         mediaLibrarySession = MediaLibrarySession.Builder(this, player, callback).build().also { session ->
             session.setSessionExtras(buildAutoSessionExtras())
@@ -264,6 +314,13 @@ class RadioWaveAutoService : MediaLibraryService() {
             // While an episode is shown, the rebuilt radio player is picked up by presentRadio().
             if (!podcastPresented) mediaLibrarySession?.setPlayer(newPlayer)
         }
+        // An entry picked in the car's queue list: start it like any other station, so the app
+        // shows what is heard.
+        playerController.setOnQueueItemSelectedListener { mediaId ->
+            val station = currentAutoQueue.firstOrNull { "$STATION_PREFIX${it.uuid}" == mediaId }
+            if (station != null) startStationPlayback(station)
+            station != null
+        }
         neighborPreloadScheduler.start()
         playerSwitch = SessionPlayerSwitch(
             podcast = object : HostablePodcastPlayer<Player> {
@@ -273,7 +330,7 @@ class RadioWaveAutoService : MediaLibraryService() {
                 override fun pause() = podcastPlayer.pause()
                 override fun saveProgress() = podcastPlayer.saveProgress()
             },
-            radioPlayer = { playerController.ensureSessionPlayer() },
+            radioPlayer = { playerController.ensureSessionView() },
             setSessionPlayer = { player -> mediaLibrarySession?.setPlayer(player) },
             onSwitched = ::refreshConnectedAutoControllers,
         )
@@ -294,27 +351,174 @@ class RadioWaveAutoService : MediaLibraryService() {
                 .setNotificationId(NOTIFICATION_ID)
                 .build()
         )
+        if (isDebuggable) {
+            ForegroundDebug.property(ForegroundDebug.PROPERTY_TIMEOUT_MS)?.toLongOrNull()?.let { timeoutMs ->
+                setForegroundServiceTimeoutMs(timeoutMs)
+                ForegroundDebug.log("Media3 foreground timeout: $timeoutMs ms")
+            }
+        }
         // Push live setting changes into the phone notification buttons —
-        // only re-emit when the four notificationShow* flags actually change,
+        // only re-emit when the notificationShow* flags actually change,
         // to avoid IPC churn on unrelated toggles like buffer profile.
         serviceScope.launch {
-            settingsRepository.data
+            settingsState
                 .map { s ->
                     NotificationButtonFlags(
                         s.notificationShowPlayPause,
                         s.notificationShowStop,
                         s.notificationShowPrevious,
                         s.notificationShowNext,
+                        s.notificationShowSaveSong,
                     )
                 }
                 .distinctUntilChanged()
-                .collect { _ ->
-                    val state = settingsState.value
-                    val session = mediaLibrarySession ?: return@collect
-                    session.connectedControllers.forEach { ctrl ->
-                        session.setMediaButtonPreferences(ctrl, mediaButtonsFor(ctrl, state))
-                    }
+                // The first value is what onPostConnect gives every controller anyway.
+                .drop(1)
+                .collect { mediaButtonsGate.request() }
+        }
+        serviceScope.launch {
+            playerController.playerState
+                .distinctUntilChanged { old, new ->
+                    old.isPlaying == new.isPlaying &&
+                        old.isLoading == new.isLoading &&
+                        old.isBuffering == new.isBuffering &&
+                        old.error == new.error &&
+                        old.currentStation?.uuid == new.currentStation?.uuid
                 }
+                .collect { mediaButtonsGate.onPlayerStateChanged() }
+        }
+        observeSongBookmark()
+    }
+
+    /** Our own startForeground() for a start from outside succeeded; Media3 follows later. */
+    private fun onForegroundEntered(leaveIfUnused: Boolean) {
+        val provoke = if (isDebuggable) ForegroundDebug.property(ForegroundDebug.PROPERTY_PROVOKE) else null
+        if (provoke != ForegroundDebug.PROVOKE_UNGUARDED) foregroundStartGuard.begin(leaveIfUnused)
+        if (provoke != null) triggerNotificationUpdate()
+    }
+
+    /**
+     * The one place all of Media3's notification updates pass, and with them its decision to
+     * leave the foreground: see [ForegroundStartGuard].
+     */
+    override fun onUpdateNotificationAsync(
+        session: MediaSession,
+        startInForegroundRequired: Boolean,
+    ): ListenableFuture<Void?> {
+        val allowed = foregroundStartGuard.allowUpdate(startInForegroundRequired)
+        if (isDebuggable) {
+            val player = session.player
+            ForegroundDebug.log(
+                "update foreground=$startInForegroundRequired ${if (allowed) "passed" else "held back"} " +
+                    "playWhenReady=${player.playWhenReady} state=${player.playbackState} by ${ForegroundDebug.callers()}",
+            )
+        }
+        if (!allowed) return Futures.immediateVoidFuture()
+        if (media3WantsForeground != startInForegroundRequired) {
+            media3WantsForeground = startInForegroundRequired
+            CrashRecorder.step(
+                if (startInForegroundRequired) {
+                    CrashStep.RADIO_MEDIA3_WANTS_FOREGROUND
+                } else {
+                    CrashStep.RADIO_MEDIA3_WANTS_BACKGROUND
+                },
+            )
+        }
+        return super.onUpdateNotificationAsync(session, startInForegroundRequired)
+    }
+
+    /** Keeps the bookmark button on the current song; also after saving or removing it in the app. */
+    private fun observeSongBookmark() {
+        // Null while the list can't be read; it comes back by itself once it can.
+        val readableSavedTracks = savedTracksRepository.results.map { it.getOrNull() }
+        serviceScope.launch {
+            SongBookmark.changes(playerController.playerState, readableSavedTracks).collect { bookmark ->
+                if (bookmark == songBookmark) return@collect
+                songBookmark = bookmark
+                // Hidden (episode shown, or switched off and no car): the buttons are the same.
+                if (!podcastPresented && showsSongBookmark(settingsState.value)) mediaButtonsGate.request()
+            }
+        }
+    }
+
+    /**
+     * Android Auto always offers the bookmark, the notification unless switched off. While a car is
+     * connected both show it: Android Auto reads the buttons of the system media session, and
+     * those are the notification's.
+     */
+    private fun showsSongBookmark(
+        settings: de.darksoon.radiowave.core.data.repository.AppSettingsState,
+    ): Boolean = automotiveSessionActive || settings.notificationShowSaveSong
+
+    /** The car came or went: only matters if a button is switched off for the notification. */
+    private fun refreshButtonsForCar() {
+        if (podcastPresented) return
+        val settings = settingsState.value
+        val sameSkipButtons = settings.notificationShowPrevious && settings.notificationShowNext
+        if (sameSkipButtons && (songBookmark == null || settings.notificationShowSaveSong)) return
+        mediaButtonsGate.request()
+    }
+
+    private fun isExternalStartPending(): Boolean =
+        widgetPlaybackRequests.isActive ||
+            radioAlarmRequests.isActive ||
+            mediaButtonStartWatchdog?.isActive == true ||
+            activePlaybackStartJob?.isActive == true
+
+    private fun recheckMediaButtonsLater() {
+        mediaButtonsRecheck?.cancel()
+        mediaButtonsRecheck = serviceScope.launch {
+            delay(MEDIA_BUTTONS_SETTLE_MS)
+            mediaButtonsGate.recheck()
+        }
+    }
+
+    /** Is our media notification there, or has the user swiped it away? */
+    private fun isMediaNotificationShowing(): Boolean = runCatching {
+        getSystemService(android.app.NotificationManager::class.java)
+            ?.activeNotifications
+            ?.any { it.id == NOTIFICATION_ID } == true
+    }.getOrDefault(false)
+
+    /** Only through [mediaButtonsGate], see there. */
+    private fun refreshMediaButtons() {
+        val session = mediaLibrarySession ?: return
+        val settings = settingsState.value
+        session.connectedControllers.forEach { controller ->
+            session.setMediaButtonPreferences(controller, mediaButtonsFor(controller, settings))
+        }
+    }
+
+    /** The bookmark stays empty; say why: on the phone as a toast, in the car as a session message. */
+    private fun showSavedSongsFull() {
+        val message = getString(R.string.auto_saved_songs_full, SavedTracksRepository.MAX_TRACKS)
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        if (!automotiveSessionActive) return
+        runCatching { mediaLibrarySession?.sendError(SessionError(SessionError.ERROR_INVALID_STATE, message)) }
+            .onFailure { Log.w(LOG_TAG, "Could not send the saved songs message", it) }
+    }
+
+    /** Bookmark tapped: saves the button's song or removes it again, see [SongBookmarkTap]. */
+    private suspend fun onSongBookmarkTapped(args: Bundle, commandExtras: Bundle): Int {
+        val tap = SongBookmarkTap.from(args)
+            ?: SongBookmarkTap.from(commandExtras)
+            // Controller without extras support: the song that is on now.
+            ?: songBookmark?.takeUnless { podcastPresented }?.let(SongBookmarkTap::on)
+            ?: return SessionResult.RESULT_ERROR_NOT_SUPPORTED
+        if (!songBookmarkGuard.accept(tap)) return SessionResult.RESULT_SUCCESS
+        return try {
+            if (!tap.save) {
+                savedTracksRepository.remove(tap.song.id)
+            } else if (savedTracksRepository.save(tap.song.title, tap.song.artist, tap.song.stationName) == SaveSongResult.LIST_FULL) {
+                showSavedSongsFull()
+                return SessionError.ERROR_INVALID_STATE
+            }
+            SessionResult.RESULT_SUCCESS
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(LOG_TAG, "Could not change the saved songs", e)
+            SessionError.ERROR_IO
         }
     }
 
@@ -326,9 +530,11 @@ class RadioWaveAutoService : MediaLibraryService() {
      * other (whichever fires first wins, the second is a no-op).
      */
     private fun onCarProjectionEnded() {
+        CrashRecorder.step(CrashStep.AUTO_PROJECTION_ENDED)
         carConnectPlayGuard.onCarDisconnected()
         if (!automotiveSessionActive) return
         automotiveSessionActive = false
+        refreshButtonsForCar()
         playerController.pauseForExternalPlayback()
         podcastPlayer.pause()
         playerController.setAutomotivePerformanceModeEnabled(false)
@@ -343,7 +549,29 @@ class RadioWaveAutoService : MediaLibraryService() {
         return mediaLibrarySession
     }
 
+    private fun startStep(intent: android.content.Intent?): CrashStep = when {
+        intent == null -> CrashStep.RADIO_SERVICE_START_SYSTEM
+        intent.action == PlaybackServiceIntents.ACTION_APP_START -> CrashStep.RADIO_SERVICE_START_APP
+        intent.action == android.content.Intent.ACTION_MEDIA_BUTTON -> CrashStep.RADIO_SERVICE_START_MEDIA_BUTTON
+        radioAlarmRequests.isAlarmRequest(intent) -> CrashStep.RADIO_SERVICE_START_ALARM
+        widgetPlaybackRequests.isWidgetRequest(intent) -> CrashStep.RADIO_SERVICE_START_WIDGET
+        else -> CrashStep.RADIO_SERVICE_START_OTHER
+    }
+
+    private var lastOtherStartAtMs = 0L
+
+    /** Media3 starts its own service several times per station; one of those says it all. */
+    private fun recordStart(step: CrashStep) {
+        if (step == CrashStep.RADIO_SERVICE_START_OTHER) {
+            val now = SystemClock.elapsedRealtime()
+            if (lastOtherStartAtMs != 0L && now - lastOtherStartAtMs < OTHER_START_STEP_INTERVAL_MS) return
+            lastOtherStartAtMs = now
+        }
+        CrashRecorder.step(step)
+    }
+
     override fun onStartCommand(intent: android.content.Intent?, flags: Int, startId: Int): Int {
+        recordStart(startStep(intent))
         val isColdStart = awaitingFirstStartCommand
         awaitingFirstStartCommand = false
         if (intent != null && radioAlarmRequests.isAlarmRequest(intent)) {
@@ -370,8 +598,12 @@ class RadioWaveAutoService : MediaLibraryService() {
         // sticky service on its own (null intent), so the key arrives as a later command.
         // An empty player means nothing to resume through Media3 either way.
         val playerEmpty = isSessionPlayerEmpty()
-        if ((isColdStart || playerEmpty) && intent != null && isPlayKeyIntent(intent)) {
+        val resumes = (isColdStart || playerEmpty) && intent != null && ForegroundObligation.isPlayKey(intent) &&
             handleMediaButtonStart(startId)
+        // Every other command that may be a foreground start: Android wants startForeground()
+        // even if nothing will play (audio focus refused, Wi-Fi only, nothing to do).
+        if (!resumes && ForegroundObligation.mayBeOwed(intent) && !ForegroundObligation.isInForeground(this)) {
+            widgetPlaybackRequests.enterForeground(justInCase = true)
         }
         return super.onStartCommand(intent, flags, startId)
     }
@@ -396,10 +628,11 @@ class RadioWaveAutoService : MediaLibraryService() {
      * playback resumption can legitimately end with nothing playing (no station, Wi-Fi-only
      * lock, audio focus refused). Same rule as for widget taps: go foreground right away and
      * leave the foreground again if nothing started within [MEDIA_BUTTON_START_WINDOW_MS].
+     * False if something plays already: nothing done here.
      */
-    private fun handleMediaButtonStart(startId: Int) {
-        if (isAnythingStartingOrPlaying()) return
-        if (!widgetPlaybackRequests.enterForeground()) return
+    private fun handleMediaButtonStart(startId: Int): Boolean {
+        if (isAnythingStartingOrPlaying()) return false
+        if (!widgetPlaybackRequests.enterForeground()) return true
         // Start the station ourselves. On a cold start the key reaches Media3 before its
         // notification controller is connected; Media3 then hands it to the platform session,
         // whose legacy PlaybackState does not advertise ACTION_PLAY, so the framework drops it
@@ -433,6 +666,7 @@ class RadioWaveAutoService : MediaLibraryService() {
             stopSelf(startId)
             logInfo("Media button start: nothing playing after ${MEDIA_BUTTON_START_WINDOW_MS} ms, left foreground")
         }
+        return true
     }
 
     /** Cold-start media key: same rules as [RadioWaveLibraryCallback.onPlaybackResumption]. */
@@ -465,20 +699,6 @@ class RadioWaveAutoService : MediaLibraryService() {
         if (activePlaybackStartJob?.isActive == true) return
         logInfo("Media button start: resuming '${station.name}'")
         startStationPlayback(station)
-    }
-
-    /** The keys [RadioWaveMediaButtonReceiver] turns into a foreground start (play-type only;
-     *  Media3 also routes its own notification buttons through ACTION_MEDIA_BUTTON). */
-    private fun isPlayKeyIntent(intent: android.content.Intent): Boolean {
-        if (intent.action != android.content.Intent.ACTION_MEDIA_BUTTON) return false
-        val keyEvent = androidx.core.content.IntentCompat.getParcelableExtra(
-            intent,
-            android.content.Intent.EXTRA_KEY_EVENT,
-            android.view.KeyEvent::class.java,
-        ) ?: return false
-        return keyEvent.keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PLAY ||
-            keyEvent.keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
-            keyEvent.keyCode == android.view.KeyEvent.KEYCODE_HEADSETHOOK
     }
 
     private fun de.darksoon.radiowave.core.model.PlayerState.isStartingOrPlaying(): Boolean =
@@ -593,6 +813,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         // Not a swipe: the invisible shortcut/tile trampoline finished and its own task
         // (excluded from recents) went away — right after it started playback here.
         if (de.darksoon.radiowave.core.player.PlaybackServiceIntents.isTrampolineTask(rootIntent)) return
+        CrashRecorder.step(CrashStep.APP_SWIPED_AWAY)
         if (podcastPresented) {
             // An episode behaves like in its own service: save, keep playing if it plays.
             podcastPlayer.saveProgress()
@@ -608,11 +829,13 @@ class RadioWaveAutoService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        CrashRecorder.step(CrashStep.RADIO_SERVICE_DESTROYED)
         mediaButtonStartWatchdog?.cancel()
         neighborPreloadScheduler.stop()
         radioAlarmRequests.release()
         // Clear first so a late player-recreation can't touch the released session.
         playerController.setOnSessionPlayerChangedListener(null)
+        playerController.setOnQueueItemSelectedListener(null)
         playbackCoordinator.removeStartListener(playbackStartListener)
         carConnectionTypeLiveData?.removeObserver(carConnectionObserver)
         carConnectionTypeLiveData = null
@@ -649,10 +872,11 @@ class RadioWaveAutoService : MediaLibraryService() {
             return Futures.immediateFuture(
                 AutoConnection.accepted(
                     listOf(
-                        CUSTOM_COMMAND_PREVIOUS,
-                        CUSTOM_COMMAND_NEXT,
+                        MediaButtons.COMMAND_PREVIOUS,
+                        MediaButtons.COMMAND_NEXT,
                         CUSTOM_COMMAND_SKIP_BACK,
                         CUSTOM_COMMAND_SKIP_FORWARD,
+                        SongBookmarkButton.COMMAND,
                     ),
                 ),
             )
@@ -676,8 +900,10 @@ class RadioWaveAutoService : MediaLibraryService() {
             // established — the car audio route is far more likely to be ready, so
             // the audio-focus request actually succeeds.
             if (isAutomotiveController(controller)) {
-                if (!automotiveSessionActive) carConnectPlayGuard.onCarConnected()
+                val carJustConnected = !automotiveSessionActive
+                if (carJustConnected) carConnectPlayGuard.onCarConnected()
                 automotiveSessionActive = true
+                if (carJustConnected) refreshButtonsForCar()
                 playerController.setAutomotivePerformanceModeEnabled(true)
                 // An episode already playing on the phone: the car shows and controls it.
                 val podcast = podcastPlayer.state.value
@@ -698,6 +924,7 @@ class RadioWaveAutoService : MediaLibraryService() {
             if (!anyAutoLeft && automotiveSessionActive) {
                 automotiveSessionActive = false
                 carConnectPlayGuard.onCarDisconnected()
+                refreshButtonsForCar()
                 // User left the car: pause so playback doesn't suddenly continue on
                 // the phone speaker. Pause FIRST so the automotive-mode-disable below
                 // sees !isPlaying and skips its buffer-profile rebuild/restart.
@@ -883,7 +1110,7 @@ class RadioWaveAutoService : MediaLibraryService() {
             controllerInfo: MediaSession.ControllerInfo,
             intent: android.content.Intent,
         ): Boolean {
-            if (!isPlayKeyIntent(intent)) return super.onMediaButtonEvent(session, controllerInfo, intent)
+            if (!ForegroundObligation.isPlayKey(intent)) return super.onMediaButtonEvent(session, controllerInfo, intent)
             val keyEvent = androidx.core.content.IntentCompat.getParcelableExtra(
                 intent,
                 android.content.Intent.EXTRA_KEY_EVENT,
@@ -905,6 +1132,7 @@ class RadioWaveAutoService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            if (isAutomotiveController(controller)) CrashRecorder.step(CrashStep.AUTO_ITEM_TAPPED)
             return serviceFuture {
                 val resolvedStartIndex = when {
                     startIndex >= 0 && startIndex < mediaItems.size -> startIndex
@@ -938,6 +1166,7 @@ class RadioWaveAutoService : MediaLibraryService() {
                         0L,
                     )
                 } else {
+                    CrashRecorder.step(CrashStep.AUTO_ITEM_UNKNOWN)
                     logInfo("Auto onSetMediaItems unresolved; size=${mediaItems.size}, startIndex=$startIndex")
                     @UnstableApi
                     MediaSession.MediaItemsWithStartPosition(
@@ -1028,18 +1257,20 @@ class RadioWaveAutoService : MediaLibraryService() {
                     else -> SessionResult.RESULT_SUCCESS
                 }
             }
+            // Handled here in full: with RESULT_SUCCESS Media3 would also move the player itself
+            // to the next entry. Steering wheel and headset keys arrive as SEEK_TO_NEXT/PREVIOUS.
             return when (playerCommand) {
-                Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> {
+                Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, Player.COMMAND_SEEK_TO_NEXT -> {
                     if (playAdjacentFromCurrentQueue(+1)) {
-                        SessionResult.RESULT_SUCCESS
+                        SessionResult.RESULT_INFO_SKIPPED
                     } else {
                         SessionResult.RESULT_ERROR_NOT_SUPPORTED
                     }
                 }
 
-                Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> {
+                Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM, Player.COMMAND_SEEK_TO_PREVIOUS -> {
                     if (playAdjacentFromCurrentQueue(-1)) {
-                        SessionResult.RESULT_SUCCESS
+                        SessionResult.RESULT_INFO_SKIPPED
                     } else {
                         SessionResult.RESULT_ERROR_NOT_SUPPORTED
                     }
@@ -1072,6 +1303,8 @@ class RadioWaveAutoService : MediaLibraryService() {
                         if (playAdjacentStation(+1)) SessionResult.RESULT_SUCCESS
                         else SessionResult.RESULT_ERROR_NOT_SUPPORTED
                     }
+
+                    SongBookmarkButton.ACTION -> onSongBookmarkTapped(args, customCommand.customExtras)
 
                     else -> SessionResult.RESULT_ERROR_NOT_SUPPORTED
                 }
@@ -1190,6 +1423,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         station: Station,
         firstAttemptDone: CompletableDeferred<Boolean>? = null,
     ) {
+        CrashRecorder.step(CrashStep.AUTO_START)
         logInfo("Auto start playback '${station.name}' (${station.streamUrl})")
         // Cancel any previous start attempt so the newest user/system intent always wins.
         // This prevents an old retry-loop from overwriting a station the user just selected.
@@ -1211,6 +1445,7 @@ class RadioWaveAutoService : MediaLibraryService() {
                     val shouldRetry = !started || shouldRetryPlayback(selectedStation)
                     if (!shouldRetry) return@launch
                     if (attemptIndex < AUTO_RESUME_MAX_ATTEMPTS - 1) {
+                        CrashRecorder.step(CrashStep.AUTO_START_AGAIN)
                         logInfo(
                             "Auto playback verify failed, retrying '${selectedStation.name}' " +
                                 "(${attemptIndex + 2}/$AUTO_RESUME_MAX_ATTEMPTS)",
@@ -1374,6 +1609,7 @@ class RadioWaveAutoService : MediaLibraryService() {
                 !stateAfterStart.isBuffering &&
                 !stateAfterStart.isPlaying
         if (blockedBeforePlayerStart) {
+            CrashRecorder.step(CrashStep.AUTO_START_BLOCKED)
             logInfo("Auto playback start blocked for '${station.name}', will retry")
             return false
         }
@@ -1382,7 +1618,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         val activePlayer = playerController.ensureSessionPlayer()
         // Apply queue metadata without re-preparing the player (fix for double-prepare bug).
         applyAutoQueueMetadata(activePlayer, station, queue)
-        if (podcastPresented) presentRadio() else mediaLibrarySession?.setPlayer(activePlayer)
+        if (podcastPresented) presentRadio() else mediaLibrarySession?.setPlayer(playerController.ensureSessionView())
         refreshConnectedAutoControllers()
         activePlayer.playWhenReady = true
         activePlayer.play()
@@ -1407,10 +1643,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         if (startIndex == -1) return
 
         val mediaItems = queue.map(::stationItem)
-        // setMediaItems without startPositionMs = C.TIME_UNSET keeps the current playback
-        // position and does NOT trigger a new prepare cycle.
-        player.setMediaItems(mediaItems, startIndex, androidx.media3.common.C.TIME_UNSET)
-        // No player.prepare() here — the player is already preparing/buffering from playStation().
+        AutoQueuePlaylist.show(player, mediaItems, startIndex)
     }
 
     private suspend fun buildAutoQueue(selectedStation: Station): List<Station> {
@@ -1914,6 +2147,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         val artworkUri = station.faviconUrl
             ?.trim()
             .takeUnless { it.isNullOrBlank() }
+            ?.takeUnless(SuggestionPolicy::isHiddenLogo)
             ?.let(Uri::parse)
             ?.takeIf { it.scheme?.lowercase() in setOf("http", "https") }
 
@@ -2186,12 +2420,15 @@ class RadioWaveAutoService : MediaLibraryService() {
          *  same-teardown reconnect blip can't immediately resume on the phone speaker. */
         const val DISCONNECT_RESUME_GUARD_MS = 2500L
         const val AUTO_RESUME_MAX_ATTEMPTS = 3
+        const val OTHER_START_STEP_INTERVAL_MS = 60_000L
         /** Upper bound for holding Media3's play request while the resumed station starts. */
         const val RESUMPTION_START_WAIT_MS = 8_000L
         /** How long a media-button cold start may take before the service leaves the
          *  foreground again (covers RESUMPTION_START_WAIT_MS plus Media3's own handling). */
         const val MEDIA_BUTTON_START_WINDOW_MS = 15_000L
         const val DANGLING_PLAY_CLEAR_DELAY_MS = 500L
+        /** Without playback, before changed buttons are sent (see MediaButtonsGate). */
+        const val MEDIA_BUTTONS_SETTLE_MS = 500L
         /** One episode start per media key: both cold-start paths may fire within this time. */
         const val EPISODE_START_GATE_MS = 10_000L
         const val SEARCH_REMOTE_TIMEOUT_MS = 3500L
@@ -2209,14 +2446,12 @@ class RadioWaveAutoService : MediaLibraryService() {
         const val STATION_PREFIX = "station:"
         const val MAX_CHILDREN = 50
         const val MAX_GENRES = 40
-        const val CUSTOM_ACTION_PREVIOUS = "de.darksoon.radiowave.auto.action.PREVIOUS"
-        const val CUSTOM_ACTION_NEXT = "de.darksoon.radiowave.auto.action.NEXT"
+        const val CUSTOM_ACTION_PREVIOUS = MediaButtons.ACTION_PREVIOUS
+        const val CUSTOM_ACTION_NEXT = MediaButtons.ACTION_NEXT
 
         const val CUSTOM_ACTION_SKIP_BACK = "de.darksoon.radiowave.auto.action.SKIP_BACK"
         const val CUSTOM_ACTION_SKIP_FORWARD = "de.darksoon.radiowave.auto.action.SKIP_FORWARD"
 
-        val CUSTOM_COMMAND_PREVIOUS = SessionCommand(CUSTOM_ACTION_PREVIOUS, Bundle.EMPTY)
-        val CUSTOM_COMMAND_NEXT = SessionCommand(CUSTOM_ACTION_NEXT, Bundle.EMPTY)
         val CUSTOM_COMMAND_SKIP_BACK = SessionCommand(CUSTOM_ACTION_SKIP_BACK, Bundle.EMPTY)
         val CUSTOM_COMMAND_SKIP_FORWARD = SessionCommand(CUSTOM_ACTION_SKIP_FORWARD, Bundle.EMPTY)
     }
@@ -2238,11 +2473,12 @@ class RadioWaveAutoService : MediaLibraryService() {
         val stop: Boolean,
         val previous: Boolean,
         val next: Boolean,
+        val saveSong: Boolean,
     )
 
     /** True if [controller] belongs to an Android Auto / Automotive package. */
     private fun isAutomotiveController(controller: MediaSession.ControllerInfo): Boolean {
-        return controller.packageName in AUTOMOTIVE_CONTROLLER_PACKAGES
+        return controller.packageName in AUTOMOTIVE_CONTROLLER_PACKAGES || controller.packageName == testControllerPackage
     }
 
     /**
@@ -2256,45 +2492,20 @@ class RadioWaveAutoService : MediaLibraryService() {
     ): List<CommandButton> {
         // An episode gets back 15 s / forward 30 s everywhere (car, notification, lock screen).
         if (podcastPresented) return buildPodcastMediaButtons()
-        return if (isAutomotiveController(controller)) {
-            buildAutoMediaButtons()
-        } else {
-            buildPhoneMediaButtons(settings)
-        }
-    }
-
-    /** Phone notification buttons — honours the four `notificationShow*` settings. */
-    private fun buildPhoneMediaButtons(
-        settings: de.darksoon.radiowave.core.data.repository.AppSettingsState,
-    ): List<CommandButton> = buildList {
-        if (settings.notificationShowPrevious) {
-            add(
-                CommandButton.Builder(CommandButton.ICON_PREVIOUS)
-                    .setSessionCommand(CUSTOM_COMMAND_PREVIOUS)
-                    .setDisplayName(getString(R.string.auto_previous))
-                    .setEnabled(true)
-                    .setSlots(CommandButton.SLOT_BACK)
-                    .build(),
-            )
-        }
-        if (settings.notificationShowNext) {
-            add(
-                CommandButton.Builder(CommandButton.ICON_NEXT)
-                    .setSessionCommand(CUSTOM_COMMAND_NEXT)
-                    .setDisplayName(getString(R.string.auto_next))
-                    .setEnabled(true)
-                    .setSlots(CommandButton.SLOT_FORWARD)
-                    .build(),
-            )
-        }
         // Note: Play/Pause and Stop are rendered automatically by the Media3
         // notification provider based on the player's available commands; toggling
         // visibility for them maps to enabling/disabling those commands at the
         // notification layer. We currently keep them always enabled — exposing them
         // through Media3 requires custom commands which would change behaviour for
-        // Android Auto. The notificationShowPlayPause/Stop flags therefore only
-        // affect the Previous/Next pair today, plus the play/pause swap below.
-        // (Full per-button toggle for play/pause + stop is tracked as a follow-up.)
+        // Android Auto. (Full per-button toggle for play/pause + stop is tracked as a
+        // follow-up.)
+        return MediaButtons.radio(
+            context = this,
+            settings = settings,
+            // Also for the notification's controller: the car shows that one's buttons.
+            inCar = automotiveSessionActive || isAutomotiveController(controller),
+            bookmark = songBookmark,
+        )
     }
 
     private fun buildPodcastMediaButtons(): List<CommandButton> = listOf(
@@ -2311,23 +2522,6 @@ class RadioWaveAutoService : MediaLibraryService() {
             .setSlots(CommandButton.SLOT_FORWARD)
             .build(),
     )
-
-    private fun buildAutoMediaButtons(): List<CommandButton> {
-        return listOf(
-            CommandButton.Builder(CommandButton.ICON_PREVIOUS)
-                .setSessionCommand(CUSTOM_COMMAND_PREVIOUS)
-                .setDisplayName(getString(R.string.auto_previous))
-                .setEnabled(true)
-                .setSlots(CommandButton.SLOT_BACK)
-                .build(),
-            CommandButton.Builder(CommandButton.ICON_NEXT)
-                .setSessionCommand(CUSTOM_COMMAND_NEXT)
-                .setDisplayName(getString(R.string.auto_next))
-                .setEnabled(true)
-                .setSlots(CommandButton.SLOT_FORWARD)
-                .build(),
-        )
-    }
 
     private fun <K, V> boundedCache(maxSize: Int): MutableMap<K, V> =
         java.util.Collections.synchronizedMap(

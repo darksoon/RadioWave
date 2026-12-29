@@ -5,6 +5,7 @@ package de.darksoon.radiowave.core.ui.theme
 import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
@@ -12,8 +13,10 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -62,6 +65,19 @@ private val LightColorScheme = lightColorScheme(
 /** Brand schemes for surfaces outside the Compose UI tree (home-screen widget's GlanceTheme). */
 val RadioWaveDarkColorScheme: ColorScheme get() = PremiumDarkColorScheme
 val RadioWaveLightColorScheme: ColorScheme get() = LightColorScheme
+
+/**
+ * Dark colours for screens that are dark in every theme (player, car mode, introduction),
+ * including the dialogs and sheets they open. A theme that is dark already stays as it is.
+ */
+@Composable
+fun AlwaysDarkTheme(content: @Composable () -> Unit) {
+    val current = MaterialTheme.colorScheme
+    val scheme = if (current.background.luminance() < 0.5f) current else PremiumDarkColorScheme
+    MaterialTheme(colorScheme = scheme, typography = Typography) {
+        CompositionLocalProvider(LocalContentColor provides scheme.onBackground, content = content)
+    }
+}
 
 @Composable
 fun RadioWaveTheme(

@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="favorites_unknown_error">Unbekannter Fehler</string>
     <string name="favorites_screen_title">Favoriten</string>
     <string name="favorites_confirm_remove_title">Favorit entfernen?</string>
     <string name="favorites_confirm_remove_message">%1$s aus den Favoriten entfernen?</string>
@@ -11,20 +10,19 @@
     <string name="favorites_move_to_top">Ganz nach oben</string>
     <string name="favorites_move_up">Nach oben</string>
     <string name="favorites_custom_section_title">Meine Sender</string>
-    <string name="favorites_add_custom_station">Sender hinzufuegen</string>
-    <string name="favorites_add_custom_dialog_title">Eigenen Sender hinzufuegen</string>
+    <string name="favorites_add_custom_station">Sender hinzufügen</string>
+    <string name="favorites_add_custom_dialog_title">Eigenen Sender hinzufügen</string>
     <string name="favorites_add_custom_name_hint">Sendername</string>
-    <string name="favorites_add_custom_url_hint">Stream-URL (http/https)</string>
-    <string name="favorites_add_custom_confirm">Hinzufuegen</string>
+    <string name="favorites_add_custom_url_hint">Stream-Adresse (http/https)</string>
+    <string name="favorites_add_custom_confirm">Hinzufügen</string>
     <string name="favorites_add_custom_cancel">Abbrechen</string>
-    <string name="favorites_delete_custom_station">Sender loeschen</string>
-    <string name="favorites_confirm_delete_custom_title">Sender loeschen?</string>
-    <string name="favorites_confirm_delete_custom_message">%1$s loeschen? Das kann nicht rueckgaengig gemacht werden.</string>
-    <string name="favorites_confirm_delete_custom_yes">Loeschen</string>
+    <string name="favorites_confirm_delete_custom_title">Sender löschen?</string>
+    <string name="favorites_confirm_delete_custom_message">%1$s löschen? Das kann nicht rückgängig gemacht werden.</string>
+    <string name="favorites_confirm_delete_custom_yes">Löschen</string>
     <string name="favorites_cd_play">Sender abspielen</string>
     <string name="favorites_cd_pause">Pause</string>
     <string name="favorites_cd_add">Sender hinzufügen</string>
-    <string name="favorites_add_custom_url_invalid">Gültige http://- oder https://-URL eingeben</string>
+    <string name="favorites_add_custom_url_invalid">Gib eine gültige Adresse mit http:// oder https:// ein</string>
     <string name="favorites_add_custom_blocked">Dieser Sender kann nicht hinzugefügt werden</string>
 
     <string name="favorites_more_actions">Weitere Aktionen</string>
@@ -50,4 +48,9 @@
     <string name="favorites_folder_none">Kein Ordner</string>
     <string name="favorites_folder_empty_title">Dieser Ordner ist leer</string>
     <string name="favorites_folder_empty_message">Tippe bei einem Favoriten auf ⋮ (oder halte ihn gedrückt) und wähle „In Ordner verschieben“.</string>
+    <string name="favorites_error_load">Deine Favoriten konnten nicht geladen werden.</string>
+    <string name="favorites_cd_remove">%1$s aus Favoriten entfernen</string>
+    <string name="favorites_cd_delete">%1$s löschen</string>
+    <string name="favorites_removed">%1$s aus Favoriten entfernt</string>
+    <string name="favorites_undo">Rückgängig</string>
 </resources>

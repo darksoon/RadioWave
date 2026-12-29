@@ -188,18 +188,19 @@ class AlarmActionsTest {
         deliverNext(controller, 2)
 
         // The watcher in RadioAlarmRequests found the stream lost (AlarmStreamWatch.RING_TONE).
-        AlarmToneService.ring(context, 10)
+        AlarmToneService.ring(context, 10, AlarmToneCause.WIFI_ONLY)
         deliverNext(controller, 3)
 
         assertFalse(shadowOf(service).isStoppedBySelf)
         assertFalse(shadowOf(service).isForegroundStopped)
         assertEquals(AlarmRinging.Phase.TONE, AlarmRinging.state.value?.phase)
+        assertEquals(AlarmToneCause.WIFI_ONLY, AlarmRinging.state.value?.toneCause)
         // The receiver's buttons are over; the tone's own ("Snooze / Off" to the service) act.
         assertFalse(AlarmNotices.isPlaying(context))
         assertFalse(AlarmToneService.watching)
         val shown = shadowOf(service).lastForegroundNotification
         assertEquals(
-            context.getString(R.string.alarm_notification_fallback),
+            context.getString(R.string.alarm_notification_fallback_wifi),
             shown.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString(),
         )
         assertEquals(2, shown.actions.size)

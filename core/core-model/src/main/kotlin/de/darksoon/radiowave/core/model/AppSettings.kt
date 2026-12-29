@@ -27,6 +27,9 @@ object AppSettings {
     const val KEY_NOTIFICATION_SHOW_STOP = "notification_show_stop"
     const val KEY_NOTIFICATION_SHOW_PREVIOUS = "notification_show_previous"
     const val KEY_NOTIFICATION_SHOW_NEXT = "notification_show_next"
+    const val KEY_NOTIFICATION_SHOW_SAVE_SONG = "notification_show_save_song"
+    /** One of [MusicApp.id]. */
+    const val KEY_MUSIC_APP = "music_app"
 
     const val KEY_DEFAULT_AUDIO_QUALITY = "default_audio_quality"
     // getrennte Auto-Qualität (nur low/medium/high erlaubt, siehe SettingsRepository).
@@ -66,6 +69,12 @@ object AppSettings {
     const val KEY_HOMEPAGE_LOGO_LOOKUP = "homepage_logo_lookup"
     // Local per-station song history ("Zuletzt gespielt"); never leaves the device.
     const val KEY_SONG_HISTORY_ENABLED = "song_history_enabled"
+    // Local listening statistics; off until the user turns them on, never leave the device.
+    const val KEY_LISTENING_STATS_ENABLED = "listening_stats_enabled"
+    // Offer to send a report after a crash; off also means that nothing is recorded.
+    const val KEY_ASK_AFTER_CRASH = "ask_after_crash"
+    // Hint on Home when there is a newer version.
+    const val KEY_UPDATE_HINTS = "update_hints"
     const val KEY_FIRST_RUN_ONBOARDING_DONE = "first_run_onboarding_done"
     const val KEY_STATION_MIRROR_ENABLED = "station_mirror_enabled"
     const val KEY_STATION_MIRROR_INTERVAL_HOURS = "station_mirror_interval_hours"

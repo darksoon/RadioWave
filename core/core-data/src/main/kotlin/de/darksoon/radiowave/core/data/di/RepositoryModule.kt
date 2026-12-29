@@ -10,11 +10,15 @@ import de.darksoon.radiowave.core.data.repository.CoverArtRepository
 import de.darksoon.radiowave.core.data.repository.CoverArtRepositoryImpl
 import de.darksoon.radiowave.core.data.repository.CustomStationRepository
 import de.darksoon.radiowave.core.data.repository.CustomStationRepositoryImpl
+import de.darksoon.radiowave.core.data.repository.DataStoreProgramReminderStore
 import de.darksoon.radiowave.core.data.repository.FavoriteRepository
 import de.darksoon.radiowave.core.data.repository.FavoriteRepositoryImpl
 import de.darksoon.radiowave.core.data.repository.OfflineFirstStationRepository
+import de.darksoon.radiowave.core.data.repository.ProgramReminderStore
 import de.darksoon.radiowave.core.data.repository.RecentRepository
 import de.darksoon.radiowave.core.data.repository.RecentRepositoryImpl
+import de.darksoon.radiowave.core.data.repository.SavedTracksBackup
+import de.darksoon.radiowave.core.data.repository.SavedTracksRepository
 import de.darksoon.radiowave.core.data.repository.StationRepository
 
 @Module
@@ -32,6 +36,11 @@ abstract class RepositoryModule {
     ): FavoriteRepository
 
     @Binds
+    abstract fun bindSavedTracksBackup(
+        impl: SavedTracksRepository,
+    ): SavedTracksBackup
+
+    @Binds
     abstract fun bindRecentRepository(
         impl: RecentRepositoryImpl,
     ): RecentRepository
@@ -45,5 +54,10 @@ abstract class RepositoryModule {
     abstract fun bindCustomStationRepository(
         impl: CustomStationRepositoryImpl,
     ): CustomStationRepository
+
+    @Binds
+    abstract fun bindProgramReminderStore(
+        impl: DataStoreProgramReminderStore,
+    ): ProgramReminderStore
 }
 

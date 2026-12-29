@@ -14,6 +14,7 @@ import de.darksoon.radiowave.core.database.RadioWaveDatabase
 import de.darksoon.radiowave.core.database.dao.CustomStationDao
 import de.darksoon.radiowave.core.database.dao.FavoriteDao
 import de.darksoon.radiowave.core.database.dao.FavoriteFolderDao
+import de.darksoon.radiowave.core.database.dao.ListeningStatsDao
 import de.darksoon.radiowave.core.database.dao.RecentDao
 import de.darksoon.radiowave.core.database.dao.SongHistoryDao
 import de.darksoon.radiowave.core.database.dao.StationDao
@@ -39,6 +40,7 @@ object DatabaseModule {
                 DatabaseMigrations.MIGRATION_3_4,
                 DatabaseMigrations.MIGRATION_4_5,
                 DatabaseMigrations.MIGRATION_5_6,
+                DatabaseMigrations.MIGRATION_6_7,
             )
             .build()
     }
@@ -71,5 +73,10 @@ object DatabaseModule {
     @Provides
     fun provideSongHistoryDao(database: RadioWaveDatabase): SongHistoryDao {
         return database.songHistoryDao()
+    }
+
+    @Provides
+    fun provideListeningStatsDao(database: RadioWaveDatabase): ListeningStatsDao {
+        return database.listeningStatsDao()
     }
 }

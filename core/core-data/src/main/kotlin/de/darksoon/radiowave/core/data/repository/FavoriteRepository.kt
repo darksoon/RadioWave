@@ -56,17 +56,21 @@ interface FavoriteRepository {
     /** Puts the favorite [uuid] into [folderId], or takes it out of any folder (null). */
     suspend fun setFavoriteFolder(uuid: String, folderId: Long?)
 
-    /** Serializes the current favorites (in display order) to a FavoritesExport JSON string. */
-    suspend fun exportFavoritesJson(): String
+    /** Serializes the current favorites (in display order), own stations and saved songs to a FavoritesExport JSON string. */
+    suspend fun exportFavorites(): FavoritesBackup
 
     /**
      * Parses [jsonString] as a favorites export and merges it into the local favorites: existing
      * favorites (matched by [Station.uuid]) are left untouched, stations missing required
      * fields are skipped individually, and everything else is added. Folders from the backup
      * are matched by name (missing ones are created); a newly added favorite goes into its
-     * folder, an existing one only if it has no folder yet. Never throws — parse
+     * folder, an existing one only if it has no folder yet. The user's own stations are
+     * restored as such, whether they were favorites or not. Saved songs are added to the ones
+     * already there. Never throws — parse
      * failures are reported via [FavoritesImportOutcome.ParseError].
      */
     suspend fun importFavoritesJson(jsonString: String): FavoritesImportOutcome
 }
 
+/** [savedTracksMissing]: the saved songs can't be read and are not part of [json]. */
+data class FavoritesBackup(val json: String, val savedTracksMissing: Boolean)

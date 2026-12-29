@@ -14,4 +14,5 @@ dependencies {
     implementation(project(":feature:feature-savedtracks"))
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

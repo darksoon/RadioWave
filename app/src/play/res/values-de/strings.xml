@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Replaces the general text of feature-settings: where this edition looks. -->
+    <string name="settings_update_hints_subtitle">Zeigt auf der Startseite eine Leiste, wenn es eine neue Version gibt. Dafür fragt RadioWave den Play Store auf deinem Gerät.</string>
+</resources>

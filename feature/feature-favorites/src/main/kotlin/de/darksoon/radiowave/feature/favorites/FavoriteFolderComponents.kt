@@ -154,7 +154,7 @@ internal fun FavoriteFolderChipRow(
                     Icon(
                         imageVector = Icons.Filled.Add,
                         contentDescription = null,
-                        tint = RadioAccent,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(FilterChipDefaults.IconSize),
                     )
                 },
@@ -285,7 +285,7 @@ internal fun DeleteFolderDialog(
         text = { Text(stringResource(R.string.favorites_folder_delete_message, folder.name)) },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text(stringResource(R.string.favorites_folder_delete_yes), color = Color(0xFFFF5A7A))
+                Text(stringResource(R.string.favorites_folder_delete_yes), color = MaterialTheme.colorScheme.error)
             }
         },
         dismissButton = {
@@ -335,7 +335,7 @@ internal fun AssignFolderDialog(
                         label = folder.name,
                         selected = folder.id == currentFolderId,
                         onClick = { onSelect(folder.id) },
-                        icon = { Icon(Icons.Outlined.Folder, contentDescription = null, tint = RadioAccent) },
+                        icon = { Icon(Icons.Outlined.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                     )
                 }
                 TextButton(onClick = onCreateFolder, modifier = Modifier.padding(top = 4.dp)) {

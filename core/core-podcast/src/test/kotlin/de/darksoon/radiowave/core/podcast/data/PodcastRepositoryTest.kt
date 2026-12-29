@@ -148,6 +148,21 @@ class PodcastRepositoryTest {
         assertNull(repository.getEpisode(episode.id))
     }
 
+    @Test fun `a short episode counts as played only towards its end`() = runTest {
+        fetcher.responses += success("feeds/standard.xml", "https://example.com/feed.xml")
+        val id = (repository.subscribe("https://example.com/feed.xml") as SubscribeResult.Subscribed).podcastId
+        val episode = repository.observeEpisodes(id).first().first()
+
+        repository.savePosition(episode.id, positionMs = 0L, durationMs = 20_000L)
+        assertFalse(repository.getEpisode(episode.id)!!.played)
+        repository.savePosition(episode.id, positionMs = 5_000L, durationMs = 20_000L)
+        val early = repository.getEpisode(episode.id)!!
+        assertFalse(early.played)
+        assertEquals(5_000L, early.positionMs)
+        repository.savePosition(episode.id, positionMs = 20_000L, durationMs = 20_000L)
+        assertTrue(repository.getEpisode(episode.id)!!.played)
+    }
+
     @Test fun `opml import subscribes to every feed`() = runTest {
         fetcher.byUrl["https://example.com/daily.xml"] = success("feeds/standard.xml", "https://example.com/daily.xml")
         fetcher.byUrl["http://tech.example.org/rss"] = FeedFetchResult.NetworkError(IOException("offline"))
