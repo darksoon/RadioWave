@@ -9,12 +9,14 @@ import de.darksoon.radiowave.core.model.ListeningBatch
 import de.darksoon.radiowave.core.model.ListeningPeriod
 import de.darksoon.radiowave.core.model.ListeningStats
 import de.darksoon.radiowave.core.model.TitleStabilizer
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -93,9 +95,19 @@ class ListeningStatsRepository internal constructor(
         }
     }
 
-    /** Statistics of the calendar [period] that contains today. */
-    fun observe(period: ListeningPeriod): Flow<ListeningStats> {
-        val days = period.dayRange(today(), firstDayOfWeek())
+    /**
+     * Statistics of the calendar [period] that contains today. "Today" is looked up again with
+     * every change of the stored data, so a screen left open past midnight moves on.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observe(period: ListeningPeriod): Flow<ListeningStats> =
+        // Emits whenever one of the two tables changes, also with the same value.
+        dao.observeHasData()
+            .map { period.dayRange(today(), firstDayOfWeek()) }
+            .distinctUntilChanged()
+            .flatMapLatest { days -> observeDays(days) }
+
+    private fun observeDays(days: LongRange): Flow<ListeningStats> {
         return combine(
             dao.observeDayTotals(days.first, days.last),
             dao.observeTopStations(days.first, days.last, TOP_COUNT),
