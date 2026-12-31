@@ -16,6 +16,7 @@ import de.darksoon.radiowave.core.podcast.data.NewEpisodesListener
 import de.darksoon.radiowave.core.podcast.db.EpisodeDownloadEntity
 import de.darksoon.radiowave.core.podcast.db.PodcastDao
 import de.darksoon.radiowave.core.podcast.model.DownloadStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -136,10 +137,25 @@ class PodcastDownloadManager(
         dao.getDownloadsOfPodcast(podcastId).forEach { delete(it.episodeId) }
     }
 
-    suspend fun deleteAll() = withContext(Dispatchers.IO) {
+    /**
+     * Deletes every download. The files go even when the database refuses (storage full):
+     * that makes room, so the rows get a second try. False when they are still there.
+     */
+    suspend fun deleteAll(): Boolean = withContext(Dispatchers.IO) {
         runCatching { workManager().cancelAllWorkByTag(EpisodeDownloadWorker.TAG) }
-        dao.deleteAllDownloads()
+        val rowsDeleted = deleteAllRows()
         files.deleteAll()
+        rowsDeleted || deleteAllRows()
+    }
+
+    private suspend fun deleteAllRows(): Boolean = try {
+        dao.deleteAllDownloads()
+        true
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Log.w(LOG_TAG, "Could not delete the download list", error)
+        false
     }
 
     /** Changes the network rule and re-plans waiting downloads with it. */

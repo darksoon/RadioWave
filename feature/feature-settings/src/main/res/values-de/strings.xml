@@ -168,6 +168,7 @@
     <string name="settings_podcast_downloads_delete_all_title">Alle Podcast-Downloads löschen?</string>
     <string name="settings_podcast_downloads_delete_all_body">Alle heruntergeladenen Folgen werden vom Gerät entfernt und laufende Downloads abgebrochen. Abos und Hörfortschritt bleiben erhalten.</string>
     <string name="settings_podcast_downloads_deleted">Podcast-Downloads gelöscht.</string>
+    <string name="settings_podcast_downloads_delete_failed">Nicht alle Podcast-Downloads konnten gelöscht werden. Bitte versuche es noch einmal.</string>
     <string name="settings_version_label">Version</string>
     <string name="settings_github_repository_title">GitHub-Repository</string>
     <string name="settings_github_repository_value">darksoon/RadioWave</string>

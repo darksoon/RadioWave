@@ -1066,7 +1066,7 @@ fun SettingsScreen(
                 title = stringResource(R.string.settings_podcast_downloads_storage_title),
                 subtitle = subtitle,
                 actionLabel = stringResource(R.string.settings_podcast_downloads_delete_all),
-                onActionClick = { if ((used ?: 0L) > 0L) confirmDeleteAll = true },
+                onActionClick = { if ((used ?: 0L) > 0L || podcastDownloads.downloadedEpisodes > 0) confirmDeleteAll = true },
             )
             if (confirmDeleteAll) {
                 AlertDialog(
@@ -1076,10 +1076,16 @@ fun SettingsScreen(
                     confirmButton = {
                         TextButton(onClick = {
                             confirmDeleteAll = false
-                            podcastDownloads.deleteAll {
+                            podcastDownloads.deleteAll { complete ->
                                 Toast.makeText(
                                     context,
-                                    resources.getString(R.string.settings_podcast_downloads_deleted),
+                                    resources.getString(
+                                        if (complete) {
+                                            R.string.settings_podcast_downloads_deleted
+                                        } else {
+                                            R.string.settings_podcast_downloads_delete_failed
+                                        },
+                                    ),
                                     Toast.LENGTH_SHORT,
                                 ).show()
                             }

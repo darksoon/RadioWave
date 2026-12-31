@@ -168,6 +168,7 @@
     <string name="settings_podcast_downloads_delete_all_title">Delete all podcast downloads?</string>
     <string name="settings_podcast_downloads_delete_all_body">All downloaded episodes are removed from this device and running downloads are cancelled. Subscriptions and listening progress are kept.</string>
     <string name="settings_podcast_downloads_deleted">Podcast downloads deleted.</string>
+    <string name="settings_podcast_downloads_delete_failed">Not all podcast downloads could be deleted. Please try again.</string>
     <string name="settings_version_label">Version</string>
     <string name="settings_github_repository_title">GitHub repository</string>
     <string name="settings_github_repository_value">darksoon/RadioWave</string>
