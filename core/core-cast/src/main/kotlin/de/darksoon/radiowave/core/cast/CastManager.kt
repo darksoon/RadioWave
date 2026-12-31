@@ -90,11 +90,11 @@ class CastManager @Inject constructor(
                 return
             }
             loadTracker.reset()
-            val wasPaused = isRemotePaused
+            // Updates isRemotePaused if the television already reports what it does now.
             attachRemoteMediaClient(session.remoteMediaClient)
             loadCurrentStationIntoSession(
                 session,
-                autoplay = radioPlayerManager.playerState.value.isPlaying || !(wasPaused || isRemotePaused),
+                autoplay = radioPlayerManager.playerState.value.isPlaying || !isRemotePaused,
             )
         }
 
@@ -323,7 +323,10 @@ class CastManager @Inject constructor(
         radioPlayerManager.stop()
     }
 
-    /** The radio alarm or connected headphones want the sound on the phone: end the session, but leave the phone's radio alone. */
+    /**
+     * The radio alarm or connected headphones want the sound on the phone: end the session, but
+     * leave the phone's radio alone.
+     */
     private fun endSessionForAlarm() {
         val sessionManager = castContext?.sessionManager ?: return
         // Detached first, so a load result still on its way can't pause the phone.
