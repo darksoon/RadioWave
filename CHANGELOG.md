@@ -16,6 +16,13 @@ All notable changes to this project will be documented in this file.
 - Cast: play in the app works again after the TV was stopped with its own remote; a paused TV stays paused when the connection comes back; a station still on the TV starts again after RadioWave was swiped away.
 - Bluetooth autoplay: plays the last station when the chosen favorite was deleted, and plays on the connected device even while casting.
 - Podcasts: unfollowing a podcast while it is being refreshed could close the app.
+- Podcasts: new episodes no longer go missing when a refresh is interrupted; seeking only moves the episode that is shown; very long feeds and unclean audio addresses work.
+- Podcasts: “Delete all” also removes the files when the list can't be updated, and says so if something is left.
+- Stations blocked for content reasons are now also removed from your own stations, favorites and history.
+- Favorites backup: finished even when you turn the phone or leave the screen, so no empty file is left behind.
+- Favorites: moving several stations quickly keeps every move.
+- Links: a hint instead of a crash when no browser is installed.
+- Stream quality: asked again after a failed lookup instead of keeping the wrong stream.
 - Podcasts: “Download the newest episode automatically” no longer jumps back when you change it during a refresh.
 - Cast: starting the station that already plays on the TV from the widget, the quick-settings tile or a shortcut no longer starts it on the phone as well. Widget and tile show and control what plays on the TV.
 - “Previous station” on Home goes back to the station you really heard before, also when it was started from search, favorites or the car.
