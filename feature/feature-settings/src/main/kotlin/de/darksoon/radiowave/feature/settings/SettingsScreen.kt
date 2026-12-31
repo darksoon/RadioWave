@@ -169,6 +169,12 @@ fun SettingsScreen(
     // LocalContextGetResourceValueCall). stringResource can't be called from these lambdas.
     val resources = LocalResources.current
     val uriHandler = LocalUriHandler.current
+    // openUri throws when no app can open the link (browser disabled, restricted profile).
+    val openLink: (String) -> Unit = { url ->
+        runCatching { uriHandler.openUri(url) }.onFailure {
+            Toast.makeText(context, resources.getString(R.string.settings_link_no_app), Toast.LENGTH_LONG).show()
+        }
+    }
     val settingsFlow = viewModel.settings.collectAsStateWithLifecycle()
     val settings by settingsFlow
     var issueReportRefreshKey by remember { mutableLongStateOf(0L) }
@@ -888,7 +894,7 @@ fun SettingsScreen(
             LinkRow(
                 title = stringResource(R.string.settings_privacy_policy_title),
                 subtitle = stringResource(R.string.settings_privacy_policy_subtitle),
-                onClick = { uriHandler.openUri(resources.getString(R.string.settings_privacy_policy_url)) },
+                onClick = { openLink(resources.getString(R.string.settings_privacy_policy_url)) },
             )
         },
         SettingsEntry(
@@ -1199,7 +1205,7 @@ fun SettingsScreen(
                 onSecondaryActionClick = {
                     val issueUrl = LocalIssueReporter.buildIssueUrl(context)
                     if (issueUrl != null) {
-                        uriHandler.openUri(issueUrl)
+                        openLink(issueUrl)
                     } else {
                         Toast.makeText(
                             context,
@@ -1264,7 +1270,7 @@ fun SettingsScreen(
             LinkRow(
                 title = stringResource(R.string.settings_privacy_policy_title),
                 subtitle = stringResource(R.string.settings_privacy_policy_subtitle),
-                onClick = { uriHandler.openUri(resources.getString(R.string.settings_privacy_policy_url)) },
+                onClick = { openLink(resources.getString(R.string.settings_privacy_policy_url)) },
             )
         },
         SettingsEntry(
@@ -1275,7 +1281,7 @@ fun SettingsScreen(
             LinkRow(
                 title = stringResource(R.string.settings_github_repository_title),
                 subtitle = stringResource(R.string.settings_github_repository_value),
-                onClick = { uriHandler.openUri("https://github.com/darksoon/RadioWave") },
+                onClick = { openLink("https://github.com/darksoon/RadioWave") },
             )
         },
         SettingsEntry(
@@ -1286,7 +1292,7 @@ fun SettingsScreen(
             LinkRow(
                 title = stringResource(R.string.settings_issues_title),
                 subtitle = stringResource(R.string.settings_issues_subtitle),
-                onClick = { uriHandler.openUri("https://github.com/darksoon/RadioWave/issues") },
+                onClick = { openLink("https://github.com/darksoon/RadioWave/issues") },
             )
         },
         SettingsEntry(
@@ -1297,7 +1303,7 @@ fun SettingsScreen(
             LinkRow(
                 title = stringResource(R.string.settings_website_title),
                 subtitle = stringResource(R.string.settings_website_value),
-                onClick = { uriHandler.openUri("https://radiowave.sven-neurath.de") },
+                onClick = { openLink("https://radiowave.sven-neurath.de") },
             )
         },
         SettingsEntry(
@@ -1308,7 +1314,7 @@ fun SettingsScreen(
             LinkRow(
                 title = stringResource(R.string.settings_kofi_title),
                 subtitle = stringResource(R.string.settings_kofi_subtitle),
-                onClick = { uriHandler.openUri("https://ko-fi.com/darksoon") },
+                onClick = { openLink("https://ko-fi.com/darksoon") },
             )
         },
         SettingsEntry(
@@ -1379,11 +1385,11 @@ fun SettingsScreen(
                 thankYouTitle = stringResource(R.string.settings_testers_title),
                 thankYouText = stringResource(R.string.settings_testers_value),
                 kevinLinkLabel = stringResource(R.string.settings_support_kevin_link_label),
-                onKevinLinkClick = { uriHandler.openUri("https://github.com/Kevin1321") },
+                onKevinLinkClick = { openLink("https://github.com/Kevin1321") },
                 groupLinkLabel = stringResource(R.string.settings_support_group_link_label),
-                onGroupLinkClick = { uriHandler.openUri("https://groups.google.com/u/1/g/radiowave-beta-tester") },
+                onGroupLinkClick = { openLink("https://groups.google.com/u/1/g/radiowave-beta-tester") },
                 primaryActionLabel = stringResource(R.string.settings_support_donate_button),
-                onPrimaryActionClick = { uriHandler.openUri("https://ko-fi.com/darksoon") },
+                onPrimaryActionClick = { openLink("https://ko-fi.com/darksoon") },
             )
         },
         SettingsEntry(
