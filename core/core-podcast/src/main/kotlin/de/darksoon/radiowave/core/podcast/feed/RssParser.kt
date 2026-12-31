@@ -111,6 +111,8 @@ class RssParser {
                 name == "item" -> readItem(parser, baseUrl)?.let { episode ->
                     // Duplicate guid inside one feed (seen with re-published items): first wins.
                     episodes.putIfAbsent(episode.guid, episode)
+                    // Trimmed in batches, so the sorting stays rare.
+                    if (episodes.size >= 2 * MAX_EPISODES) keepNewest(episodes)
                 }
                 isItunes(ns) && name == "image" -> {
                     itunesImage = itunesImage ?: resolveUrl(parser.getAttributeValue(null, "href"), baseUrl)
@@ -138,6 +140,7 @@ class RssParser {
             }
         }
 
+        keepNewest(episodes)
         val cleanTitle = TextSanitizer.singleLine(title)
             ?: throw FeedParseException("Feed has no title")
         return ParsedFeed(
@@ -151,6 +154,19 @@ class RssParser {
             categories = categories,
             podroll = podroll,
         )
+    }
+
+    /**
+     * Limits [episodes] to the newest [MAX_EPISODES] by date, whichever way the feed is sorted;
+     * the feed's order is kept. Undated episodes are dropped first, from the end of the feed.
+     */
+    private fun keepNewest(episodes: LinkedHashMap<String, ParsedEpisode>) {
+        if (episodes.size <= MAX_EPISODES) return
+        val newest = episodes.values
+            .sortedByDescending { it.publishedAtMs ?: Long.MIN_VALUE }
+            .take(MAX_EPISODES)
+            .mapTo(HashSet()) { it.guid }
+        episodes.keys.retainAll(newest)
     }
 
     /** `<podcast:remoteItem feedGuid="…" feedUrl="…"/>` children; entries without a usable URL are dropped. */
@@ -342,6 +358,9 @@ class RssParser {
     companion object {
         private const val MAX_RAW_CHAPTERS = ChapterParser.MAX_CHAPTERS * 2
         private const val MAX_CATEGORIES = 8
+
+        /** Far above any real archive; a hostile feed of tiny items must not fill the memory. */
+        internal const val MAX_EPISODES = 10_000
         private const val MAX_PODROLL_ITEMS = 30
         private const val FEATURE_RELAXED = "http://xmlpull.org/v1/doc/features.html#relaxed"
 
@@ -352,6 +371,12 @@ class RssParser {
             "Ouml" to "Ö", "Uuml" to "Ü", "szlig" to "ß", "euro" to "€", "copy" to "©",
         )
 
+        /** Seen unescaped in real addresses, but refused by [URI]; a valid address has none. */
+        private val UNESCAPED = Regex("""[ |\{\}]|%(?![0-9A-Fa-f]{2})""")
+
+        private fun escape(value: String): String =
+            UNESCAPED.replace(value) { match -> "%%%02X".format(Locale.ROOT, match.value.single().code) }
+
         /**
          * Resolves [raw] against [baseUrl] and accepts only http(s). Everything else
          * (`file:`, `content:`, `javascript:` …) from an untrusted feed is dropped.
@@ -359,7 +384,7 @@ class RssParser {
         fun resolveUrl(raw: String?, baseUrl: String?): String? {
             val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
             val resolved = try {
-                val uri = URI(value.replace(" ", "%20"))
+                val uri = URI(escape(value))
                 if (uri.isAbsolute || baseUrl == null) uri else URI(baseUrl).resolve(uri)
             } catch (ignored: Exception) {
                 return null

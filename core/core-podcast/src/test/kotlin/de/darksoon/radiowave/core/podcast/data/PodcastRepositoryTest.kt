@@ -3,6 +3,7 @@
 package de.darksoon.radiowave.core.podcast.data
 
 import android.content.Context
+import android.database.SQLException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import de.darksoon.radiowave.core.podcast.TestResources
@@ -10,11 +11,13 @@ import de.darksoon.radiowave.core.podcast.db.PodcastDatabase
 import de.darksoon.radiowave.core.podcast.feed.FeedFetchResult
 import de.darksoon.radiowave.core.podcast.feed.FeedFetcher
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -32,8 +35,11 @@ class PodcastRepositoryTest {
         // Per-URL answers for parallel fetches (OPML import), where the order is not fixed.
         val byUrl = mutableMapOf<String, FeedFetchResult>()
         val requests = mutableListOf<Triple<String, String?, String?>>()
+        /** What the user does while the next feed loads. */
+        var whileLoading: (suspend () -> Unit)? = null
         override suspend fun fetch(url: String, etag: String?, lastModified: String?): FeedFetchResult {
             requests += Triple(url, etag, lastModified)
+            whileLoading?.let { whileLoading = null; it() }
             return byUrl.remove(url) ?: responses.removeFirstOrNull() ?: FeedFetchResult.NetworkError(IOException("no response queued"))
         }
     }
@@ -98,6 +104,32 @@ class PodcastRepositoryTest {
         fetcher.responses += success("feeds/standard_updated.xml", "https://example.com/feed.xml", etag = "\"v2\"")
         assertNull(repository.refresh(id))
         assertEquals(4, repository.observeEpisodes(id).first().size)
+    }
+
+    @Test fun `unfollowing while the feed loads leaves nothing behind`() = runTest {
+        fetcher.responses += success("feeds/standard.xml", "https://example.com/feed.xml")
+        val id = (repository.subscribe("https://example.com/feed.xml") as SubscribeResult.Subscribed).podcastId
+
+        fetcher.responses += success("feeds/standard_updated.xml", "https://example.com/feed.xml")
+        fetcher.whileLoading = { repository.unsubscribe(id) }
+        assertNull(repository.refresh(id))
+        assertTrue(repository.observePodcasts().first().isEmpty())
+        assertTrue(repository.observeEpisodes(id).first().isEmpty())
+    }
+
+    @Test fun `auto-download switched on while the feed loads stays on`() = runTest {
+        fetcher.responses += success("feeds/standard.xml", "https://example.com/feed.xml")
+        val id = (repository.subscribe("https://example.com/feed.xml") as SubscribeResult.Subscribed).podcastId
+
+        fetcher.responses += success("feeds/standard_updated.xml", "https://example.com/feed.xml")
+        fetcher.whileLoading = { db.podcastDao().setAutoDownload(id, true) }
+        assertNull(repository.refresh(id))
+        assertTrue(repository.getPodcast(id)!!.autoDownload)
+
+        fetcher.responses += FeedFetchResult.NotModified("https://example.com/feed.xml", permanentlyMoved = false)
+        fetcher.whileLoading = { db.podcastDao().setAutoDownload(id, false) }
+        assertNull(repository.refresh(id))
+        assertFalse(repository.getPodcast(id)!!.autoDownload)
     }
 
     @Test fun `not modified keeps episodes, permanent redirect updates the feed url`() = runTest {
@@ -204,6 +236,36 @@ class PodcastRepositoryTest {
         assertNull(repo.refresh(id))
         assertEquals("nothing new, nothing reported", 1, reported.size)
     }
+
+    @Test fun `episodes that could not be stored leave the old validators`() = runTest {
+        fetcher.responses += success("feeds/standard.xml", "https://example.com/feed.xml", etag = "\"v1\"")
+        val id = (repository.subscribe("https://example.com/feed.xml") as SubscribeResult.Subscribed).podcastId
+
+        breakEpisodeInserts()
+        fetcher.responses += success("feeds/standard_updated.xml", "https://example.com/feed.xml", etag = "\"v2\"")
+        assertThrows(SQLException::class.java) { runBlocking { repository.refresh(id) } }
+        assertEquals("\"v1\"", db.podcastDao().getPodcast(id)?.etag)
+
+        repairEpisodeInserts()
+        fetcher.responses += success("feeds/standard_updated.xml", "https://example.com/feed.xml", etag = "\"v2\"")
+        assertNull(repository.refresh(id))
+        assertEquals("asked with what is really stored", "\"v1\"", fetcher.requests.last().second)
+        assertTrue(repository.observeEpisodes(id).first().any { it.guid == "ep-4" })
+        assertEquals("\"v2\"", db.podcastDao().getPodcast(id)?.etag)
+    }
+
+    @Test fun `no subscription without its episodes`() = runTest {
+        breakEpisodeInserts()
+        fetcher.responses += success("feeds/standard.xml", "https://example.com/feed.xml", etag = "\"v1\"")
+        assertTrue(repository.subscribe("https://example.com/feed.xml") is SubscribeResult.Failed)
+        assertTrue(repository.getPodcasts().isEmpty())
+    }
+
+    private fun breakEpisodeInserts() = db.openHelper.writableDatabase.execSQL(
+        "CREATE TRIGGER broken BEFORE INSERT ON episodes BEGIN SELECT RAISE(ABORT, 'broken'); END",
+    )
+
+    private fun repairEpisodeInserts() = db.openHelper.writableDatabase.execSQL("DROP TRIGGER broken")
 
     @Test fun `episodes carry chapters and the download state`() = runTest {
         fetcher.responses += success("feeds/chapters.xml", "https://example.com/chapters.xml")

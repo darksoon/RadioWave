@@ -52,8 +52,6 @@ class HomeViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val stationMirrorRepository: StationMirrorRepository,
 ) : ViewModel() {
-    private val playbackHistory = ArrayDeque<Station>()
-    private val maxPlaybackHistorySize = 40
     private var dataLoadJob: Job? = null
     private var lastRefreshAtElapsedMs = 0L
     private val minRefreshIntervalMs = 5_000L
@@ -211,7 +209,7 @@ class HomeViewModel @Inject constructor(
     }
 
     fun playStation(station: Station) {
-        playStationInternal(station, addCurrentToHistory = true)
+        playStationInternal(station)
     }
 
     /** Last tab/player state to reopen on a cold start, or null when the option is off. */
@@ -238,7 +236,7 @@ class HomeViewModel @Inject constructor(
                 playerState = playerState.value,
                 recentStations = recentRepository.getRecentStations(limit = 10).first(),
             ) ?: return@launch
-            playStationInternal(station, addCurrentToHistory = false)
+            playStationInternal(station)
         }
     }
 
@@ -251,13 +249,14 @@ class HomeViewModel @Inject constructor(
                 currentUuid = playerState.value.currentStation?.uuid,
                 step = step,
             ) ?: return@launch
-            playStationInternal(station, addCurrentToHistory = true)
+            playStationInternal(station)
         }
     }
 
+    /** The station before this one, wherever it was started (Home, search, favorites, car). */
     fun playPreviousStation() {
-        val previousStation = playbackHistory.removeLastOrNull() ?: return
-        playStationInternal(previousStation, addCurrentToHistory = false)
+        val station = playerManager.playPreviousStation() ?: return
+        viewModelScope.launch { recentRepository.addRecentStation(station) }
     }
 
     fun playRandomStation() {
@@ -274,30 +273,13 @@ class HomeViewModel @Inject constructor(
         } else {
             pool.random()
         }
-        playStationInternal(station, addCurrentToHistory = true)
+        playStationInternal(station)
     }
 
-    private fun playStationInternal(
-        station: Station,
-        addCurrentToHistory: Boolean,
-    ) {
+    private fun playStationInternal(station: Station) {
         viewModelScope.launch {
-            if (addCurrentToHistory) {
-                rememberCurrentStationForBackNavigation(nextStation = station)
-            }
             recentRepository.addRecentStation(station)
             playerManager.playStation(station)
-        }
-    }
-
-    private fun rememberCurrentStationForBackNavigation(nextStation: Station) {
-        val currentStation = playerState.value.currentStation ?: return
-        if (currentStation.uuid == nextStation.uuid) return
-        if (playbackHistory.lastOrNull()?.uuid == currentStation.uuid) return
-
-        playbackHistory.addLast(currentStation)
-        while (playbackHistory.size > maxPlaybackHistorySize) {
-            playbackHistory.removeFirst()
         }
     }
 

@@ -8,6 +8,7 @@ import android.util.Log
 import com.google.android.gms.cast.MediaInfo
 import com.google.android.gms.cast.MediaLoadRequestData
 import com.google.android.gms.cast.MediaMetadata
+import com.google.android.gms.cast.MediaStatus
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
@@ -44,6 +45,8 @@ class CastManager @Inject constructor(
     private var didStartObservingPlayerState = false
     private val loadTracker = CastLoadTracker()
     private var attachedRemoteMediaClient: RemoteMediaClient? = null
+    // Paused by the user on the receiver: a connection that comes back must not start it.
+    private var isRemotePaused = false
     private val _isCasting = MutableStateFlow(false)
     /**
      * True while a Cast session is connected and the receiver accepted the current station.
@@ -71,6 +74,7 @@ class CastManager @Inject constructor(
 
         override fun onSessionStarted(session: CastSession, sessionId: String) {
             loadTracker.reset()
+            isRemotePaused = false
             attachRemoteMediaClient(session.remoteMediaClient)
             loadCurrentStationIntoSession(session)
         }
@@ -86,8 +90,13 @@ class CastManager @Inject constructor(
                 return
             }
             loadTracker.reset()
+            // Updates isRemotePaused if the television already reports what it does now.
             attachRemoteMediaClient(session.remoteMediaClient)
-            loadCurrentStationIntoSession(session)
+            loadCurrentStationIntoSession(
+                session,
+                autoplay = !isRemotePaused ||
+                    radioPlayerManager.playerState.value.let { it.isPlaying || it.isLoading || it.isBuffering },
+            )
         }
 
         override fun onSessionResumeFailed(session: CastSession, error: Int) = Unit
@@ -101,8 +110,29 @@ class CastManager @Inject constructor(
         override fun onSessionEnded(session: CastSession, error: Int) {
             loadTracker.reset()
             loadTracker.forgetLocalPause()
+            isRemotePaused = false
             detachRemoteMediaClient()
         }
+    }
+
+    /** Widget, tile and shortcuts reach the receiver through this. */
+    private val remoteOutput = object : RadioPlayerManager.RemoteOutput {
+        override fun resume(station: Station): Boolean {
+            val client = attachedRemoteMediaClient ?: return false
+            // The app was swiped away while the television went on: here nothing is shown any
+            // more, so going on only there would look like a dead tap.
+            val isShown = radioPlayerManager.playerState.value.currentStation?.uuid == station.uuid
+            if (!isShown || !loadTracker.isLoaded(station.uuid) || hasStopped(client)) {
+                // Stopped here or on the television itself: starting it here loads it there again.
+                loadTracker.forgetLoaded()
+                publishRemotePlaying()
+                return false
+            }
+            if (!_isRemotePlaying.value) client.play()
+            return true
+        }
+
+        override fun togglePlayback() = this@CastManager.togglePlayback()
     }
 
     fun initialize() {
@@ -112,6 +142,7 @@ class CastManager @Inject constructor(
 
         castContext = sharedCastContext
         radioPlayerManager.setExternalSessionEnder(::endSessionForAlarm)
+        radioPlayerManager.setRemoteOutput(remoteOutput)
         attachRemoteMediaClient(sharedCastContext.sessionManager.currentCastSession?.remoteMediaClient)
         if (!didRegisterListener) {
             sharedCastContext.sessionManager.addSessionManagerListener(
@@ -136,6 +167,7 @@ class CastManager @Inject constructor(
     fun release() {
         scope.cancel()
         radioPlayerManager.setExternalSessionEnder(null)
+        radioPlayerManager.setRemoteOutput(null)
         castContext?.sessionManager?.let { sm ->
             if (didRegisterListener) {
                 runCatching { sm.removeSessionManagerListener(sessionListener, CastSession::class.java) }
@@ -149,6 +181,7 @@ class CastManager @Inject constructor(
     private fun observePlayerState() {
         scope.launch {
             radioPlayerManager.playerState.collectLatest { playerState ->
+                publishRemotePlaying()
                 if (playerState.isPlaying) loadTracker.forgetLocalPause()
                 val session = castContext?.sessionManager?.currentCastSession ?: return@collectLatest
                 loadStationIntoSessionIfNeeded(session, playerState)
@@ -156,9 +189,15 @@ class CastManager @Inject constructor(
         }
     }
 
-    private fun loadCurrentStationIntoSession(session: CastSession) {
+    private fun loadCurrentStationIntoSession(session: CastSession, autoplay: Boolean = true) {
         // Also during an alarm: connecting now is the user's own choice.
-        loadStationIntoSessionIfNeeded(session, radioPlayerManager.playerState.value, force = true, alarmActive = false)
+        loadStationIntoSessionIfNeeded(
+            session,
+            radioPlayerManager.playerState.value,
+            force = true,
+            alarmActive = false,
+            autoplay = autoplay,
+        )
     }
 
     private fun loadStationIntoSessionIfNeeded(
@@ -166,6 +205,7 @@ class CastManager @Inject constructor(
         playerState: PlayerState,
         force: Boolean = false,
         alarmActive: Boolean = radioPlayerManager.isAlarmActive,
+        autoplay: Boolean = true,
     ) {
         val station = playerState.currentStation ?: return
         val shouldLoad = loadTracker.shouldLoad(
@@ -186,7 +226,7 @@ class CastManager @Inject constructor(
             remoteMediaClient.load(
                 MediaLoadRequestData.Builder()
                     .setMediaInfo(mediaInfo)
-                    .setAutoplay(true)
+                    .setAutoplay(autoplay)
                     .build(),
             )
         } catch (e: RuntimeException) {
@@ -261,9 +301,19 @@ class CastManager @Inject constructor(
 
     fun togglePlayback() {
         val remoteMediaClient = attachedRemoteMediaClient ?: return
+        if (hasStopped(remoteMediaClient)) {
+            // Stopped on the television itself: nothing there to go on with, load it again.
+            if (loadTracker.isLoading) return
+            loadTracker.forgetLoaded()
+            castContext?.sessionManager?.currentCastSession?.let { loadCurrentStationIntoSession(it) }
+            return
+        }
         remoteMediaClient.togglePlayback()
         updateRemotePlaybackState(remoteMediaClient)
     }
+
+    private fun hasStopped(client: RemoteMediaClient): Boolean =
+        !client.hasMediaSession() || client.playerState == MediaStatus.PLAYER_STATE_IDLE
 
     fun stopCasting() {
         attachedRemoteMediaClient?.stop()
@@ -274,7 +324,10 @@ class CastManager @Inject constructor(
         radioPlayerManager.stop()
     }
 
-    /** The radio alarm rings on the phone: end the session, but leave the phone's radio alone. */
+    /**
+     * The radio alarm or connected headphones want the sound on the phone: end the session, but
+     * leave the phone's radio alone.
+     */
     private fun endSessionForAlarm() {
         val sessionManager = castContext?.sessionManager ?: return
         // Detached first, so a load result still on its way can't pause the phone.
@@ -286,7 +339,13 @@ class CastManager @Inject constructor(
 
     private fun attachRemoteMediaClient(remoteMediaClient: RemoteMediaClient?) {
         radioPlayerManager.setExternalPlaybackStopper(
-            remoteMediaClient?.let { client -> { client.stop() } },
+            remoteMediaClient?.let { client ->
+                {
+                    client.stop()
+                    loadTracker.onStopRequested()
+                    publishRemotePlaying()
+                }
+            },
         )
         if (attachedRemoteMediaClient === remoteMediaClient) {
             updateRemotePlaybackState(remoteMediaClient)
@@ -302,6 +361,14 @@ class CastManager @Inject constructor(
 
     private fun publishCastingState() {
         _isCasting.value = attachedRemoteMediaClient != null && !loadTracker.lastLoadFailed
+        publishRemotePlaying()
+    }
+
+    /** Only once the receiver has the current station; until then the phone plays it. */
+    private fun publishRemotePlaying() {
+        val current = radioPlayerManager.playerState.value.currentStation?.uuid
+        val onReceiver = attachedRemoteMediaClient != null && current != null && loadTracker.isLoaded(current)
+        radioPlayerManager.setRemotePlaying(if (onReceiver) _isRemotePlaying.value else null)
     }
 
     private fun detachRemoteMediaClient() {
@@ -310,10 +377,13 @@ class CastManager @Inject constructor(
         attachedRemoteMediaClient = null
         _isCasting.value = false
         _isRemotePlaying.value = false
+        publishRemotePlaying()
     }
 
     private fun updateRemotePlaybackState(remoteMediaClient: RemoteMediaClient?) {
         _isRemotePlaying.value = remoteMediaClient?.isPlaying == true || remoteMediaClient?.isBuffering == true
+        if (remoteMediaClient?.hasMediaSession() == true) isRemotePaused = remoteMediaClient.isPaused
+        publishRemotePlaying()
     }
 
     private companion object {

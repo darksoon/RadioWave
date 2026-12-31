@@ -38,18 +38,21 @@ object PlaybackServiceIntents {
     /**
      * Invisible activity (app module) that starts this service for shortcuts and the tile.
      * It runs in its own task that is gone as soon as it finishes — the service must not
-     * treat that as "app swiped away" (see [isTrampolineTask]).
+     * treat that as "app swiped away" (see [isSideTask]).
      */
     const val TRAMPOLINE_ACTIVITY_CLASS = "de.darksoon.radiowave.PlaybackTrampolineActivity"
 
+    /** Full-screen radio alarm (app module). Also a task of its own, excluded from recents. */
+    const val ALARM_ACTIVITY_CLASS = "de.darksoon.radiowave.AlarmRingingActivity"
+
     /**
-     * True when a removed task was only the playback trampoline. Its task is excluded from
-     * recents, so finishing it removes the task and Android calls onTaskRemoved() — which
-     * the playback service otherwise answers with stop() ("swiped away"), killing the
-     * playback the trampoline just started.
+     * True when a removed task was only the playback trampoline or the full-screen alarm. These
+     * tasks are excluded from recents, so Android removes them by itself (finished, or left for
+     * another app) and calls onTaskRemoved() — which the playback service otherwise answers with
+     * stop() ("swiped away"), killing the playback just started or silencing the alarm.
      */
-    fun isTrampolineTask(rootIntent: Intent?): Boolean =
-        rootIntent?.component?.className == TRAMPOLINE_ACTIVITY_CLASS
+    fun isSideTask(rootIntent: Intent?): Boolean =
+        rootIntent?.component?.className.let { it == TRAMPOLINE_ACTIVITY_CLASS || it == ALARM_ACTIVITY_CLASS }
 
     /** Radio alarm fired (AlarmManager.setAlarmClock, see [AlarmScheduler]). */
     const val ACTION_ALARM = "de.darksoon.radiowave.action.ALARM"

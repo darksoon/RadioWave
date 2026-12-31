@@ -43,6 +43,10 @@ object AlarmSpeakerRoute {
     @Volatile
     private var mediaId: String? = null
 
+    /** The same station by its id in the app; the radio's own media items carry no media id. */
+    @Volatile
+    private var stationUuid: String? = null
+
     @Volatile
     private var appContext: Context? = null
 
@@ -56,7 +60,8 @@ object AlarmSpeakerRoute {
     val isActive: Boolean get() = appContext != null
 
     /** Returns true when the speaker preference was set on [player]. Main thread. */
-    fun apply(context: Context, player: Player?): Boolean {
+    fun apply(context: Context, player: Player?, stationUuid: String? = null): Boolean {
+        this.stationUuid = stationUuid
         followsMedia = false
         pickOutput = ::builtInSpeaker
         return prefer(context, player)
@@ -67,7 +72,8 @@ object AlarmSpeakerRoute {
      * would play it on the speaker as well as on the headphones. Asks for the headphones or
      * Bluetooth device alone, like the media sound before. False when none is connected.
      */
-    fun followMedia(context: Context, player: Player?): Boolean {
+    fun followMedia(context: Context, player: Player?, stationUuid: String? = null): Boolean {
+        this.stationUuid = stationUuid
         followsMedia = true
         pickOutput = ::externalMediaOutput
         return prefer(context, player)
@@ -97,6 +103,11 @@ object AlarmSpeakerRoute {
             .getOrDefault(false)
     }
 
+    /** The radio starts [uuid]: another station than the alarm's ends the preference. */
+    fun onStationStarting(uuid: String) {
+        if (stationUuid != null && stationUuid != uuid) release()
+    }
+
     /** A new player replaced the old one: keep the speaker preference while it is wanted. */
     fun onPlayerCreated(player: Player) {
         val context = appContext ?: return
@@ -108,6 +119,7 @@ object AlarmSpeakerRoute {
     fun release() {
         appContext = null
         mediaId = null
+        stationUuid = null
         followsMedia = false
         val current = route ?: return
         route = null
@@ -126,16 +138,14 @@ object AlarmSpeakerRoute {
         runCatching { old.player.removeListener(old.listener) }
     }
 
-    /** Ends the preference when the radio is paused/stopped or another station starts. */
+    /**
+     * Ends the preference when the radio is paused or another station starts. Not when the player
+     * goes idle: reconnecting stops it for a moment as well, with the same station following.
+     * A real stop calls [release].
+     */
     private fun endListener() = object : Player.Listener {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (!playWhenReady) release()
-        }
-
-        override fun onPlaybackStateChanged(playbackState: Int) {
-            // stop() keeps playWhenReady; an error (failover, retry) does not end the alarm.
-            val player = route?.player ?: return
-            if (playbackState == Player.STATE_IDLE && player.playerError == null) release()
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {

@@ -168,16 +168,19 @@ internal class RadioAlarmRequests(
         // Muted from last night: an alarm must be audible.
         if (playerController.playerState.value.isMuted) playerController.toggleMute()
         // Not in the car: its sound system plays media, and the car keeps the app allowed to.
-        val alarmSound = AlarmSound.isNeeded && !isAutomotiveSession()
+        val speaker = settings.alarmSpeaker && !isAutomotiveSession()
+        // Over the speaker with headphones connected: only the headphones' media volume could be
+        // set, the speaker's own may be 0. The alarm volume counts for the speaker as well.
+        val alarmSound = !isAutomotiveSession() &&
+            (AlarmSound.isNeeded || (speaker && AlarmVolumeStore.isOnExternalOutput(service)))
         ensureAudible(settings.alarmVolumePercent, alarmSound)
 
         val current = playerController.playerState.value
-        val speaker = settings.alarmSpeaker && !isAutomotiveSession()
         val keepsStation = AlarmWakeRules.canWakeWithRunningStation(current)
         var hasStation = true
         val playing = if (keepsStation) {
             // Fell asleep with the radio (sleep timer, muted): keep the station, just wake up.
-            if (alarmSound) current.currentStation?.let { playerController.enterAlarmSound(it.uuid) }
+            if (alarmSound) current.currentStation?.let { playerController.enterAlarmSound(it.uuid, force = true) }
             playerController.sessionPlayer()?.volume = 1f
             true
         } else {
@@ -195,7 +198,7 @@ internal class RadioAlarmRequests(
                 settings.alarmSnoozeMinutes,
                 playerController.playerState.value.currentStation?.name,
             )
-            watchPlaying(settings.alarmSnoozeMinutes)
+            watchPlaying(settings.alarmSnoozeMinutes) { route(speaker, alarmSound) }
             if (settings.alarmRampUp && !keepsStation) fadeIn()
             return
         }
@@ -211,9 +214,10 @@ internal class RadioAlarmRequests(
 
     private fun route(speaker: Boolean, alarmSound: Boolean) {
         val player = playerController.sessionPlayer()
+        val uuid = playerController.playerState.value.currentStation?.uuid
         when {
-            speaker -> AlarmSpeakerRoute.apply(service, player)
-            alarmSound -> AlarmSpeakerRoute.followMedia(service, player)
+            speaker -> AlarmSpeakerRoute.apply(service, player, uuid)
+            alarmSound -> AlarmSpeakerRoute.followMedia(service, player, uuid)
         }
     }
 
@@ -223,7 +227,7 @@ internal class RadioAlarmRequests(
         speaker: Boolean,
         alarmSound: Boolean,
     ): Boolean {
-        if (alarmSound) playerController.enterAlarmSound(station.uuid)
+        if (alarmSound) playerController.enterAlarmSound(station.uuid, force = true)
         try {
             radioPlayerManager.playStation(station, automotiveMode = isAutomotiveSession())
         } catch (e: Exception) {
@@ -265,20 +269,46 @@ internal class RadioAlarmRequests(
      * see [AlarmStreamWatch]: radio stopped by the user ends the alarm (volume back unless
      * changed), a stream that breaks off in the first minutes rings the fallback tone.
      */
-    private fun watchPlaying(snoozeMinutes: Int) {
+    private fun watchPlaying(snoozeMinutes: Int, routeAgain: () -> Unit) {
         stopPlayingWatch(endAlarm = false)
         val job = scope.launch {
-            val verdict = withTimeoutOrNull(AlarmNotices.PLAYING_NOTICE_MS) { watchStream() }
+            val verdict = withTimeoutOrNull(AlarmNotices.PLAYING_NOTICE_MS) { watchStream(routeAgain) }
             playingWatch = null
             if (verdict == AlarmStreamWatch.Verdict.RING_TONE) ringAfterStreamLost(snoozeMinutes) else endPlayingAlarm()
         }
         playingWatch = job
     }
 
-    private suspend fun watchStream(): AlarmStreamWatch.Verdict {
-        val tracker = AlarmStreamWatch.Tracker(SystemClock.elapsedRealtime())
+    private suspend fun watchStream(routeAgain: () -> Unit): AlarmStreamWatch.Verdict {
+        var tracker = AlarmStreamWatch.Tracker(SystemClock.elapsedRealtime())
+        val stationUuid = playerController.playerState.value.currentStation?.uuid
+        // The tone service sets the mark a moment later, so its absence only counts afterwards.
+        var wasMarked = false
+        var wasInCall = false
         while (true) {
+            // "Snooze" / "Off" / the swipe ended it: what the radio does now is no alarm any more.
+            if (AlarmNotices.isPlaying(service)) {
+                wasMarked = true
+            } else if (wasMarked) {
+                return AlarmStreamWatch.Verdict.END_ALARM
+            }
+            if (AlarmCalls.isCallActive(service)) {
+                // The radio is only held for the call and goes on afterwards, still as the alarm.
+                tracker = AlarmStreamWatch.Tracker(SystemClock.elapsedRealtime())
+                wasInCall = true
+                delay(AlarmStreamWatch.POLL_MS)
+                continue
+            }
             val state = playerController.playerState.value
+            // Another station was picked: awake.
+            if (state.currentStation != null && state.currentStation?.uuid != stationUuid) {
+                return AlarmStreamWatch.Verdict.END_ALARM
+            }
+            if (wasInCall && state.isPlaying) {
+                // The pause for the call gave the speaker back.
+                wasInCall = false
+                routeAgain()
+            }
             val health = AlarmStreamWatch.health(state.isPlaying, state.isLoading, state.isBuffering, state.error != null)
             val verdict = tracker.update(health, SystemClock.elapsedRealtime())
             if (verdict != AlarmStreamWatch.Verdict.CONTINUE) return verdict

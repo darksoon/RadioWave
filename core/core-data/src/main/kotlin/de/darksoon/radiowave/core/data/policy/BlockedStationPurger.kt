@@ -3,26 +3,32 @@
 package de.darksoon.radiowave.core.data.policy
 
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
+import de.darksoon.radiowave.core.data.mapper.toDomain
+import de.darksoon.radiowave.core.database.dao.CustomStationDao
 import de.darksoon.radiowave.core.database.dao.FavoriteDao
 import de.darksoon.radiowave.core.database.dao.ListeningStatsDao
 import de.darksoon.radiowave.core.database.dao.RecentDao
 import de.darksoon.radiowave.core.database.dao.SongHistoryDao
 import de.darksoon.radiowave.core.database.dao.StationDao
+import de.darksoon.radiowave.core.database.entity.FavoriteEntity
+import de.darksoon.radiowave.core.database.entity.RecentEntity
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.model.StationShortcutIds
 import android.content.Context
 import androidx.core.content.pm.ShortcutManagerCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Removes [StationDirectoryBlocklist.blockedUuids] entries from data that reached
- * users' devices BEFORE the blocklist existed: the cached `stations` table,
- * favorites, listening history, song history and listening statistics. Read-path filtering keeps unknown future
- * entries out of the UI; this purge closes the gap for known ones that are
- * already stored locally. Runs on every app start — cheap deletes by UUID.
+ * Removes blocked stations from data that reached users' devices BEFORE the blocklist
+ * existed (or before it grew). By [StationDirectoryBlocklist.blockedUuids]: the cached
+ * `stations` table, favorites, listening history, song history and listening statistics.
+ * By the full rule as well, because these rows carry name, addresses and country and never
+ * pass the directory read paths again: favorites, listening history and the user's own
+ * stations. Runs on every app start — cheap deletes by UUID and three short lists.
  */
 @Singleton
 class BlockedStationPurger @Inject constructor(
@@ -30,6 +36,7 @@ class BlockedStationPurger @Inject constructor(
     private val stationDao: StationDao,
     private val favoriteDao: FavoriteDao,
     private val recentDao: RecentDao,
+    private val customStationDao: CustomStationDao,
     private val songHistoryDao: SongHistoryDao,
     private val listeningStatsDao: ListeningStatsDao,
     private val settingsRepository: SettingsRepository,
@@ -47,9 +54,56 @@ class BlockedStationPurger @Inject constructor(
                 android.util.Log.w("RadioWave", "Blocked-station purge failed: ${it.message}")
             }
         }
+        purgeByRule("favorites") {
+            favoriteDao.getAllFavorites().first()
+                .filter { StationDirectoryBlocklist.isBlocked(it.asStation()) }
+                .forEach { favoriteDao.deleteByUuid(it.stationUuid) }
+        }
+        purgeByRule("recent stations") {
+            recentDao.getRecent(limit = Int.MAX_VALUE).first()
+                .filter { StationDirectoryBlocklist.isBlocked(it.asStation()) }
+                .forEach { recentDao.deleteByUuid(it.stationUuid) }
+        }
+        purgeByRule("own stations") {
+            customStationDao.getAllCustomStations().first()
+                .filter { StationDirectoryBlocklist.isBlocked(it.toDomain()) }
+                .forEach { customStationDao.deleteByUuid(it.uuid) }
+        }
         clearBlockedLastStation()
         disableBlockedShortcuts()
     }
+
+    /** One unreadable table must not keep the others from being checked. */
+    private suspend fun purgeByRule(what: String, purge: suspend () -> Unit) {
+        try {
+            purge()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.w("RadioWave", "Blocked-station check of $what failed: ${error.message}")
+        }
+    }
+
+    // Only what the rule looks at, unchanged: no name clean-up.
+    private fun FavoriteEntity.asStation() = Station(
+        uuid = stationUuid,
+        name = stationName,
+        streamUrl = streamUrl,
+        homepageUrl = homepageUrl,
+        faviconUrl = faviconUrl,
+        country = country,
+        countryCode = countryCode,
+    )
+
+    private fun RecentEntity.asStation() = Station(
+        uuid = stationUuid,
+        name = stationName,
+        streamUrl = streamUrl,
+        homepageUrl = homepageUrl,
+        faviconUrl = faviconUrl,
+        country = country,
+        countryCode = countryCode,
+    )
 
     /**
      * Home-screen shortcuts (pinned or dynamic) carry their own copy of the station, so a

@@ -92,6 +92,16 @@ class AlarmSoundTest {
         controller.release()
     }
 
+    @Test fun `older versions use the alarm sound when it is asked for`() = runTest {
+        AlarmSound.neededForTest = false
+        controller.enterAlarmSound(alarmStation.uuid, force = true)
+        controller.playStation(alarmStation)
+        assertEquals(C.USAGE_ALARM, usage())
+        controller.stop()
+        assertEquals(C.USAGE_MEDIA, usage())
+        controller.release()
+    }
+
     @Test fun `off or snooze ends the alarm sound, the next start is media`() = runTest {
         alarmPlays()
         controller.stop()

@@ -5,6 +5,7 @@ package de.darksoon.radiowave.feature.settings
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -15,7 +16,6 @@ import de.darksoon.radiowave.core.data.repository.AppSettingsState
 import de.darksoon.radiowave.core.data.repository.CoverArtRepository
 import de.darksoon.radiowave.core.data.repository.CustomStationRepository
 import de.darksoon.radiowave.core.data.repository.FavoriteRepository
-import de.darksoon.radiowave.core.data.repository.FavoritesBackup
 import de.darksoon.radiowave.core.data.repository.OfflineFirstStationRepository
 import de.darksoon.radiowave.core.data.repository.RecentRepository
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
@@ -33,6 +33,7 @@ import java.io.StringReader
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -49,6 +50,15 @@ data class PlaylistImportResult(
     /** Subset of [skipped] rejected by the content-policy blocklist. */
     val blocked: Int = 0,
 )
+
+/** Outcome of writing a favorites backup. */
+enum class FavoritesExportResult {
+    SAVED,
+
+    /** Everything but the saved songs: their list can't be read. */
+    SAVED_WITHOUT_SONGS,
+    FAILED,
+}
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
@@ -166,14 +176,27 @@ class SettingsViewModel @Inject constructor(
     }
 
     /**
-     * Serializes the current favorites to JSON and hands it to [onResult] — the caller (the
-     * Composable) is responsible for writing it to the SAF `Uri` it obtained from the
-     * `CreateDocument` picker, since that's a `ContentResolver`/`Context` concern.
+     * Writes a backup of the favorites to [uri], the file the user just created. Finished even
+     * when the screen is rotated or left meanwhile: an empty file would pass for a backup.
      */
-    fun exportFavorites(onResult: (FavoritesBackup) -> Unit) {
+    fun exportFavorites(uri: Uri, onResult: (FavoritesExportResult) -> Unit) {
         viewModelScope.launch {
-            onResult(favoriteRepository.exportFavorites())
+            withContext(NonCancellable) { onResult(writeFavorites(uri)) }
         }
+    }
+
+    private suspend fun writeFavorites(uri: Uri): FavoritesExportResult = try {
+        val backup = favoriteRepository.exportFavorites()
+        withContext(Dispatchers.IO) {
+            // "wt": a longer file that is overwritten must not keep its old end.
+            context.contentResolver.openOutputStream(uri, "wt")?.use { stream ->
+                stream.write(backup.json.toByteArray(Charsets.UTF_8))
+            } ?: error("openOutputStream returned null")
+        }
+        if (backup.savedTracksMissing) FavoritesExportResult.SAVED_WITHOUT_SONGS else FavoritesExportResult.SAVED
+    } catch (e: Exception) {
+        Log.w("RadioWave", "Favorites could not be exported", e)
+        FavoritesExportResult.FAILED
     }
 
     /** Parses and merges [json] (read by the caller from the SAF `OpenDocument` result). */

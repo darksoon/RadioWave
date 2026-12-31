@@ -14,7 +14,7 @@ class PodcastDownloadSettingsUi(
     val usedBytes: Long?,
     val downloadedEpisodes: Int,
     val setAllowMobileData: (Boolean) -> Unit,
-    val deleteAll: (onDone: () -> Unit) -> Unit,
+    val deleteAll: (onDone: (Boolean) -> Unit) -> Unit,
     /** "Podcast suggestions" (Settings → Privacy & data). */
     val suggestionsEnabled: Boolean,
     val setSuggestionsEnabled: (Boolean) -> Unit,

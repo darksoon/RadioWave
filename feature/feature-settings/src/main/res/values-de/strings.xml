@@ -25,6 +25,7 @@
     <string name="settings_unknown">unbekannt</string>
     <string name="settings_back">Zurück</string>
     <string name="settings_open">Öffnen</string>
+    <string name="settings_link_no_app">Keine App oder kein Browser kann den Link öffnen.</string>
     <string name="settings_ask_after_crash_title">Nach Abstürzen fragen</string>
     <string name="settings_ask_after_crash_subtitle">Wurde RadioWave unerwartet beendet, fragt die App beim nächsten Start, ob du einen Bericht senden möchtest. Ohne dein Tippen wird nichts gesendet. Aus: Es werden keine Berichte gespeichert, vorhandene werden gelöscht.</string>
     <string name="settings_report_problem_title">Problem melden</string>
@@ -167,6 +168,7 @@
     <string name="settings_podcast_downloads_delete_all_title">Alle Podcast-Downloads löschen?</string>
     <string name="settings_podcast_downloads_delete_all_body">Alle heruntergeladenen Folgen werden vom Gerät entfernt und laufende Downloads abgebrochen. Abos und Hörfortschritt bleiben erhalten.</string>
     <string name="settings_podcast_downloads_deleted">Podcast-Downloads gelöscht.</string>
+    <string name="settings_podcast_downloads_delete_failed">Nicht alle Podcast-Downloads konnten gelöscht werden. Bitte versuche es noch einmal.</string>
     <string name="settings_version_label">Version</string>
     <string name="settings_github_repository_title">GitHub-Repository</string>
     <string name="settings_github_repository_value">darksoon/RadioWave</string>

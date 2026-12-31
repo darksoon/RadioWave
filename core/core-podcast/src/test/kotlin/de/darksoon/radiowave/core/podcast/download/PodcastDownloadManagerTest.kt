@@ -166,11 +166,23 @@ class PodcastDownloadManagerTest {
         assertEquals(120L, storage.usedBytes)
         assertEquals(1, storage.downloadedEpisodes)
 
-        manager.deleteAll()
+        assertTrue(manager.deleteAll())
 
         assertTrue(dao.getDownloads().isEmpty())
         assertEquals(0L, files.usedBytes())
         assertEquals(WorkInfo.State.CANCELLED, work(b)!!.state)
+    }
+
+    @Test fun `delete all removes the files even when the database refuses`() = runTest {
+        val (a) = addEpisodes("a")
+        File(files.directory, "$a.mp3").writeBytes(ByteArray(100))
+        dao.upsertDownload(EpisodeDownloadEntity(a, DownloadStatus.COMPLETED.name, 100, 100, "$a.mp3", "x", updatedAtMs = 1))
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER broken BEFORE DELETE ON episode_downloads BEGIN SELECT RAISE(ABORT, 'broken'); END",
+        )
+
+        assertFalse(manager.deleteAll())
+        assertEquals(0L, files.usedBytes())
     }
 
     @Test fun `auto download fetches only the newest new episode of podcasts that want it`() = runTest {

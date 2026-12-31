@@ -3,14 +3,19 @@
 package de.darksoon.radiowave.core.player
 
 import android.content.Context
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.AudioDeviceInfoBuilder
 import org.robolectric.shadows.ShadowAlarmManager
 
 @RunWith(RobolectricTestRunner::class)
@@ -62,6 +67,104 @@ class AlarmVolumeStoreTest {
         AlarmVolumeStore.apply(context, 50)
         AlarmVolumeStore.restore(context)
         assertEquals(1, volume())
+    }
+
+    /** Media plays on [type] now, whose own volume is [volume]. */
+    private fun output(type: Int, volume: Int) {
+        val device = AudioDeviceInfoBuilder.newBuilder().setType(type).build()
+        shadowOf(audio).setOutputDevices(listOf(device))
+        setVolume(volume)
+    }
+
+    private val headphones = AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+    private val speaker = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+
+    @Test fun `headphones gone while it rings, the speaker gets loud enough and its own volume back`() {
+        output(headphones, 2)
+        AlarmVolumeStore.apply(context, 50)
+        output(speaker, 0)
+        AlarmVolumeStore.onOutputChanged(context)
+        assertEquals(half(), volume())
+        AlarmVolumeStore.restore(context)
+        assertEquals(0, volume())
+
+        // The headphones are still at the alarm's level: given back once they are in use again.
+        output(headphones, half())
+        AlarmVolumeStore.onOutputChanged(context, ringing = false)
+        assertEquals(2, volume())
+        // Only once.
+        setVolume(half())
+        AlarmVolumeStore.onOutputChanged(context, ringing = false)
+        assertEquals(half(), volume())
+    }
+
+    @Test fun `headphones gone and back while it rings, both get their own volume back`() {
+        output(headphones, 2)
+        AlarmVolumeStore.apply(context, 50)
+        output(speaker, 1)
+        AlarmVolumeStore.onOutputChanged(context)
+        output(headphones, half())
+        AlarmVolumeStore.onOutputChanged(context)
+        AlarmVolumeStore.restore(context)
+        assertEquals(2, volume())
+        output(speaker, half())
+        AlarmVolumeStore.onOutputChanged(context, ringing = false)
+        assertEquals(1, volume())
+    }
+
+    @Test fun `headphones connected while it rings keep their volume`() {
+        output(speaker, 1)
+        AlarmVolumeStore.apply(context, 50)
+        output(headphones, 2)
+        AlarmVolumeStore.onOutputChanged(context, disconnected = false)
+        assertEquals(2, volume())
+
+        // And gone again: the speaker rings at the alarm's level, not at that of the headphones.
+        output(speaker, 0)
+        AlarmVolumeStore.onOutputChanged(context)
+        assertEquals(half(), volume())
+        AlarmVolumeStore.restore(context)
+        assertEquals(0, volume())
+    }
+
+    @Test fun `headphones gone, a second Bluetooth device gets loud enough too`() {
+        output(headphones, 2)
+        AlarmVolumeStore.apply(context, 50)
+        output(AudioDeviceInfo.TYPE_BLE_SPEAKER, 0)
+        AlarmVolumeStore.onOutputChanged(context)
+        assertEquals(half(), volume())
+        AlarmVolumeStore.restore(context)
+        assertEquals(0, volume())
+    }
+
+    @Test fun `a leftover call entry of a Bluetooth device is not the output`() {
+        output(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, 1)
+        assertFalse(AlarmVolumeStore.isOnExternalOutput(context))
+        output(headphones, 1)
+        assertTrue(AlarmVolumeStore.isOnExternalOutput(context))
+    }
+
+    @Test fun `a new output that is loud enough, or no alarm, stays untouched`() {
+        setVolume(1)
+        AlarmVolumeStore.onOutputChanged(context)
+        assertEquals(1, volume())
+        output(headphones, 2)
+        AlarmVolumeStore.apply(context, 50)
+        output(speaker, max)
+        AlarmVolumeStore.onOutputChanged(context)
+        assertEquals(max, volume())
+        AlarmVolumeStore.restore(context)
+        assertEquals(max, volume())
+    }
+
+    @Test fun `alarm sound - headphones do not matter and a lowered volume stays`() {
+        output(headphones, 2)
+        audio.setStreamVolume(alarm, 1, 0)
+        AlarmVolumeStore.apply(context, 100, alarm)
+        audio.setStreamVolume(alarm, 2, 0)
+        output(speaker, 2)
+        AlarmVolumeStore.onOutputChanged(context)
+        assertEquals(2, alarmVolume())
     }
 
     @Test fun `restore without a record changes nothing`() {

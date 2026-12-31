@@ -54,14 +54,37 @@ internal class CastLoadTracker {
         if (!isLocalLoading) retryArmed = true
         if (alarmActive) return false
         if (force) return true
-        if (stationUuid == pendingStationUuid || stationUuid == loadedStationUuid) return false
+        if (stationUuid == pendingStationUuid) return false
+        // Another station on its way there would replace the loaded one.
+        if (stationUuid == loadedStationUuid && pendingStationUuid == null) return false
         if (stationUuid == failedStationUuid) return isLocalLoading && retryArmed
         return true
+    }
+
+    /** A station is on its way to the receiver. */
+    val isLoading: Boolean get() = pendingStationUuid != null
+
+    /** The receiver was told to stop; its answer may take a moment. */
+    private var stopRequested = false
+
+    fun onStopRequested() {
+        stopRequested = true
+    }
+
+    /** The receiver has exactly this station (it may be paused) and no other is on its way. */
+    fun isLoaded(stationUuid: String): Boolean =
+        !stopRequested && pendingStationUuid == null && loadedStationUuid == stationUuid
+
+    /** The receiver dropped the station (e.g. stopped there): the next start loads it again. */
+    fun forgetLoaded() {
+        loadedStationUuid = null
+        stopRequested = false
     }
 
     /** Returns a token to hand back to [onLoadResult]; supersedes any load still in flight. */
     fun onLoadRequested(stationUuid: String): Long {
         pendingStationUuid = stationUuid
+        stopRequested = false
         retryArmed = false
         pendingToken = ++nextToken
         return pendingToken
@@ -94,6 +117,7 @@ internal class CastLoadTracker {
         loadedStationUuid = null
         failedStationUuid = null
         pendingStationUuid = null
+        stopRequested = false
         retryArmed = false
         lastLoadFailed = false
     }
