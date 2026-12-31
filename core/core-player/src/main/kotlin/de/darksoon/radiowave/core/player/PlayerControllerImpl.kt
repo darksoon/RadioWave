@@ -1127,9 +1127,11 @@ class PlayerControllerImpl @Inject constructor(
         if (selected && onQueueItemSelected?.invoke(item.mediaId) == true) return
         logDebug("Player left the current station, connecting it again")
         if (player.playWhenReady) {
-            restartStream(player, station)
+            // A stream the server ended: without the neighbours the next end is an ordinary lost
+            // stream with its delays and limits, instead of jumping back and forth at once.
+            restartStream(player, station, keepQueue = selected)
         } else {
-            createMediaItemOrNull(station)?.let { setStationItem(player, station, it, keepQueue = true) }
+            createMediaItemOrNull(station)?.let { setStationItem(player, station, it, keepQueue = selected) }
         }
     }
 
@@ -2241,8 +2243,8 @@ class PlayerControllerImpl @Inject constructor(
         manager.abandonAudioFocusRequest(audioFocusRequest(AlarmSound.inUse))
     }
 
-    override fun enterAlarmSound(stationUuid: String) {
-        if (!AlarmSound.isNeeded) return
+    override fun enterAlarmSound(stationUuid: String, force: Boolean) {
+        if (!AlarmSound.isNeeded && !force) return
         alarmSoundStationUuid = stationUuid
         isAlarmRinging = true
         isServiceStartedByAlarm = true
@@ -2649,7 +2651,7 @@ class PlayerControllerImpl @Inject constructor(
             override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
                 equalizerRouteMonitor.onRouteChanged()
                 if (addedDevices.any { it.isSink && isExternalOutputType(it.type) }) {
-                    updateAlarmVolumeForOutput(OUTPUT_ADDED_SETTLE_MS)
+                    updateAlarmVolumeForOutput(OUTPUT_ADDED_SETTLE_MS, disconnected = false)
                 }
             }
 
@@ -2691,7 +2693,9 @@ class PlayerControllerImpl @Inject constructor(
         // Headphones that run empty or switch off must not silence the alarm: it goes on over
         // the phone's speaker, whose own volume may be low.
         if (removedDevices.any { it.isSink && isExternalOutputType(it.type) }) {
-            updateAlarmVolumeForOutput(OUTPUT_SWITCH_SETTLE_MS)
+            updateAlarmVolumeForOutput(OUTPUT_SWITCH_SETTLE_MS, disconnected = true)
+            // Some devices take longer to move the sound.
+            updateAlarmVolumeForOutput(OUTPUT_ADDED_SETTLE_MS, disconnected = true)
         }
         val player = exoPlayer ?: return
         val wasPlaying = player.playWhenReady || player.isPlaying
@@ -2708,10 +2712,10 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     /** Android keeps a volume per output: see [AlarmVolumeStore.onOutputChanged]. */
-    private fun updateAlarmVolumeForOutput(settleMs: Long) {
+    private fun updateAlarmVolumeForOutput(settleMs: Long, disconnected: Boolean) {
         controllerScope.launch {
             delay(settleMs)
-            AlarmVolumeStore.onOutputChanged(context, ringing = isAlarmActive)
+            AlarmVolumeStore.onOutputChanged(context, ringing = isAlarmActive, disconnected = disconnected)
         }
     }
 

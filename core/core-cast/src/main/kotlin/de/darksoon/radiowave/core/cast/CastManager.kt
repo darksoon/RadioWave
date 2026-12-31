@@ -94,7 +94,8 @@ class CastManager @Inject constructor(
             attachRemoteMediaClient(session.remoteMediaClient)
             loadCurrentStationIntoSession(
                 session,
-                autoplay = radioPlayerManager.playerState.value.isPlaying || !isRemotePaused,
+                autoplay = !isRemotePaused ||
+                    radioPlayerManager.playerState.value.let { it.isPlaying || it.isLoading || it.isBuffering },
             )
         }
 

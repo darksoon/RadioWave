@@ -50,9 +50,10 @@ interface PlayerController {
 
     /**
      * The radio alarm wakes with [stationUuid]: until [onAlarmOver] that station plays as an
-     * alarm sound, see [AlarmSound]. Call before its start.
+     * alarm sound, see [AlarmSound]. Call before its start. Only where Android needs that, or
+     * with [force].
      */
-    fun enterAlarmSound(stationUuid: String) = Unit
+    fun enterAlarmSound(stationUuid: String, force: Boolean = false) = Unit
 
     /**
      * The radio alarm is about to start: until [onAlarmOver] the radio plays on when headphones

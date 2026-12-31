@@ -7,7 +7,9 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -114,10 +116,32 @@ class AlarmVolumeStoreTest {
         output(speaker, 1)
         AlarmVolumeStore.apply(context, 50)
         output(headphones, 2)
+        AlarmVolumeStore.onOutputChanged(context, disconnected = false)
+        assertEquals(2, volume())
+
+        // And gone again: the speaker rings at the alarm's level, not at that of the headphones.
+        output(speaker, 0)
         AlarmVolumeStore.onOutputChanged(context)
-        assertEquals(2, volume())
+        assertEquals(half(), volume())
         AlarmVolumeStore.restore(context)
-        assertEquals(2, volume())
+        assertEquals(0, volume())
+    }
+
+    @Test fun `headphones gone, a second Bluetooth device gets loud enough too`() {
+        output(headphones, 2)
+        AlarmVolumeStore.apply(context, 50)
+        output(AudioDeviceInfo.TYPE_BLE_SPEAKER, 0)
+        AlarmVolumeStore.onOutputChanged(context)
+        assertEquals(half(), volume())
+        AlarmVolumeStore.restore(context)
+        assertEquals(0, volume())
+    }
+
+    @Test fun `a leftover call entry of a Bluetooth device is not the output`() {
+        output(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, 1)
+        assertFalse(AlarmVolumeStore.isOnExternalOutput(context))
+        output(headphones, 1)
+        assertTrue(AlarmVolumeStore.isOnExternalOutput(context))
     }
 
     @Test fun `a new output that is loud enough, or no alarm, stays untouched`() {

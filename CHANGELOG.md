@@ -11,7 +11,8 @@ All notable changes to this project will be documented in this file.
 - Radio alarm: after “Wake over the speaker”, another station you start plays over your headphones again.
 - Radio alarm: speaker and headphones both get their own volume back after the alarm, also when the headphones were switched off meanwhile.
 - Radio alarm: a phone call no longer ends it, and what you listen to after “Off” or “Snooze” is no longer treated as the alarm.
-- Android Auto, steering wheel and headphones: next and previous also work with a station started on the phone and after a dead spot.
+- Radio alarm: “Wake over the speaker” is loud enough with headphones connected, even if the speaker's media volume is at zero.
+- Android Auto, steering wheel and next/previous keys of headphones: they also work with a station started on the phone and after a dead spot.
 - Android Auto and headphones: the lower stream quality for the car now only applies in the car.
 - Cast: play in the app works again after the TV was stopped with its own remote; a paused TV stays paused when the connection comes back; a station still on the TV starts again after RadioWave was swiped away.
 - Bluetooth autoplay: plays the last station when the chosen favorite was deleted, and plays on the connected device even while casting.

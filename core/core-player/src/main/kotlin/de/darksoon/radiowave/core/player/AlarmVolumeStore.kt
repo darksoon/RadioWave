@@ -28,6 +28,7 @@ object AlarmVolumeStore {
     private const val KEY_STREAM = "stream"
     private const val KEY_OUTPUT = "output"
     private const val KEY_PARKED = "parked"
+    private const val KEY_LEVEL = "level"
 
     /** [output]: the kind of device ([AudioDeviceInfo.getType]) the media volume belongs to. */
     private class Record(val stream: Int, val saved: AlarmVolume.Saved, val output: Int)
@@ -51,15 +52,17 @@ object AlarmVolumeStore {
             val saved = AlarmVolume.apply(current, audio.getStreamMaxVolume(stream), percent, pendingSaved)
             if (saved.applied != current) audio.setStreamVolume(stream, saved.applied, 0)
             save(context, Record(stream, saved, output))
+            prefs(context).edit().putInt(KEY_LEVEL, saved.applied).apply()
         }.onFailure { Log.w(LOG_TAG, "Could not set the alarm volume", it) }
     }
 
     /**
-     * The sound may have moved to another output (headphones gone or connected). While the alarm
-     * rings ([ringing]) the phone's speaker is raised to the alarm's level; headphones keep their
-     * own volume, nobody wants the alarm's in the ears. Otherwise only gives back what was parked.
+     * The sound may have moved to another output. While the alarm rings ([ringing]): after a
+     * device is gone ([disconnected]) whatever plays now is raised to the alarm's level;
+     * headphones just connected keep their own volume, nobody wants the alarm's in the ears.
+     * Otherwise only gives back what was parked.
      */
-    fun onOutputChanged(context: Context, ringing: Boolean = true) {
+    fun onOutputChanged(context: Context, ringing: Boolean = true, disconnected: Boolean = true) {
         val audio = context.getSystemService(AudioManager::class.java) ?: return
         runCatching {
             val record = load(context)
@@ -70,15 +73,20 @@ object AlarmVolumeStore {
             // The alarm volume does not depend on the headphones.
             if (!ringing || record.stream != AudioManager.STREAM_MUSIC) return
             val output = currentOutput(context)
-            if (output == record.output) return
-            park(context, record)
-            val parked = takeParked(context, output)
             val current = audio.getStreamVolume(record.stream)
-            val level = record.saved.applied
+            val level = prefs(context).getInt(KEY_LEVEL, record.saved.applied)
+            if (output == record.output) {
+                // Before Android 13 the output is a guess: better too loud than an alarm unheard.
+                val isGuess = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+                if (!isGuess || !disconnected || current >= level) return
+            } else {
+                park(context, record)
+            }
+            val parked = takeParked(context, output)
             val saved = when {
                 // Back on an output the alarm had already set.
-                parked != null && current == parked.applied -> parked
-                output == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER && current < level -> {
+                parked != null && current == parked.applied && (!disconnected || current >= level) -> parked
+                disconnected && current < level -> {
                     audio.setStreamVolume(record.stream, level, 0)
                     AlarmVolume.Saved(previous = current, applied = level)
                 }
@@ -168,6 +176,10 @@ object AlarmVolumeStore {
     private fun parked(context: Context): Set<String> =
         prefs(context).getStringSet(KEY_PARKED, null).orEmpty()
 
+    /** Media plays on headphones, a Bluetooth device or the like now, not on the phone itself. */
+    fun isOnExternalOutput(context: Context): Boolean =
+        currentOutput(context) != AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+
     /** Kind of the device media plays on now; the speaker when Android does not say. */
     private fun currentOutput(context: Context): Int {
         val audio = context.getSystemService(AudioManager::class.java) ?: return AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
@@ -189,11 +201,14 @@ object AlarmVolumeStore {
         AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE,
         AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
         AudioDeviceInfo.TYPE_TELEPHONY,
+        // For calls only; often left over when headphones or a watch have gone.
+        AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
         AudioDeviceInfo.TYPE_REMOTE_SUBMIX,
     )
 
     private fun forget(context: Context) {
-        prefs(context).edit().remove(KEY_PREVIOUS).remove(KEY_APPLIED).remove(KEY_STREAM).remove(KEY_OUTPUT).apply()
+        prefs(context).edit().remove(KEY_PREVIOUS).remove(KEY_APPLIED).remove(KEY_STREAM).remove(KEY_OUTPUT)
+            .remove(KEY_LEVEL).apply()
     }
 
     private fun load(context: Context): Record? {
