@@ -120,16 +120,30 @@ interface PodcastDao {
     suspend fun upsertState(state: EpisodeStateEntity)
 
     /**
-     * Applies the result of [EpisodeMerger] in one transaction; returns the new row ids. Does
+     * A new subscription with its episodes, in one transaction: the stored validators must
+     * never outlive a cut-off write of the episodes (the next refresh would only get a 304).
+     * The podcastId of [episodes] is set here.
+     */
+    @Transaction
+    suspend fun insertPodcastWithEpisodes(podcast: PodcastEntity, episodes: List<EpisodeEntity>): Long {
+        val podcastId = insertPodcast(podcast)
+        if (episodes.isNotEmpty()) insertEpisodes(episodes.map { it.copy(podcastId = podcastId) })
+        return podcastId
+    }
+
+    /**
+     * Applies a refresh — feed fields with the validators, and the result of [EpisodeMerger] —
+     * in one transaction, see [insertPodcastWithEpisodes]; returns the new row ids. Does
      * nothing when the podcast was unfollowed meanwhile (its episodes would have no owner).
      */
     @Transaction
-    suspend fun applyEpisodeMerge(
-        podcastId: Long,
+    suspend fun applyRefresh(
+        fields: PodcastFeedFields,
         inserts: List<EpisodeEntity>,
         updates: List<EpisodeEntity>,
     ): List<Long> {
-        if (getPodcast(podcastId) == null) return emptyList()
+        if (getPodcast(fields.id) == null) return emptyList()
+        updateFeedFields(fields)
         if (updates.isNotEmpty()) updateEpisodes(updates)
         if (inserts.isEmpty()) return emptyList()
         return insertEpisodes(inserts).filter { it > 0L }

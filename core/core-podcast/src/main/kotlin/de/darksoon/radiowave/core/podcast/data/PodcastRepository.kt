@@ -193,7 +193,7 @@ class PodcastRepository(
         dao.getPodcastByFeedUrl(storedUrl)?.let { return SubscribeResult.AlreadySubscribed(it.id) }
         val now = clock()
         val podcastId = try {
-            dao.insertPodcast(
+            dao.insertPodcastWithEpisodes(
                 PodcastEntity(
                     feedUrl = storedUrl,
                     title = feed.title,
@@ -206,12 +206,12 @@ class PodcastRepository(
                     lastRefreshedAtMs = now,
                     subscribedAtMs = now,
                 ),
+                episodes = EpisodeMerger.merge(podcastId = 0L, existing = emptyList(), parsed = feed.episodes).inserts,
             )
         } catch (e: SQLiteConstraintException) {
             return dao.getPodcastByFeedUrl(storedUrl)?.let { SubscribeResult.AlreadySubscribed(it.id) }
                 ?: SubscribeResult.Failed(FeedError.HTTP)
         }
-        storeEpisodes(podcastId, feed)
         return SubscribeResult.Subscribed(podcastId)
     }
 
@@ -257,7 +257,8 @@ class PodcastRepository(
             }
             is FeedFetchResult.Success -> {
                 val feed = parse(result) ?: return FeedError.NOT_A_FEED
-                dao.updateFeedFields(
+                val merge = EpisodeMerger.merge(podcastId, dao.getEpisodeEntities(podcastId), feed.episodes)
+                val newIds = dao.applyRefresh(
                     podcast.feedFields().copy(
                         feedUrl = movedUrl(podcast, result.permanentlyMoved, result.finalUrl, feed.newFeedUrl),
                         title = feed.title,
@@ -269,8 +270,9 @@ class PodcastRepository(
                         lastModified = result.lastModified,
                         lastRefreshedAtMs = now,
                     ),
+                    inserts = merge.inserts,
+                    updates = merge.updates,
                 )
-                val newIds = storeEpisodes(podcastId, feed)
                 // Unfollowed while the feed was loading.
                 if (dao.getPodcast(podcastId) == null) return null
                 notifyNewEpisodes(podcastId, newIds)
@@ -298,13 +300,6 @@ class PodcastRepository(
         } catch (e: FeedParseException) {
             null
         }
-    }
-
-    /** Returns the ids of episodes that were not stored before. */
-    private suspend fun storeEpisodes(podcastId: Long, feed: ParsedFeed): List<Long> {
-        val existing = dao.getEpisodeEntities(podcastId)
-        val merge = EpisodeMerger.merge(podcastId, existing, feed.episodes)
-        return dao.applyEpisodeMerge(podcastId, inserts = merge.inserts, updates = merge.updates)
     }
 
     private suspend fun notifyNewEpisodes(podcastId: Long, episodeIds: List<Long>) {

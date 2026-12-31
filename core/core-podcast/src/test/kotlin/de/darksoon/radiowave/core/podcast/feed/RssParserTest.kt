@@ -122,6 +122,35 @@ class RssParserTest {
         assertNull(RssParser.resolveUrl("", null))
     }
 
+    @Test fun `resolveUrl escapes what real feeds leave unescaped`() {
+        assertEquals("https://a.example/x.mp3?t=a%7Cb%7Bc%7D", RssParser.resolveUrl("https://a.example/x.mp3?t=a|b{c}", null))
+        assertEquals("https://a.example/100%25.mp3", RssParser.resolveUrl("https://a.example/100%.mp3", null))
+        assertEquals("already escaped", "https://a.example/a%20b%7C.mp3", RssParser.resolveUrl("https://a.example/a%20b%7C.mp3", null))
+        assertNull("not in the host", RssParser.resolveUrl("https://a.example|b.example/x.mp3", null))
+    }
+
+    @Test fun `a huge feed keeps its newest episodes, whichever way it is sorted`() {
+        val extra = 5
+        val count = RssParser.MAX_EPISODES + extra
+        fun feed(days: Iterable<Int>) = buildString {
+            append("<rss><channel><title>Huge</title>")
+            days.forEach { day ->
+                val date = Instant.EPOCH.plusSeconds(day * 86_400L)
+                append("<item><title>$day</title><guid>$day</guid><pubDate>$date</pubDate><enclosure url=\"https://a.example/$day.mp3\"/></item>")
+            }
+            append("</channel></rss>")
+        }.toByteArray()
+
+        val oldestFirst = RssParser().parse(feed(1..count)).episodes
+        assertEquals(RssParser.MAX_EPISODES, oldestFirst.size)
+        assertEquals((extra + 1).toString(), oldestFirst.first().guid)
+        assertEquals(count.toString(), oldestFirst.last().guid)
+
+        val newestFirst = RssParser().parse(feed(count downTo 1)).episodes
+        assertEquals(count.toString(), newestFirst.first().guid)
+        assertEquals((extra + 1).toString(), newestFirst.last().guid)
+    }
+
     @Test fun `entity declarations are rejected`() {
         val bomb = """<?xml version="1.0"?>
             <!DOCTYPE rss [<!ENTITY x SYSTEM "file:///etc/passwd">]>

@@ -41,6 +41,35 @@ class StreamQualityResolverTest {
         assertEquals(1, lookups)
     }
 
+    @Test fun `after a timeout or error the directory is asked again, but not at once`() = runTest {
+        val low = original.copy(uuid = "two", streamUrl = "https://example.test/low", bitrate = 64)
+        val answers = mutableListOf<suspend () -> List<Station>?>(
+            { delay(60_000); null },
+            { error("unreachable") },
+            { null },
+            { listOf(original, low) },
+        )
+        var lookups = 0
+        val repository = object : PlaybackTestStations() {
+            override suspend fun findStationVariants(station: Station): List<Station>? { lookups++; return answers.removeAt(0).invoke() }
+            override suspend fun getCachedStationVariants(station: Station) = listOf(original)
+        }
+        val settings = PlaybackTestSettings().apply { update { it.copy(defaultAudioQuality = AppSettings.QUALITY_LOW) } }
+        var now = 1_000L
+        val resolver = StreamQualityResolver(repository, settings, clock = { now })
+        repeat(3) { failed ->
+            assertEquals(original.streamUrl, resolver.resolve(original, false).streamUrl)
+            now += 30_000
+            assertEquals(original.streamUrl, resolver.resolve(original, false).streamUrl)
+            assertEquals("not at once", failed + 1, lookups)
+            now += 30_000
+        }
+        assertEquals(low.streamUrl, resolver.resolve(original, false).streamUrl)
+        now += 10 * 60_000
+        resolver.resolve(original, false)
+        assertEquals("answered, so never again", 4, lookups)
+    }
+
     @Test fun `hanging directory does not block a known stream`() = runTest {
         val repository = object : PlaybackTestStations() {
             override suspend fun getStationVariants(station: Station): List<Station> { delay(60_000); error("unreachable") }

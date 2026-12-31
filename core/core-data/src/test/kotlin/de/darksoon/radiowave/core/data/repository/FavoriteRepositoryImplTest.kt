@@ -296,6 +296,20 @@ class FavoriteRepositoryImplTest {
     }
 
     @Test
+    fun `importFavoritesJson returns ParseError for lists nested without end`() = runBlocking {
+        val favoriteDao = FakeFavoriteDao()
+        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson, FakeSavedTracks())
+        val depth = 500_000
+        val nested = "[".repeat(depth) + "]".repeat(depth)
+        val station = """{"uuid":"x","name":"X","streamUrl":"https://x"}"""
+
+        val outcome = repository.importFavoritesJson("""{"version":1,"exportedAt":0,"stations":[$station],"savedTracks":$nested}""")
+
+        assertEquals(FavoritesImportOutcome.ParseError, outcome)
+        assertTrue(favoriteDao.currentFavorites().isEmpty())
+    }
+
+    @Test
     fun `importFavoritesJson returns ParseError for malformed json`() = runBlocking {
         val repository = FavoriteRepositoryImpl(FakeFavoriteDao(), FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson, FakeSavedTracks())
 

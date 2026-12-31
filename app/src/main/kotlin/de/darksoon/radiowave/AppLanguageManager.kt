@@ -2,10 +2,9 @@
 
 package de.darksoon.radiowave
 
-import android.content.Context
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
-import dagger.hilt.android.qualifiers.ApplicationContext
+import de.darksoon.radiowave.core.data.repository.SettingsRepository
 import de.darksoon.radiowave.core.model.AppSettings
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -13,10 +12,11 @@ import javax.inject.Singleton
 /**
  * Applies the user-selected app language via [AppCompatDelegate.setApplicationLocales].
  *
- * Reads the language from the legacy SharedPreferences file directly on app start
- * to avoid blocking [Application.onCreate] on a DataStore read that could trigger
- * the SharedPreferences → DataStore migration. The migration runs synchronously on
- * first DataStore access, which can take long enough to ANR on slow devices.
+ * On app start the language comes from [SettingsRepository.initialSnapshotBlocking]. That
+ * blocks on the first DataStore read, but adds no wait of its own: the player controller is
+ * injected into [RadioWaveApp] before this runs and has already read the same cached
+ * snapshot. The legacy SharedPreferences are no source any more — the DataStore migration
+ * deletes them, which up to Android 12 meant the system language at every cold start.
  *
  * After the application is up, MainActivity collects [SettingsRepository.appLanguage]
  * via a `LaunchedEffect` and calls [applyLanguage] on changes, so DataStore writes
@@ -24,20 +24,12 @@ import javax.inject.Singleton
  */
 @Singleton
 class AppLanguageManager @Inject constructor(
-    @ApplicationContext private val context: Context,
+    private val settingsRepository: SettingsRepository,
 ) {
     /** Read the persisted language synchronously and apply it. Safe to call from [Application.onCreate]. */
     fun applyPersistedLanguage() {
-        // Reading from the legacy file is safe even after the DataStore migration:
-        // the migration only deletes the .xml after the FIRST DataStore read, which
-        // hasn't happened yet at this point. On second+ launches after migration,
-        // this returns null/default and the MainActivity LaunchedEffect picks up
-        // the real value from DataStore as soon as it emits.
-        val language = runCatching {
-            context.getSharedPreferences(AppSettings.PREFS_NAME, Context.MODE_PRIVATE)
-                .getString(AppSettings.KEY_APP_LANGUAGE, AppSettings.LANGUAGE_SYSTEM)
-                ?: AppSettings.LANGUAGE_SYSTEM
-        }.getOrDefault(AppSettings.LANGUAGE_SYSTEM)
+        val language = runCatching { settingsRepository.initialSnapshotBlocking().appLanguage }
+            .getOrDefault(AppSettings.LANGUAGE_SYSTEM)
         applyLanguage(language)
     }
 

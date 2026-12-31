@@ -123,7 +123,8 @@ fun FloatingPlayerBar(
         // keeps the latest callback without restarting the collector.
         val latestOnDismissed by rememberUpdatedState(onDismissed)
         LaunchedEffect(dismissState) {
-            snapshotFlow { dismissState.targetValue }
+            // Not targetValue: it already changes while the finger is still on the bar.
+            snapshotFlow { dismissState.settledValue }
                 .collect { value ->
                     if (value != SwipeToDismissBoxValue.Settled) {
                         latestOnDismissed()
