@@ -299,15 +299,15 @@ internal class RadioAlarmRequests(
                 delay(AlarmStreamWatch.POLL_MS)
                 continue
             }
-            if (wasInCall) {
-                // The pause for the call gave the speaker back.
-                wasInCall = false
-                routeAgain()
-            }
             val state = playerController.playerState.value
             // Another station was picked: awake.
             if (state.currentStation != null && state.currentStation?.uuid != stationUuid) {
                 return AlarmStreamWatch.Verdict.END_ALARM
+            }
+            if (wasInCall && state.isPlaying) {
+                // The pause for the call gave the speaker back.
+                wasInCall = false
+                routeAgain()
             }
             val health = AlarmStreamWatch.health(state.isPlaying, state.isLoading, state.isBuffering, state.error != null)
             val verdict = tracker.update(health, SystemClock.elapsedRealtime())
