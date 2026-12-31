@@ -111,6 +111,16 @@ class AlarmSpeakerRouteTest {
         assertNull(fake.preferred.last())
     }
 
+    @Test fun `starting another station gives the routing back, the same one does not`() {
+        val fake = FakePlayer(mediaId = "") // the radio's own items have none
+        AlarmSpeakerRoute.apply(context, fake.player, "alarm-station")
+        AlarmSpeakerRoute.onStationStarting("alarm-station")
+        assertTrue(AlarmSpeakerRoute.isActive)
+        AlarmSpeakerRoute.onStationStarting("other")
+        assertFalse(AlarmSpeakerRoute.isActive)
+        assertNull(fake.preferred.last())
+    }
+
     @Test fun `a rebuilt player gets the speaker again`() {
         val old = FakePlayer()
         AlarmSpeakerRoute.apply(context, old.player)

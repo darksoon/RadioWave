@@ -140,7 +140,8 @@ internal class WidgetPlaybackRequests(
     private suspend fun playFavorite(uuid: String?, fromBluetooth: Boolean): Outcome {
         if (uuid.isNullOrBlank()) return Outcome.NO_STATION
         val station = favoriteRepository.getFavorites().first().firstOrNull { it.uuid == uuid }
-            ?: return Outcome.NO_STATION
+            // Bluetooth autoplay: the chosen favourite was deleted since; the last station then.
+            ?: return if (fromBluetooth) resume(fromBluetooth = true) else Outcome.NO_STATION
         start(station, fromBluetooth)
         return Outcome.ATTEMPTED
     }

@@ -95,6 +95,8 @@ class NewestStartWinsTest {
 
     @Test fun `a station already on the television does not start on the phone as well`() = runTest {
         val tv = Tv(loaded = "fast")
+        var endedSessions = 0
+        manager.setExternalSessionEnder { endedSessions++ }
         manager.setRemoteOutput(tv)
         manager.setRemotePlaying(true)
         manager.playStation(fast)
@@ -104,6 +106,7 @@ class NewestStartWinsTest {
         // Headphones were connected: here, not on the television.
         manager.playStation(fast, onPhoneOnly = true)
         assertEquals(listOf("fast"), started)
+        assertEquals(1, endedSessions)
         started.clear()
         // Another station starts here first; Cast takes it over from there.
         manager.playStation(slow)

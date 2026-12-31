@@ -249,6 +249,8 @@ class RadioPlayerManager @Inject constructor(
             )
         }
         if (request != latestRequest) return
+        // Otherwise the television would take the station over again right after its start.
+        if (onPhoneOnly) runCatching { externalSessionEnder?.invoke() }
         // Already on the television: go on there instead of starting it here as well.
         val mayStayRemote = !automotiveMode && !onPhoneOnly && !isAlarmActive
         if (mayStayRemote && remoteOutput?.resume(selectedStation) == true) {

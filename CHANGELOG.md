@@ -7,6 +7,14 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 - Radio alarm: headphones or a Bluetooth speaker that switch off while it rings no longer silence it; it goes on over the phone's speaker, loud enough.
 - Radio alarm: “Wake over the speaker” stays on the speaker when the station has to reconnect.
+- Radio alarm: it no longer falls silent when you leave the full-screen alarm and open another app.
+- Radio alarm: after “Wake over the speaker”, another station you start plays over your headphones again.
+- Radio alarm: speaker and headphones both get their own volume back after the alarm, also when the headphones were switched off meanwhile.
+- Radio alarm: a phone call no longer ends it, and what you listen to after “Off” or “Snooze” is no longer treated as the alarm.
+- Android Auto, steering wheel and headphones: next and previous also work with a station started on the phone and after a dead spot.
+- Android Auto and headphones: the lower stream quality for the car now only applies in the car.
+- Cast: play in the app works again after the TV was stopped with its own remote; a paused TV stays paused when the connection comes back; a station still on the TV starts again after RadioWave was swiped away.
+- Bluetooth autoplay: plays the last station when the chosen favorite was deleted, and plays on the connected device even while casting.
 - Podcasts: unfollowing a podcast while it is being refreshed could close the app.
 - Podcasts: “Download the newest episode automatically” no longer jumps back when you change it during a refresh.
 - Cast: starting the station that already plays on the TV from the widget, the quick-settings tile or a shortcut no longer starts it on the phone as well. Widget and tile show and control what plays on the TV.

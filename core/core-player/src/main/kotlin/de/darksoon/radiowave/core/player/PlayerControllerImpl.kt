@@ -450,7 +450,7 @@ class PlayerControllerImpl @Inject constructor(
             }
             // Notify the session so it re-binds to the freshly created player. Runs on the
             // controller (main) thread, the same looper the player and session use.
-            val view = RadioSessionPlayer(player, ::isConnecting).also { sessionView = it }
+            val view = RadioSessionPlayer(player, ::isConnecting) { isAutomotivePerformanceModeEnabled }.also { sessionView = it }
             onSessionPlayerChanged?.invoke(view)
         }
     }
@@ -1129,7 +1129,7 @@ class PlayerControllerImpl @Inject constructor(
         if (player.playWhenReady) {
             restartStream(player, station)
         } else {
-            createMediaItemOrNull(station)?.let(player::setMediaItem)
+            createMediaItemOrNull(station)?.let { setStationItem(player, station, it, keepQueue = true) }
         }
     }
 
@@ -1990,7 +1990,31 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
-    private fun restartStream(player: ExoPlayer, station: Station) {
+    /**
+     * Loads [item] for [station]. [keepQueue]: it is the station that was on, connected again, so
+     * only its own entry changes (after a failover its address too) and Android Auto keeps the
+     * neighbours for next/previous.
+     */
+    private fun setStationItem(player: ExoPlayer, station: Station, item: MediaItem, keepQueue: Boolean) {
+        val items = if (keepQueue && player.mediaItemCount > 1) {
+            List(player.mediaItemCount, player::getMediaItemAt)
+        } else {
+            emptyList()
+        }
+        val index = items.indexOfFirst { entry ->
+            entry.localConfiguration?.uri?.toString() == station.streamUrl ||
+                entry.mediaId.substringAfter(QUEUE_ID_PREFIX) == station.uuid
+        }
+        if (index < 0) {
+            player.setMediaItem(item)
+            return
+        }
+        val updated = items.toMutableList()
+        updated[index] = items[index].buildUpon().setUri(station.streamUrl).build()
+        player.setMediaItems(updated, index, C.TIME_UNSET)
+    }
+
+    private fun restartStream(player: ExoPlayer, station: Station, keepQueue: Boolean = true) {
         if (blockPlaybackIfMobileDataForbidden(station)) return
         // Validate URI first — if invalid, surface a player error instead of crashing.
         val mediaItem = createMediaItemOrNull(station)
@@ -2007,7 +2031,7 @@ class PlayerControllerImpl @Inject constructor(
         }
         markInternalRestart()
         player.stop()
-        player.setMediaItem(mediaItem)
+        setStationItem(player, station, mediaItem, keepQueue)
         player.prepare()
         // Listener events are delivered synchronously here; the flag tells the listener
         // that this is an automatic restart, not a user resume (Audit W2).
@@ -2328,9 +2352,11 @@ class PlayerControllerImpl @Inject constructor(
     private fun playStationFromNavigation(
         target: Station,
         prepare: suspend (Station) -> Station? = { it },
+        onStarting: () -> Unit = {},
     ) {
         controllerScope.launch {
             val station = prepare(target) ?: return@launch
+            onStarting()
             playStation(station, addCurrentToBackStack = false, clearForwardStack = false)
         }
     }
@@ -2372,13 +2398,17 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     override fun playPreviousStation(prepare: suspend (Station) -> Station?): Station? {
-        val currentStation = _playerState.value.currentStation ?: return null
-        val previousStation = playbackBackStack.removeLastOrNull() ?: return null
-        playbackForwardStack.addLast(currentStation)
-        while (playbackForwardStack.size > maxPlaybackHistorySize) {
-            playbackForwardStack.removeFirst()
+        if (_playerState.value.currentStation == null) return null
+        val previousStation = playbackBackStack.lastOrNull() ?: return null
+        // The history only moves once the station really starts: a start that is overtaken
+        // while it is prepared must not lose it.
+        playStationFromNavigation(previousStation, prepare) {
+            if (playbackBackStack.lastOrNull() === previousStation) playbackBackStack.removeLast()
+            _playerState.value.currentStation?.let(playbackForwardStack::addLast)
+            while (playbackForwardStack.size > maxPlaybackHistorySize) {
+                playbackForwardStack.removeFirst()
+            }
         }
-        playStationFromNavigation(previousStation, prepare)
         return previousStation
     }
 
@@ -2439,6 +2469,7 @@ class PlayerControllerImpl @Inject constructor(
 
         // Another station than the alarm's: an ordinary start.
         if (station.uuid != alarmSoundStationUuid) tryLeaveAlarmSound()
+        AlarmSpeakerRoute.onStationStarting(station.uuid)
         val focus = requestAudioFocus()
         if (focus == AudioFocusResult.FAILED) {
             exoPlayer?.let { holdStationPaused(it, station) }
@@ -2490,7 +2521,7 @@ class PlayerControllerImpl @Inject constructor(
             return
         }
 
-        restartStream(player, station)
+        restartStream(player, station, keepQueue = false)
     }
 
     /**
@@ -2617,6 +2648,9 @@ class PlayerControllerImpl @Inject constructor(
             // A new or removed output can change whether the EQ may stay in the chain.
             override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
                 equalizerRouteMonitor.onRouteChanged()
+                if (addedDevices.any { it.isSink && isExternalOutputType(it.type) }) {
+                    updateAlarmVolumeForOutput(OUTPUT_ADDED_SETTLE_MS)
+                }
             }
 
             override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
@@ -2654,6 +2688,11 @@ class PlayerControllerImpl @Inject constructor(
      * car device remains) so hopping between two external outputs keeps playing.
      */
     private fun handleAudioOutputDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+        // Headphones that run empty or switch off must not silence the alarm: it goes on over
+        // the phone's speaker, whose own volume may be low.
+        if (removedDevices.any { it.isSink && isExternalOutputType(it.type) }) {
+            updateAlarmVolumeForOutput(OUTPUT_SWITCH_SETTLE_MS)
+        }
         val player = exoPlayer ?: return
         val wasPlaying = player.playWhenReady || player.isPlaying
         val externalOutputRemoved = removedDevices.any { it.isSink && isExternalOutputType(it.type) }
@@ -2663,17 +2702,17 @@ class PlayerControllerImpl @Inject constructor(
                 externalOutputStillConnected = hasConnectedExternalOutput(),
             )
         ) return
-        if (isAlarmActive) {
-            // Headphones that run empty or switch off must not silence the alarm: it goes on
-            // over the phone's speaker, whose own volume may be low.
-            controllerScope.launch {
-                delay(OUTPUT_SWITCH_SETTLE_MS)
-                if (isAlarmActive) AlarmVolumeStore.onOutputChanged(context)
-            }
-            return
-        }
+        if (isAlarmActive) return
         logDebug("External audio output removed with no external route left — pausing")
         pauseForExternalPlayback()
+    }
+
+    /** Android keeps a volume per output: see [AlarmVolumeStore.onOutputChanged]. */
+    private fun updateAlarmVolumeForOutput(settleMs: Long) {
+        controllerScope.launch {
+            delay(settleMs)
+            AlarmVolumeStore.onOutputChanged(context, ringing = isAlarmActive)
+        }
     }
 
     private fun hasConnectedExternalOutput(): Boolean {
@@ -2733,6 +2772,8 @@ class PlayerControllerImpl @Inject constructor(
     override fun setAutomotivePerformanceModeEnabled(enabled: Boolean) {
         if (isAutomotivePerformanceModeEnabled == enabled) return
         isAutomotivePerformanceModeEnabled = enabled
+        // Next/previous become available in the car.
+        if (exoPlayer != null) sessionView?.refresh()
         // Apply the new buffer profile in BOTH directions:
         //   - enabling AA: switch from MEDIUM/LARGE to SMALL (low load)
         //   - disabling AA (phone re-connects after AA disconnect): switch back
@@ -3133,6 +3174,12 @@ class PlayerControllerImpl @Inject constructor(
 
         /** Android switches to the speaker a moment after it reports the removed device. */
         const val OUTPUT_SWITCH_SETTLE_MS = 500L
+
+        /** Until the sound (and its volume) has moved to a newly connected device. */
+        const val OUTPUT_ADDED_SETTLE_MS = 2_000L
+
+        /** Media ids in Android Auto's queue: this, then the station's uuid. */
+        const val QUEUE_ID_PREFIX = "station:"
 
         /** Until the player has switched from the alarm to the media sound. */
         const val ALARM_SOUND_SETTLE_MS = 500L

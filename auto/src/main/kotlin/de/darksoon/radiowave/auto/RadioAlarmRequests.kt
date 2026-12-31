@@ -211,9 +211,10 @@ internal class RadioAlarmRequests(
 
     private fun route(speaker: Boolean, alarmSound: Boolean) {
         val player = playerController.sessionPlayer()
+        val uuid = playerController.playerState.value.currentStation?.uuid
         when {
-            speaker -> AlarmSpeakerRoute.apply(service, player)
-            alarmSound -> AlarmSpeakerRoute.followMedia(service, player)
+            speaker -> AlarmSpeakerRoute.apply(service, player, uuid)
+            alarmSound -> AlarmSpeakerRoute.followMedia(service, player, uuid)
         }
     }
 
@@ -276,9 +277,28 @@ internal class RadioAlarmRequests(
     }
 
     private suspend fun watchStream(): AlarmStreamWatch.Verdict {
-        val tracker = AlarmStreamWatch.Tracker(SystemClock.elapsedRealtime())
+        var tracker = AlarmStreamWatch.Tracker(SystemClock.elapsedRealtime())
+        val stationUuid = playerController.playerState.value.currentStation?.uuid
+        // The tone service sets the mark a moment later, so its absence only counts afterwards.
+        var wasMarked = false
         while (true) {
+            // "Snooze" / "Off" / the swipe ended it: what the radio does now is no alarm any more.
+            if (AlarmNotices.isPlaying(service)) {
+                wasMarked = true
+            } else if (wasMarked) {
+                return AlarmStreamWatch.Verdict.END_ALARM
+            }
+            if (AlarmCalls.isCallActive(service)) {
+                // The radio is only held for the call and goes on afterwards, still as the alarm.
+                tracker = AlarmStreamWatch.Tracker(SystemClock.elapsedRealtime())
+                delay(AlarmStreamWatch.POLL_MS)
+                continue
+            }
             val state = playerController.playerState.value
+            // Another station was picked: awake.
+            if (state.currentStation != null && state.currentStation?.uuid != stationUuid) {
+                return AlarmStreamWatch.Verdict.END_ALARM
+            }
             val health = AlarmStreamWatch.health(state.isPlaying, state.isLoading, state.isBuffering, state.error != null)
             val verdict = tracker.update(health, SystemClock.elapsedRealtime())
             if (verdict != AlarmStreamWatch.Verdict.CONTINUE) return verdict

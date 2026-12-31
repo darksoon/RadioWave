@@ -3,6 +3,7 @@ package de.darksoon.radiowave.core.player
 
 import android.content.Context
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.test.core.app.ApplicationProvider
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
@@ -60,6 +61,40 @@ class QueueItemChangeTest {
         assertEquals(a.streamUrl, playedUrl())
         assertTrue(player.playWhenReady)
         controller.release() // ends its timers before runTest drains the scheduler
+    }
+
+    @Test fun `connecting the station again keeps its neighbours`() = runTest {
+        controller.playStation(b)
+        runCurrent()
+        val player = controller.sessionPlayer()!!
+        val c = Station(uuid = "c", name = "C", streamUrl = "https://example.test/c")
+        val queued = item(b).buildUpon().setMediaId("station:b").build()
+        player.setMediaItems(listOf(item(a), queued, item(c)), 1, 0L)
+
+        // Paused, then lost: play connects it again.
+        player.pause()
+        player.stop()
+        controller.togglePlayPause()
+        runCurrent()
+
+        assertEquals(3, player.mediaItemCount)
+        assertEquals(1, player.currentMediaItemIndex)
+        assertEquals("station:b", player.currentMediaItem?.mediaId)
+        assertEquals(b.streamUrl, playedUrl())
+        controller.release()
+    }
+
+    @Test fun `next and previous are offered in the car with a single station`() = runTest {
+        controller.playStation(a)
+        runCurrent()
+        val view = controller.ensureSessionView()
+        assertFalse(view.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT))
+        controller.setAutomotivePerformanceModeEnabled(true)
+        runCurrent()
+        val inCar = controller.ensureSessionView()
+        assertTrue(inCar.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT))
+        assertTrue(inCar.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS))
+        controller.release()
     }
 
     @Test fun `a picked entry starts as the shown station`() = runTest {

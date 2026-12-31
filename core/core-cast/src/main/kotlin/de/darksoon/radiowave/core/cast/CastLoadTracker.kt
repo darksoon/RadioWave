@@ -61,6 +61,9 @@ internal class CastLoadTracker {
         return true
     }
 
+    /** A station is on its way to the receiver. */
+    val isLoading: Boolean get() = pendingStationUuid != null
+
     /** The receiver was told to stop; its answer may take a moment. */
     private var stopRequested = false
 

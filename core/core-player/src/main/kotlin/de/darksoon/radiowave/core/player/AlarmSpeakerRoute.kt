@@ -43,6 +43,10 @@ object AlarmSpeakerRoute {
     @Volatile
     private var mediaId: String? = null
 
+    /** The same station by its id in the app; the radio's own media items carry no media id. */
+    @Volatile
+    private var stationUuid: String? = null
+
     @Volatile
     private var appContext: Context? = null
 
@@ -56,7 +60,8 @@ object AlarmSpeakerRoute {
     val isActive: Boolean get() = appContext != null
 
     /** Returns true when the speaker preference was set on [player]. Main thread. */
-    fun apply(context: Context, player: Player?): Boolean {
+    fun apply(context: Context, player: Player?, stationUuid: String? = null): Boolean {
+        this.stationUuid = stationUuid
         followsMedia = false
         pickOutput = ::builtInSpeaker
         return prefer(context, player)
@@ -67,7 +72,8 @@ object AlarmSpeakerRoute {
      * would play it on the speaker as well as on the headphones. Asks for the headphones or
      * Bluetooth device alone, like the media sound before. False when none is connected.
      */
-    fun followMedia(context: Context, player: Player?): Boolean {
+    fun followMedia(context: Context, player: Player?, stationUuid: String? = null): Boolean {
+        this.stationUuid = stationUuid
         followsMedia = true
         pickOutput = ::externalMediaOutput
         return prefer(context, player)
@@ -97,6 +103,11 @@ object AlarmSpeakerRoute {
             .getOrDefault(false)
     }
 
+    /** The radio starts [uuid]: another station than the alarm's ends the preference. */
+    fun onStationStarting(uuid: String) {
+        if (stationUuid != null && stationUuid != uuid) release()
+    }
+
     /** A new player replaced the old one: keep the speaker preference while it is wanted. */
     fun onPlayerCreated(player: Player) {
         val context = appContext ?: return
@@ -108,6 +119,7 @@ object AlarmSpeakerRoute {
     fun release() {
         appContext = null
         mediaId = null
+        stationUuid = null
         followsMedia = false
         val current = route ?: return
         route = null
