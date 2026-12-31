@@ -311,6 +311,9 @@ class PlayerControllerImpl @Inject constructor(
     // alarm, i.e. without the rights a start by the user gives it.
     private var alarmSoundStationUuid: String? = null
     private var isAlarmRinging = false
+
+    // From [onAlarmStarting] to [onAlarmOver], on every Android version.
+    private var isAlarmActive = false
     private var isServiceStartedByAlarm = false
 
     // Same listener, so a request with the other usage replaces the one held.
@@ -496,7 +499,7 @@ class PlayerControllerImpl @Inject constructor(
                     .setDataSourceFactory(httpDataSourceFactory)
                     .setLoadErrorHandlingPolicy(RadioLoadErrorHandlingPolicy()),
             )
-            .setHandleAudioBecomingNoisy(true)
+            .setHandleAudioBecomingNoisy(!isAlarmActive)
             // CPU wake lock held by Media3 exactly while playing or buffering, released
             // on pause/stop/release. Replaces our own lock, whose 30-min timeout was only
             // renewed on player state changes — long sessions
@@ -2224,7 +2227,14 @@ class PlayerControllerImpl @Inject constructor(
         exoPlayer?.setAudioAttributes(playerAudioAttributes(alarmSound = true), false)
     }
 
+    override fun onAlarmStarting() {
+        isAlarmActive = true
+        exoPlayer?.setHandleAudioBecomingNoisy(false)
+    }
+
     override fun onAlarmOver() {
+        isAlarmActive = false
+        exoPlayer?.setHandleAudioBecomingNoisy(true)
         isAlarmRinging = false
         tryLeaveAlarmSound()
     }
@@ -2357,14 +2367,15 @@ class PlayerControllerImpl @Inject constructor(
         )
     }
 
-    override fun playPreviousStation() {
-        val currentStation = _playerState.value.currentStation ?: return
-        val previousStation = playbackBackStack.removeLastOrNull() ?: return
+    override fun playPreviousStation(): Station? {
+        val currentStation = _playerState.value.currentStation ?: return null
+        val previousStation = playbackBackStack.removeLastOrNull() ?: return null
         playbackForwardStack.addLast(currentStation)
         while (playbackForwardStack.size > maxPlaybackHistorySize) {
             playbackForwardStack.removeFirst()
         }
         playStationFromNavigation(previousStation)
+        return previousStation
     }
 
     override fun playNextStation() {
@@ -2648,6 +2659,15 @@ class PlayerControllerImpl @Inject constructor(
                 externalOutputStillConnected = hasConnectedExternalOutput(),
             )
         ) return
+        if (isAlarmActive) {
+            // Headphones that run empty or switch off must not silence the alarm: it goes on
+            // over the phone's speaker, whose own volume may be low.
+            controllerScope.launch {
+                delay(OUTPUT_SWITCH_SETTLE_MS)
+                if (isAlarmActive) AlarmVolumeStore.onOutputChanged(context)
+            }
+            return
+        }
         logDebug("External audio output removed with no external route left — pausing")
         pauseForExternalPlayback()
     }
@@ -2746,6 +2766,7 @@ class PlayerControllerImpl @Inject constructor(
         wasDuckedForAudioFocus = false
         lastPlaybackResumedAtElapsedMs = null
         exoPlayer?.stop()
+        AlarmSpeakerRoute.release()
         leaveAlarmSound()
         playbackBackStack.clear()
         playbackForwardStack.clear()
@@ -3105,6 +3126,9 @@ class PlayerControllerImpl @Inject constructor(
         const val NETWORK_RETRY_GRACE_MS = 5 * 60_000L
 
         const val MAX_STREAM_TITLE_LENGTH = 500
+
+        /** Android switches to the speaker a moment after it reports the removed device. */
+        const val OUTPUT_SWITCH_SETTLE_MS = 500L
 
         /** Until the player has switched from the alarm to the media sound. */
         const val ALARM_SOUND_SETTLE_MS = 500L

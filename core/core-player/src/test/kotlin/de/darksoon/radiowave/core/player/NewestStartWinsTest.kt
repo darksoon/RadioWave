@@ -3,6 +3,7 @@ package de.darksoon.radiowave.core.player
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import de.darksoon.radiowave.core.model.PlayerState
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
 import de.darksoon.radiowave.core.player.visualizer.AudioVisualizerTap
@@ -46,6 +47,10 @@ class NewestStartWinsTest {
         }
 
         override fun stop() = Unit
+
+        override fun togglePlayPause() {
+            started += "toggle"
+        }
     }
     private val manager = RadioPlayerManager(recording, StreamQualityResolver(stations, settings), PlaybackCoordinator())
 
@@ -79,5 +84,49 @@ class NewestStartWinsTest {
         manager.playStation(slow)
         manager.playStation(fast)
         assertEquals(listOf("slow", "fast"), started)
+    }
+
+    private class Tv(var loaded: String?) : RadioPlayerManager.RemoteOutput {
+        val calls = mutableListOf<String>()
+        override fun resume(station: Station): Boolean =
+            (station.uuid == loaded).also { if (it) calls += "resume" }
+        override fun togglePlayback() { calls += "toggle" }
+    }
+
+    @Test fun `a station already on the television does not start on the phone as well`() = runTest {
+        val tv = Tv(loaded = "fast")
+        manager.setRemoteOutput(tv)
+        manager.setRemotePlaying(true)
+        manager.playStation(fast)
+        assertEquals(emptyList<String>(), started)
+        manager.togglePlayPause()
+        assertEquals(listOf("resume", "toggle"), tv.calls)
+        // Another station starts here first; Cast takes it over from there.
+        manager.playStation(slow)
+        assertEquals(listOf("slow"), started)
+    }
+
+    @Test fun `the alarm and the car play on the phone in spite of a television`() = runTest {
+        manager.setRemoteOutput(Tv(loaded = "fast"))
+        manager.playStation(fast, automotiveMode = true)
+        manager.beginAlarm()
+        manager.playStation(fast)
+        assertEquals(listOf("fast", "fast"), started)
+    }
+
+    @Test fun `controls outside the app show what the television does`() {
+        val paused = PlayerState(currentStation = fast)
+        assertEquals(true, RadioPlayerManager.audible(paused, remotePlaying = true).isPlaying)
+        assertEquals(false, RadioPlayerManager.audible(paused, remotePlaying = false).isPlaying)
+        assertEquals(paused, RadioPlayerManager.audible(paused, remotePlaying = null))
+        // Heard on the phone: its own state counts.
+        val loading = paused.copy(isLoading = true)
+        assertEquals(loading, RadioPlayerManager.audible(loading, remotePlaying = false))
+    }
+
+    @Test fun `without a television play and pause stay here`() {
+        manager.setRemoteOutput(Tv(loaded = null))
+        manager.togglePlayPause()
+        assertEquals(listOf("toggle"), started)
     }
 }

@@ -15,7 +15,9 @@ interface PlayerController {
     val playerState: StateFlow<PlayerState>
 
     suspend fun playStation(station: Station)
-    fun playPreviousStation()
+
+    /** Back to the station before; returns it, or null when there is none. */
+    fun playPreviousStation(): Station?
     fun playNextStation()
     fun togglePlayPause()
     fun pauseForExternalPlayback()
@@ -48,6 +50,12 @@ interface PlayerController {
      * alarm sound, see [AlarmSound]. Call before its start.
      */
     fun enterAlarmSound(stationUuid: String) = Unit
+
+    /**
+     * The radio alarm is about to start: until [onAlarmOver] the radio plays on when headphones
+     * or a Bluetooth device disappear, instead of pausing.
+     */
+    fun onAlarmStarting() = Unit
 
     /** The alarm is over. A station still playing becomes a media sound as soon as Android allows it. */
     fun onAlarmOver() = Unit

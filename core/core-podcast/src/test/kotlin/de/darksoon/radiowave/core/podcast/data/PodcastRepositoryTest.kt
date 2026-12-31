@@ -32,8 +32,11 @@ class PodcastRepositoryTest {
         // Per-URL answers for parallel fetches (OPML import), where the order is not fixed.
         val byUrl = mutableMapOf<String, FeedFetchResult>()
         val requests = mutableListOf<Triple<String, String?, String?>>()
+        /** What the user does while the next feed loads. */
+        var whileLoading: (suspend () -> Unit)? = null
         override suspend fun fetch(url: String, etag: String?, lastModified: String?): FeedFetchResult {
             requests += Triple(url, etag, lastModified)
+            whileLoading?.let { whileLoading = null; it() }
             return byUrl.remove(url) ?: responses.removeFirstOrNull() ?: FeedFetchResult.NetworkError(IOException("no response queued"))
         }
     }
@@ -98,6 +101,32 @@ class PodcastRepositoryTest {
         fetcher.responses += success("feeds/standard_updated.xml", "https://example.com/feed.xml", etag = "\"v2\"")
         assertNull(repository.refresh(id))
         assertEquals(4, repository.observeEpisodes(id).first().size)
+    }
+
+    @Test fun `unfollowing while the feed loads leaves nothing behind`() = runTest {
+        fetcher.responses += success("feeds/standard.xml", "https://example.com/feed.xml")
+        val id = (repository.subscribe("https://example.com/feed.xml") as SubscribeResult.Subscribed).podcastId
+
+        fetcher.responses += success("feeds/standard_updated.xml", "https://example.com/feed.xml")
+        fetcher.whileLoading = { repository.unsubscribe(id) }
+        assertNull(repository.refresh(id))
+        assertTrue(repository.observePodcasts().first().isEmpty())
+        assertTrue(repository.observeEpisodes(id).first().isEmpty())
+    }
+
+    @Test fun `auto-download switched on while the feed loads stays on`() = runTest {
+        fetcher.responses += success("feeds/standard.xml", "https://example.com/feed.xml")
+        val id = (repository.subscribe("https://example.com/feed.xml") as SubscribeResult.Subscribed).podcastId
+
+        fetcher.responses += success("feeds/standard_updated.xml", "https://example.com/feed.xml")
+        fetcher.whileLoading = { db.podcastDao().setAutoDownload(id, true) }
+        assertNull(repository.refresh(id))
+        assertTrue(repository.getPodcast(id)!!.autoDownload)
+
+        fetcher.responses += FeedFetchResult.NotModified("https://example.com/feed.xml", permanentlyMoved = false)
+        fetcher.whileLoading = { db.podcastDao().setAutoDownload(id, false) }
+        assertNull(repository.refresh(id))
+        assertFalse(repository.getPodcast(id)!!.autoDownload)
     }
 
     @Test fun `not modified keeps episodes, permanent redirect updates the feed url`() = runTest {

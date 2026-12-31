@@ -126,16 +126,14 @@ object AlarmSpeakerRoute {
         runCatching { old.player.removeListener(old.listener) }
     }
 
-    /** Ends the preference when the radio is paused/stopped or another station starts. */
+    /**
+     * Ends the preference when the radio is paused or another station starts. Not when the player
+     * goes idle: reconnecting stops it for a moment as well, with the same station following.
+     * A real stop calls [release].
+     */
     private fun endListener() = object : Player.Listener {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (!playWhenReady) release()
-        }
-
-        override fun onPlaybackStateChanged(playbackState: Int) {
-            // stop() keeps playWhenReady; an error (failover, retry) does not end the alarm.
-            val player = route?.player ?: return
-            if (playbackState == Player.STATE_IDLE && player.playerError == null) release()
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {

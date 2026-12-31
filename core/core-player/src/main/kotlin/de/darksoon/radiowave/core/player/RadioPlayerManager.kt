@@ -14,9 +14,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -244,12 +246,14 @@ class RadioPlayerManager @Inject constructor(
             )
         }
         if (request != latestRequest) return
+        // Already on the television: go on there instead of starting it here as well.
+        if (!automotiveMode && !isAlarmActive && remoteOutput?.resume(selectedStation) == true) return
         playerController.playStation(selectedStation)
     }
 
-    fun playPreviousStation() {
+    fun playPreviousStation(): Station? {
         latestRequest++
-        playerController.playPreviousStation()
+        return playerController.playPreviousStation()
     }
 
     fun playNextStation() {
@@ -279,6 +283,36 @@ class RadioPlayerManager @Inject constructor(
         externalPlaybackStopper = stopper
     }
 
+    /** A remote output (Cast) that can play the station instead of the phone. Main thread. */
+    interface RemoteOutput {
+        /** Goes on with [station] there; false when it is not the one loaded (then it starts here). */
+        fun resume(station: Station): Boolean
+        fun togglePlayback()
+    }
+
+    private var remoteOutput: RemoteOutput? = null
+
+    fun setRemoteOutput(output: RemoteOutput?) {
+        remoteOutput = output
+        if (output == null) _remotePlaying.value = null
+    }
+
+    /** Whether the station plays on the remote output; null while none has it. */
+    private val _remotePlaying = MutableStateFlow<Boolean?>(null)
+    val remotePlaying: StateFlow<Boolean?> = _remotePlaying.asStateFlow()
+
+    fun setRemotePlaying(playing: Boolean?) {
+        _remotePlaying.value = playing
+    }
+
+    /**
+     * [playerState] as the user hears it: while a television plays the station, the phone's own
+     * player is paused. For controls outside the app (widget, quick-settings tile).
+     */
+    val audibleState: Flow<PlayerState> = combine(playerState, remotePlaying, ::audible)
+
+    val currentAudibleState: PlayerState get() = audible(playerState.value, remotePlaying.value)
+
     private var externalSessionEnder: (() -> Unit)? = null
 
     /** A remote output registers how to end its session without stopping the phone's radio. */
@@ -296,6 +330,7 @@ class RadioPlayerManager @Inject constructor(
     /** Call before the alarm's station starts; ends a remote session left over from before. */
     fun beginAlarm() {
         isAlarmActive = true
+        playerController.onAlarmStarting()
         runCatching { externalSessionEnder?.invoke() }
     }
 
@@ -309,8 +344,13 @@ class RadioPlayerManager @Inject constructor(
         playerController.onAppVisible()
     }
 
+    /** Play/pause where the radio is heard: here, or on the remote output. */
     fun togglePlayPause() {
-        playerController.togglePlayPause()
+        if (_remotePlaying.value != null && !isActive(playerState.value)) {
+            remoteOutput?.togglePlayback()
+        } else {
+            playerController.togglePlayPause()
+        }
     }
 
     fun pauseForExternalPlayback() {
@@ -327,6 +367,12 @@ class RadioPlayerManager @Inject constructor(
     }
 
     companion object {
+        private fun isActive(state: PlayerState): Boolean =
+            state.isPlaying || state.isLoading || state.isBuffering
+
+        internal fun audible(state: PlayerState, remotePlaying: Boolean?): PlayerState =
+            if (remotePlaying == null || isActive(state)) state else state.copy(isPlaying = remotePlaying, error = null)
+
         /** Fade-out at the end of the sleep timer. */
         private const val SLEEP_FADE_MS = 60_000L
         private const val SLEEP_FADE_STEP_MS = 500L

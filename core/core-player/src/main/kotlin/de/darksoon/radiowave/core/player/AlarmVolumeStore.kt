@@ -37,6 +37,21 @@ object AlarmVolumeStore {
     }
 
     /**
+     * The alarm's station moved to another output while it rings (headphones gone). Android keeps
+     * a volume per output: raise this one to the alarm's level too, and give this one back later.
+     */
+    fun onOutputChanged(context: Context) {
+        val record = load(context) ?: return
+        val audio = context.getSystemService(AudioManager::class.java) ?: return
+        runCatching {
+            val current = audio.getStreamVolume(record.stream)
+            if (current >= record.saved.applied) return
+            audio.setStreamVolume(record.stream, record.saved.applied, 0)
+            save(context, Record(record.stream, record.saved.copy(previous = current)))
+        }.onFailure { Log.w(LOG_TAG, "Could not raise the volume of the new output", it) }
+    }
+
+    /**
      * The fallback tone rings at the alarm volume: at least [minFraction] of the maximum, so it
      * wakes even with a low setting. A volume the user changed meanwhile stays.
      */

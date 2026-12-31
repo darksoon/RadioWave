@@ -64,6 +64,26 @@ class AlarmVolumeStoreTest {
         assertEquals(1, volume())
     }
 
+    @Test fun `headphones gone while it rings, the speaker gets loud enough and its own volume back`() {
+        setVolume(2)
+        AlarmVolumeStore.apply(context, 50)
+        setVolume(0) // now the speaker's volume counts
+        AlarmVolumeStore.onOutputChanged(context)
+        assertEquals(half(), volume())
+        AlarmVolumeStore.restore(context)
+        assertEquals(0, volume())
+    }
+
+    @Test fun `a new output that is loud enough, or no alarm, stays untouched`() {
+        setVolume(1)
+        AlarmVolumeStore.onOutputChanged(context)
+        assertEquals(1, volume())
+        AlarmVolumeStore.apply(context, 50)
+        setVolume(max)
+        AlarmVolumeStore.onOutputChanged(context)
+        assertEquals(max, volume())
+    }
+
     @Test fun `restore without a record changes nothing`() {
         setVolume(3)
         AlarmVolumeStore.restore(context)

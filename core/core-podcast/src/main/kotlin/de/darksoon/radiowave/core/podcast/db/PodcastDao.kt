@@ -50,8 +50,9 @@ interface PodcastDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertPodcast(podcast: PodcastEntity): Long
 
-    @Update
-    suspend fun updatePodcast(podcast: PodcastEntity)
+    /** Only what comes from the feed: the user's own settings may change during a refresh. */
+    @Update(entity = PodcastEntity::class)
+    suspend fun updateFeedFields(fields: PodcastFeedFields)
 
     @Query("DELETE FROM podcasts WHERE id = :id")
     suspend fun deletePodcast(id: Long)
@@ -118,9 +119,17 @@ interface PodcastDao {
     @Upsert
     suspend fun upsertState(state: EpisodeStateEntity)
 
-    /** Applies the result of [EpisodeMerger] in one transaction; returns the new row ids. */
+    /**
+     * Applies the result of [EpisodeMerger] in one transaction; returns the new row ids. Does
+     * nothing when the podcast was unfollowed meanwhile (its episodes would have no owner).
+     */
     @Transaction
-    suspend fun applyEpisodeMerge(inserts: List<EpisodeEntity>, updates: List<EpisodeEntity>): List<Long> {
+    suspend fun applyEpisodeMerge(
+        podcastId: Long,
+        inserts: List<EpisodeEntity>,
+        updates: List<EpisodeEntity>,
+    ): List<Long> {
+        if (getPodcast(podcastId) == null) return emptyList()
         if (updates.isNotEmpty()) updateEpisodes(updates)
         if (inserts.isEmpty()) return emptyList()
         return insertEpisodes(inserts).filter { it > 0L }

@@ -167,7 +167,9 @@ internal class WidgetPlaybackRequests(
 
     /** [bluetoothIntent]: set for Bluetooth autoplay — no toasts, a "tap to play" notice instead. */
     private suspend fun finish(outcome: Outcome, startId: Int, bluetoothIntent: Intent? = null) {
-        if (outcome == Outcome.ATTEMPTED && awaitPlaybackActive()) return
+        // Heard on the television: nothing starts here, and nothing went wrong.
+        val onRemote = radioPlayerManager.remotePlaying.value != null
+        if (outcome == Outcome.ATTEMPTED && !onRemote && awaitPlaybackActive()) return
         currentCoroutineContext().ensureActive()
         val state = playerController.playerState.value
         // Something else is still playing (e.g. the tapped favourite was stale): the
@@ -198,7 +200,7 @@ internal class WidgetPlaybackRequests(
         if (bluetoothIntent != null) {
             // Nothing to play or the Wi-Fi-only lock: stay silent. Otherwise Android most
             // likely refused background audio (Android 17): let the user start it with a tap.
-            if (outcome == Outcome.ATTEMPTED && !blockedByDataPolicy) {
+            if (outcome == Outcome.ATTEMPTED && !blockedByDataPolicy && !onRemote) {
                 BluetoothAutoplayNotice.show(service, bluetoothIntent)
             }
         } else {

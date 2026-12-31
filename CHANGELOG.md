@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- Radio alarm: headphones or a Bluetooth speaker that switch off while it rings no longer silence it; it goes on over the phone's speaker, loud enough.
+- Radio alarm: “Wake over the speaker” stays on the speaker when the station has to reconnect.
+- Podcasts: unfollowing a podcast while it is being refreshed could close the app.
+- Podcasts: “Download the newest episode automatically” no longer jumps back when you change it during a refresh.
+- Cast: starting the station that already plays on the TV from the widget, the quick-settings tile or a shortcut no longer starts it on the phone as well. Widget and tile show and control what plays on the TV.
+- “Previous station” on Home goes back to the station you really heard before, also when it was started from search, favorites or the car.
+- Player: the cover of the previous song no longer stays next to the new title while the new one is looked up.
+- Recently played songs: “today” is right again after midnight.
+- Bluetooth autoplay: a device paired in the system settings appears in the list as soon as you come back.
+
+## [1.0.25] - 2026-12-29
+
 ### Added
 - Search: recent searches (up to 8, never sent anywhere as a list and left out of cloud backups, removable one by one or all at once), genre tiles and country chips before you type.
 - Search: country, genre and sort order are chips below the search field; they combine freely with the search text and can be removed one by one.

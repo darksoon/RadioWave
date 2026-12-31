@@ -105,6 +105,24 @@ class CastManager @Inject constructor(
         }
     }
 
+    /** Widget, tile and shortcuts reach the receiver through this. */
+    private val remoteOutput = object : RadioPlayerManager.RemoteOutput {
+        override fun resume(station: Station): Boolean {
+            val client = attachedRemoteMediaClient ?: return false
+            if (!loadTracker.isLoaded(station.uuid)) return false
+            if (!client.hasMediaSession()) {
+                // Stopped on the television itself: starting it here loads it there again.
+                loadTracker.forgetLoaded()
+                publishRemotePlaying()
+                return false
+            }
+            if (!_isRemotePlaying.value) client.play()
+            return true
+        }
+
+        override fun togglePlayback() = this@CastManager.togglePlayback()
+    }
+
     fun initialize() {
         val sharedCastContext = runCatching {
             CastContext.getSharedInstance(context)
@@ -112,6 +130,7 @@ class CastManager @Inject constructor(
 
         castContext = sharedCastContext
         radioPlayerManager.setExternalSessionEnder(::endSessionForAlarm)
+        radioPlayerManager.setRemoteOutput(remoteOutput)
         attachRemoteMediaClient(sharedCastContext.sessionManager.currentCastSession?.remoteMediaClient)
         if (!didRegisterListener) {
             sharedCastContext.sessionManager.addSessionManagerListener(
@@ -136,6 +155,7 @@ class CastManager @Inject constructor(
     fun release() {
         scope.cancel()
         radioPlayerManager.setExternalSessionEnder(null)
+        radioPlayerManager.setRemoteOutput(null)
         castContext?.sessionManager?.let { sm ->
             if (didRegisterListener) {
                 runCatching { sm.removeSessionManagerListener(sessionListener, CastSession::class.java) }
@@ -302,6 +322,13 @@ class CastManager @Inject constructor(
 
     private fun publishCastingState() {
         _isCasting.value = attachedRemoteMediaClient != null && !loadTracker.lastLoadFailed
+        publishRemotePlaying()
+    }
+
+    /** Only once the receiver has the station; until then the phone plays it. */
+    private fun publishRemotePlaying() {
+        val onReceiver = attachedRemoteMediaClient != null && loadTracker.hasLoadedStation
+        radioPlayerManager.setRemotePlaying(if (onReceiver) _isRemotePlaying.value else null)
     }
 
     private fun detachRemoteMediaClient() {
@@ -310,10 +337,12 @@ class CastManager @Inject constructor(
         attachedRemoteMediaClient = null
         _isCasting.value = false
         _isRemotePlaying.value = false
+        publishRemotePlaying()
     }
 
     private fun updateRemotePlaybackState(remoteMediaClient: RemoteMediaClient?) {
         _isRemotePlaying.value = remoteMediaClient?.isPlaying == true || remoteMediaClient?.isBuffering == true
+        publishRemotePlaying()
     }
 
     private companion object {
