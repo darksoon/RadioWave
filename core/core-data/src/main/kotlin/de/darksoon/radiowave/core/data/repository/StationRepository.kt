@@ -35,6 +35,8 @@ interface StationRepository {
 
     /** [station] first, then other streams of the same station, never of a namesake. */
     suspend fun getStationVariants(station: Station): List<Station>
+    /** Same, but null when the directory did not answer. */
+    suspend fun findStationVariants(station: Station): List<Station>? = getStationVariants(station)
     /** Same, from the device only: playback must not wait for a directory request. */
     suspend fun getCachedStationVariants(station: Station): List<Station> = listOf(station)
     suspend fun getSimilarStations(station: Station): List<Station>

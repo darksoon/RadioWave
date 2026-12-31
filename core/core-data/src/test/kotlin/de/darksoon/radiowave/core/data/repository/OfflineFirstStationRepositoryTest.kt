@@ -58,7 +58,10 @@ class OfflineFirstStationRepositoryTest {
                 RadioBrowserStation(uuid = "s1", name = "Radio ${args[0]}", url = "https://example.test/s1", countryCode = "DE"),
             )
         }
-        if (method.name == "searchByNameExact") return@newProxyInstance exactNames
+        if (method.name == "searchByNameExact") {
+            if (directoryDown) throw IllegalStateException("Directory unreachable")
+            return@newProxyInstance exactNames
+        }
         check(method.name == "getTopStations") { "Unexpected API call: ${method.name}" }
         topRequests++
         if (directoryDown) throw IllegalStateException("Directory unreachable")
@@ -286,6 +289,11 @@ class OfflineFirstStationRepositoryTest {
         // Nothing provable: only the stored stream.
         val unknown = favourite.copy(uuid = "unknown")
         assertEquals(listOf(unknown), repository().getCachedStationVariants(unknown))
+        assertEquals(listOf(unknown), repository().getStationVariants(unknown))
+        assertEquals(listOf(unknown), repository().findStationVariants(unknown))
+        // No answer is not the same as no other streams.
+        directoryDown = true
+        assertEquals(null, repository().findStationVariants(unknown))
         assertEquals(listOf(unknown), repository().getStationVariants(unknown))
     }
 

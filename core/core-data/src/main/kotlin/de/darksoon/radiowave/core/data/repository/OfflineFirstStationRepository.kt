@@ -300,7 +300,10 @@ class OfflineFirstStationRepository @Inject constructor(
         return withOtherStreams(station, stationDao.getStationsByExactName(station.name.trim()).map { it.toDomain() })
     }
 
-    override suspend fun getStationVariants(station: Station): List<Station> {
+    override suspend fun getStationVariants(station: Station): List<Station> =
+        findStationVariants(station) ?: withOtherStreams(station, emptyList())
+
+    override suspend fun findStationVariants(station: Station): List<Station>? {
         val stationName = station.name.trim()
         if (stationName.isBlank()) return listOf(station)
 
@@ -309,7 +312,7 @@ class OfflineFirstStationRepository @Inject constructor(
                 name = stationName,
                 limit = 100,
             ).map { it.toDomain() }.scrubbed()
-        }.getOrDefault(emptyList())
+        }.getOrElse { return null }
         // Keeps the variants for the next start, which then needs no lookup.
         cacheStations(remoteCandidates)
         return withOtherStreams(station, remoteCandidates)

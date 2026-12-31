@@ -2,6 +2,7 @@
 
 package de.darksoon.radiowave.core.player
 
+import android.os.SystemClock
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
 import de.darksoon.radiowave.core.data.repository.StationRepository
 import de.darksoon.radiowave.core.model.AppSettings
@@ -40,6 +41,7 @@ class StreamQualityResolver internal constructor(
     private val stationRepository: StationRepository,
     private val settingsRepository: SettingsRepository,
     private val streamHealth: StreamHealthStore? = null,
+    private val clock: () -> Long = SystemClock::elapsedRealtime,
     private val isMeteredNetwork: () -> Boolean = { false },
 ) {
     @Inject
@@ -48,11 +50,12 @@ class StreamQualityResolver internal constructor(
         settingsRepository: SettingsRepository,
         networkInfo: StreamNetworkInfo,
         streamHealth: StreamHealthStore,
-    ) : this(stationRepository, settingsRepository, streamHealth, networkInfo::isMetered)
+    ) : this(stationRepository, settingsRepository, streamHealth, isMeteredNetwork = networkInfo::isMetered)
 
-    // Stations already looked up in the directory this process — a station with only one
-    // stream must not pay the lookup on every start.
-    private val directoryCheckedUuids = ConcurrentHashMap.newKeySet<String>()
+    // When a station may be looked up in the directory again (by [clock]). An answer counts
+    // for the whole process — a station with only one stream must not pay the lookup on
+    // every start; without one it is asked again after [DIRECTORY_RETRY_MS].
+    private val nextDirectoryLookupAt = ConcurrentHashMap<String, Long>()
 
     private class Choice(val stream: Station, val streams: List<Station>, val metered: Boolean) {
         fun isFor(station: Station): Boolean = streamsOfSameStation(station, streams).isNotEmpty()
@@ -171,17 +174,25 @@ class StreamQualityResolver internal constructor(
      * that working; a slow or unreachable directory only costs [DIRECTORY_LOOKUP_TIMEOUT_MS].
      */
     private suspend fun directoryVariantsQuickly(station: Station): List<Station>? {
-        if (!directoryCheckedUuids.add(station.uuid)) return null
-        return try {
+        if (!claimDirectoryLookup(station.uuid)) return null
+        val variants = try {
             withTimeoutOrNull(DIRECTORY_LOOKUP_TIMEOUT_MS) {
-                stationRepository.getStationVariants(station)
-            }?.takeIf { it.size > 1 }
+                stationRepository.findStationVariants(station)
+            }
         } catch (cancelled: CancellationException) {
-            directoryCheckedUuids.remove(station.uuid)
+            nextDirectoryLookupAt.remove(station.uuid)
             throw cancelled
         } catch (_: Exception) {
             null
         }
+        if (variants == null) nextDirectoryLookupAt[station.uuid] = clock() + DIRECTORY_RETRY_MS
+        return variants?.takeIf { it.size > 1 }
+    }
+
+    /** True for the one caller that may ask now; the others don't ask meanwhile. */
+    private fun claimDirectoryLookup(uuid: String): Boolean {
+        val allowedAt = nextDirectoryLookupAt.putIfAbsent(uuid, NOT_AGAIN) ?: return true
+        return allowedAt <= clock() && nextDirectoryLookupAt.replace(uuid, allowedAt, NOT_AGAIN)
     }
 
     private fun selectVariant(
@@ -227,6 +238,8 @@ class StreamQualityResolver internal constructor(
 
     private companion object {
         const val DIRECTORY_LOOKUP_TIMEOUT_MS = 1_500L
+        const val DIRECTORY_RETRY_MS = 60_000L
+        const val NOT_AGAIN = Long.MAX_VALUE
         const val MAX_CHOICES = 50
         const val LOW_KBPS = 64
         const val MEDIUM_KBPS = 128
