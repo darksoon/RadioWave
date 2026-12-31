@@ -194,6 +194,9 @@ class FavoriteRepositoryImpl @Inject constructor(
             return FavoritesImportOutcome.ParseError
         } catch (_: IllegalArgumentException) {
             return FavoritesImportOutcome.ParseError
+        } catch (_: StackOverflowError) {
+            // Lists nested thousands of levels deep: the JSON reader has no limit for them.
+            return FavoritesImportOutcome.ParseError
         }
 
         if (export.version > FavoritesExport.CURRENT_VERSION) {
