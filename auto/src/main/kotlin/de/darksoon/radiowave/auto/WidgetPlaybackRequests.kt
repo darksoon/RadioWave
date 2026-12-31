@@ -92,9 +92,10 @@ internal class WidgetPlaybackRequests(
                 when (intent.action) {
                     PlaybackServiceIntents.ACTION_PLAY_FAVORITE -> playFavorite(
                         intent.getStringExtra(PlaybackServiceIntents.EXTRA_STATION_UUID),
+                        fromBluetooth,
                     )
-                    PlaybackServiceIntents.ACTION_PLAY_STATION -> playStation(intent)
-                    else -> resume()
+                    PlaybackServiceIntents.ACTION_PLAY_STATION -> playStation(intent, fromBluetooth)
+                    else -> resume(fromBluetooth)
                 }
             } catch (cancelled: CancellationException) {
                 // A newer widget tap took over; it owns the foreground state now.
@@ -129,11 +130,18 @@ internal class WidgetPlaybackRequests(
         service.stopSelf(startId)
     }
 
-    private suspend fun playFavorite(uuid: String?): Outcome {
+    /** Connected headphones or speakers want the sound here, not on a television. */
+    private suspend fun start(station: Station, fromBluetooth: Boolean) = radioPlayerManager.playStation(
+        station,
+        automotiveMode = isAutomotiveSession(),
+        onPhoneOnly = fromBluetooth,
+    )
+
+    private suspend fun playFavorite(uuid: String?, fromBluetooth: Boolean): Outcome {
         if (uuid.isNullOrBlank()) return Outcome.NO_STATION
         val station = favoriteRepository.getFavorites().first().firstOrNull { it.uuid == uuid }
             ?: return Outcome.NO_STATION
-        radioPlayerManager.playStation(station, automotiveMode = isAutomotiveSession())
+        start(station, fromBluetooth)
         return Outcome.ATTEMPTED
     }
 
@@ -141,7 +149,7 @@ internal class WidgetPlaybackRequests(
      * Home-screen shortcut: the favourite with that id (it may have a newer stream URL),
      * otherwise the station the shortcut was made for. Already playing → leave it running.
      */
-    private suspend fun playStation(intent: Intent): Outcome {
+    private suspend fun playStation(intent: Intent, fromBluetooth: Boolean): Outcome {
         val uuid = intent.getStringExtra(PlaybackServiceIntents.EXTRA_STATION_UUID)
         if (uuid.isNullOrBlank()) return Outcome.NO_STATION
         val state = playerController.playerState.value
@@ -151,24 +159,24 @@ internal class WidgetPlaybackRequests(
             favorites = favoriteRepository.getFavorites().first(),
             fromShortcut = ShortcutStations.fromIntent(intent, uuid),
         ) ?: return Outcome.NO_STATION
-        radioPlayerManager.playStation(station, automotiveMode = isAutomotiveSession())
+        start(station, fromBluetooth)
         return Outcome.ATTEMPTED
     }
 
-    private suspend fun resume(): Outcome {
+    private suspend fun resume(fromBluetooth: Boolean): Outcome {
         val station = when (val target = ResumeTarget.of(playerController.playerState.value, lastStation)) {
             ResumeTarget.AlreadyActive -> return Outcome.ATTEMPTED
             ResumeTarget.Nothing -> return Outcome.NO_STATION
             is ResumeTarget.Start -> target.station
         }
-        radioPlayerManager.playStation(station, automotiveMode = isAutomotiveSession())
+        start(station, fromBluetooth)
         return Outcome.ATTEMPTED
     }
 
     /** [bluetoothIntent]: set for Bluetooth autoplay — no toasts, a "tap to play" notice instead. */
     private suspend fun finish(outcome: Outcome, startId: Int, bluetoothIntent: Intent? = null) {
         // Heard on the television: nothing starts here, and nothing went wrong.
-        val onRemote = radioPlayerManager.remotePlaying.value != null
+        val onRemote = bluetoothIntent == null && radioPlayerManager.remotePlaying.value != null
         if (outcome == Outcome.ATTEMPTED && !onRemote && awaitPlaybackActive()) return
         currentCoroutineContext().ensureActive()
         val state = playerController.playerState.value
@@ -200,7 +208,7 @@ internal class WidgetPlaybackRequests(
         if (bluetoothIntent != null) {
             // Nothing to play or the Wi-Fi-only lock: stay silent. Otherwise Android most
             // likely refused background audio (Android 17): let the user start it with a tap.
-            if (outcome == Outcome.ATTEMPTED && !blockedByDataPolicy && !onRemote) {
+            if (outcome == Outcome.ATTEMPTED && !blockedByDataPolicy) {
                 BluetoothAutoplayNotice.show(service, bluetoothIntent)
             }
         } else {

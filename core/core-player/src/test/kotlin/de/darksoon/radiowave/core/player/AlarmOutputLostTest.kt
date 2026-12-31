@@ -25,6 +25,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.AudioDeviceInfoBuilder
+import org.robolectric.util.ReflectionHelpers
 
 /** Headphones that switch off pause the radio, but never the ringing alarm. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -37,6 +38,11 @@ class AlarmOutputLostTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val audio = shadowOf(context.getSystemService(AudioManager::class.java))
     private val headphones = AudioDeviceInfoBuilder.newBuilder().setType(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP).build()
+        .also {
+            // The builder leaves the role open; a real output is a sink (AudioPort.ROLE_SINK).
+            val port = ReflectionHelpers.getField<Any>(it, "mPort")
+            ReflectionHelpers.setField(port, "mRole", 2)
+        }
     private val a = Station(uuid = "a", name = "A", streamUrl = "https://example.test/a")
     private val b = Station(uuid = "b", name = "B", streamUrl = "https://example.test/b")
     private val controller by lazy {
@@ -55,6 +61,7 @@ class AlarmOutputLostTest {
     private val player get() = controller.sessionPlayer()!!
 
     private suspend fun TestScope.playOverHeadphones() {
+        assertTrue(headphones.isSink)
         audio.setOutputDevices(listOf(headphones))
         controller.playStation(a)
         runCurrent()
@@ -101,6 +108,23 @@ class AlarmOutputLostTest {
         assertEquals(a, controller.playPreviousStation())
         runCurrent()
         assertEquals("a", controller.playerState.value.currentStation?.uuid)
+        controller.release()
+    }
+
+    @Test fun `previous plays the stream picked for now, or nothing when overtaken`() = runTest {
+        controller.playStation(a)
+        runCurrent()
+        controller.playStation(b)
+        runCurrent()
+        controller.playPreviousStation { null }
+        runCurrent()
+        assertEquals("b", controller.playerState.value.currentStation?.uuid)
+
+        controller.playStation(a)
+        runCurrent()
+        controller.playPreviousStation { it.copy(streamUrl = "https://example.test/b-low") }
+        runCurrent()
+        assertEquals("https://example.test/b-low", controller.playerState.value.currentStation?.streamUrl)
         controller.release()
     }
 }

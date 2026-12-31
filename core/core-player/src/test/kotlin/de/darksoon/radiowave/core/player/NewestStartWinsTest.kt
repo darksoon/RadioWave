@@ -101,6 +101,10 @@ class NewestStartWinsTest {
         assertEquals(emptyList<String>(), started)
         manager.togglePlayPause()
         assertEquals(listOf("resume", "toggle"), tv.calls)
+        // Headphones were connected: here, not on the television.
+        manager.playStation(fast, onPhoneOnly = true)
+        assertEquals(listOf("fast"), started)
+        started.clear()
         // Another station starts here first; Cast takes it over from there.
         manager.playStation(slow)
         assertEquals(listOf("slow"), started)

@@ -16,8 +16,11 @@ interface PlayerController {
 
     suspend fun playStation(station: Station)
 
-    /** Back to the station before; returns it, or null when there is none. */
-    fun playPreviousStation(): Station?
+    /**
+     * Back to the station before; returns it, or null when there is none. [prepare] may pick
+     * another stream of it; null calls the start off.
+     */
+    fun playPreviousStation(prepare: suspend (Station) -> Station? = { it }): Station?
     fun playNextStation()
     fun togglePlayPause()
     fun pauseForExternalPlayback()

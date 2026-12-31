@@ -45,8 +45,10 @@ object AlarmVolumeStore {
         val audio = context.getSystemService(AudioManager::class.java) ?: return
         runCatching {
             val current = audio.getStreamVolume(record.stream)
-            if (current >= record.saved.applied) return
-            audio.setStreamVolume(record.stream, record.saved.applied, 0)
+            if (current > record.saved.applied) return
+            // The alarm volume does not depend on the headphones: nothing has changed then.
+            if (current == record.saved.applied && record.stream != AudioManager.STREAM_MUSIC) return
+            if (current < record.saved.applied) audio.setStreamVolume(record.stream, record.saved.applied, 0)
             save(context, Record(record.stream, record.saved.copy(previous = current)))
         }.onFailure { Log.w(LOG_TAG, "Could not raise the volume of the new output", it) }
     }

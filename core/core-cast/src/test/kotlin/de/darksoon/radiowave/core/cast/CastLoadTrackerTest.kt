@@ -59,8 +59,17 @@ class CastLoadTrackerTest {
     @Test fun `a station dropped by the receiver is loaded at the next start`() {
         tracker.onLoadResult(tracker.onLoadRequested("a"), success = true)
         tracker.forgetLoaded()
-        assertFalse(tracker.hasLoadedStation)
+        assertFalse(tracker.isLoaded("a"))
         assertTrue(tracker.shouldLoad("a", force = false, isLocalLoading = true))
+    }
+
+    @Test fun `a station being stopped no longer counts as loaded, but is not loaded again by itself`() {
+        tracker.onLoadResult(tracker.onLoadRequested("a"), success = true)
+        tracker.onStopRequested()
+        assertFalse(tracker.isLoaded("a"))
+        assertFalse(tracker.shouldLoad("a", force = false, isLocalLoading = false))
+        tracker.onLoadResult(tracker.onLoadRequested("a"), success = true)
+        assertTrue(tracker.isLoaded("a"))
     }
 
     @Test fun `stale results are ignored`() {

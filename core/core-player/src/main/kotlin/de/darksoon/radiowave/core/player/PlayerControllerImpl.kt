@@ -2325,9 +2325,13 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
-    private fun playStationFromNavigation(target: Station) {
+    private fun playStationFromNavigation(
+        target: Station,
+        prepare: suspend (Station) -> Station? = { it },
+    ) {
         controllerScope.launch {
-            playStation(target, addCurrentToBackStack = false, clearForwardStack = false)
+            val station = prepare(target) ?: return@launch
+            playStation(station, addCurrentToBackStack = false, clearForwardStack = false)
         }
     }
 
@@ -2367,14 +2371,14 @@ class PlayerControllerImpl @Inject constructor(
         )
     }
 
-    override fun playPreviousStation(): Station? {
+    override fun playPreviousStation(prepare: suspend (Station) -> Station?): Station? {
         val currentStation = _playerState.value.currentStation ?: return null
         val previousStation = playbackBackStack.removeLastOrNull() ?: return null
         playbackForwardStack.addLast(currentStation)
         while (playbackForwardStack.size > maxPlaybackHistorySize) {
             playbackForwardStack.removeFirst()
         }
-        playStationFromNavigation(previousStation)
+        playStationFromNavigation(previousStation, prepare)
         return previousStation
     }
 

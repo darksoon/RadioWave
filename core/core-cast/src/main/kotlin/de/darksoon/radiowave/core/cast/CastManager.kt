@@ -109,9 +109,8 @@ class CastManager @Inject constructor(
     private val remoteOutput = object : RadioPlayerManager.RemoteOutput {
         override fun resume(station: Station): Boolean {
             val client = attachedRemoteMediaClient ?: return false
-            if (!loadTracker.isLoaded(station.uuid)) return false
-            if (!client.hasMediaSession()) {
-                // Stopped on the television itself: starting it here loads it there again.
+            if (!loadTracker.isLoaded(station.uuid) || !client.hasMediaSession()) {
+                // Stopped here or on the television itself: starting it here loads it there again.
                 loadTracker.forgetLoaded()
                 publishRemotePlaying()
                 return false
@@ -169,6 +168,7 @@ class CastManager @Inject constructor(
     private fun observePlayerState() {
         scope.launch {
             radioPlayerManager.playerState.collectLatest { playerState ->
+                publishRemotePlaying()
                 if (playerState.isPlaying) loadTracker.forgetLocalPause()
                 val session = castContext?.sessionManager?.currentCastSession ?: return@collectLatest
                 loadStationIntoSessionIfNeeded(session, playerState)
@@ -306,7 +306,13 @@ class CastManager @Inject constructor(
 
     private fun attachRemoteMediaClient(remoteMediaClient: RemoteMediaClient?) {
         radioPlayerManager.setExternalPlaybackStopper(
-            remoteMediaClient?.let { client -> { client.stop() } },
+            remoteMediaClient?.let { client ->
+                {
+                    client.stop()
+                    loadTracker.onStopRequested()
+                    publishRemotePlaying()
+                }
+            },
         )
         if (attachedRemoteMediaClient === remoteMediaClient) {
             updateRemotePlaybackState(remoteMediaClient)
@@ -325,9 +331,10 @@ class CastManager @Inject constructor(
         publishRemotePlaying()
     }
 
-    /** Only once the receiver has the station; until then the phone plays it. */
+    /** Only once the receiver has the current station; until then the phone plays it. */
     private fun publishRemotePlaying() {
-        val onReceiver = attachedRemoteMediaClient != null && loadTracker.hasLoadedStation
+        val current = radioPlayerManager.playerState.value.currentStation?.uuid
+        val onReceiver = attachedRemoteMediaClient != null && current != null && loadTracker.isLoaded(current)
         radioPlayerManager.setRemotePlaying(if (onReceiver) _isRemotePlaying.value else null)
     }
 

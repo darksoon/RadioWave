@@ -227,11 +227,14 @@ class RadioPlayerManager @Inject constructor(
      *
      * Choosing the stream can take a moment (directory lookup). What the user did meanwhile
      * wins: a start that was overtaken by a newer one, or by a stop, no longer plays.
+     *
+     * [onPhoneOnly]: start it here even when a television has the station (headphones connected).
      */
     suspend fun playStation(
         station: Station,
         automotiveMode: Boolean = false,
         pickedFrom: List<Station>? = null,
+        onPhoneOnly: Boolean = false,
     ) {
         val request = ++latestRequest
         // An episode end can't come while the radio plays: don't let it linger.
@@ -247,13 +250,20 @@ class RadioPlayerManager @Inject constructor(
         }
         if (request != latestRequest) return
         // Already on the television: go on there instead of starting it here as well.
-        if (!automotiveMode && !isAlarmActive && remoteOutput?.resume(selectedStation) == true) return
+        val mayStayRemote = !automotiveMode && !onPhoneOnly && !isAlarmActive
+        if (mayStayRemote && remoteOutput?.resume(selectedStation) == true) {
+            playbackCoordinator.pauseAll(except = PlaybackSource.RADIO)
+            return
+        }
         playerController.playStation(selectedStation)
     }
 
     fun playPreviousStation(): Station? {
-        latestRequest++
-        return playerController.playPreviousStation()
+        val request = ++latestRequest
+        // The stream that suits the connection now, not the one it was heard with back then.
+        return playerController.playPreviousStation { station ->
+            streamQualityResolver.resolve(station, automotiveMode = false).takeIf { request == latestRequest }
+        }
     }
 
     fun playNextStation() {
@@ -297,7 +307,7 @@ class RadioPlayerManager @Inject constructor(
         if (output == null) _remotePlaying.value = null
     }
 
-    /** Whether the station plays on the remote output; null while none has it. */
+    /** Whether the current station plays on the remote output; null while that has not got it. */
     private val _remotePlaying = MutableStateFlow<Boolean?>(null)
     val remotePlaying: StateFlow<Boolean?> = _remotePlaying.asStateFlow()
 
@@ -347,6 +357,7 @@ class RadioPlayerManager @Inject constructor(
     /** Play/pause where the radio is heard: here, or on the remote output. */
     fun togglePlayPause() {
         if (_remotePlaying.value != null && !isActive(playerState.value)) {
+            if (_remotePlaying.value == false) playbackCoordinator.pauseAll(except = PlaybackSource.RADIO)
             remoteOutput?.togglePlayback()
         } else {
             playerController.togglePlayPause()

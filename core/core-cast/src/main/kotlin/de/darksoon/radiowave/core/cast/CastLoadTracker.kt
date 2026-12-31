@@ -61,21 +61,27 @@ internal class CastLoadTracker {
         return true
     }
 
-    /** The receiver has a station (it may be paused). */
-    val hasLoadedStation: Boolean get() = loadedStationUuid != null
+    /** The receiver was told to stop; its answer may take a moment. */
+    private var stopRequested = false
 
-    /** The receiver has exactly this station and no other is on its way. */
+    fun onStopRequested() {
+        stopRequested = true
+    }
+
+    /** The receiver has exactly this station (it may be paused) and no other is on its way. */
     fun isLoaded(stationUuid: String): Boolean =
-        pendingStationUuid == null && loadedStationUuid == stationUuid
+        !stopRequested && pendingStationUuid == null && loadedStationUuid == stationUuid
 
     /** The receiver dropped the station (e.g. stopped there): the next start loads it again. */
     fun forgetLoaded() {
         loadedStationUuid = null
+        stopRequested = false
     }
 
     /** Returns a token to hand back to [onLoadResult]; supersedes any load still in flight. */
     fun onLoadRequested(stationUuid: String): Long {
         pendingStationUuid = stationUuid
+        stopRequested = false
         retryArmed = false
         pendingToken = ++nextToken
         return pendingToken
@@ -108,6 +114,7 @@ internal class CastLoadTracker {
         loadedStationUuid = null
         failedStationUuid = null
         pendingStationUuid = null
+        stopRequested = false
         retryArmed = false
         lastLoadFailed = false
     }
