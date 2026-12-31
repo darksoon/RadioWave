@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.26] - 2026-12-31
+
 ### Fixed
 - Radio alarm: headphones or a Bluetooth speaker that switch off while it rings no longer silence it; it goes on over the phone's speaker, loud enough.
 - Radio alarm: “Wake over the speaker” stays on the speaker when the station has to reconnect.
