@@ -93,6 +93,10 @@ class SyncSecret private constructor(private val bytes: ByteArray) {
         private fun hmac(key: ByteArray, data: ByteArray): ByteArray =
             Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key, "HmacSHA256")) }.doFinal(data)
 
-        private fun ByteArray.toHex() = joinToString("") { "%02x".format(it) }
+        // Not String.format: that depends on the language of the device.
+        private fun ByteArray.toHex() = buildString {
+            for (byte in this@toHex) append(HEX[byte.toInt() shr 4 and 0xF]).append(HEX[byte.toInt() and 0xF])
+        }
+        private const val HEX = "0123456789abcdef"
     }
 }
