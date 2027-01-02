@@ -197,6 +197,7 @@
     <string name="settings_sync_qr_description">QR code for connecting another device</string>
     <string name="settings_sync_joined">This device is connected. From now on it syncs by itself.</string>
     <string name="settings_sync_last">Last synced: %1$s</string>
+    <string name="settings_sync_just_now">Last synced: just now</string>
     <string name="settings_sync_not_yet">Not synced yet</string>
     <string name="settings_sync_now">Sync now</string>
     <string name="settings_sync_leave">Switch off on this device</string>

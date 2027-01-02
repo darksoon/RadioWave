@@ -155,6 +155,7 @@ private fun statusText(status: SyncStatus): String {
         on.isRunning -> stringResource(R.string.settings_sync_working)
         problem != null -> stringResource(failure(problem))
         on.syncedAtMs == 0L -> stringResource(R.string.settings_sync_not_yet)
+        System.currentTimeMillis() - on.syncedAtMs in 0 until DateUtils.MINUTE_IN_MILLIS -> stringResource(R.string.settings_sync_just_now)
         else -> stringResource(
             R.string.settings_sync_last,
             DateUtils.getRelativeTimeSpanString(on.syncedAtMs, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString(),

@@ -197,6 +197,7 @@
     <string name="settings_sync_qr_description">QR-Code zum Verbinden eines weiteren Geräts</string>
     <string name="settings_sync_joined">Dieses Gerät ist verbunden. Ab jetzt gleicht es sich von selbst ab.</string>
     <string name="settings_sync_last">Zuletzt abgeglichen: %1$s</string>
+    <string name="settings_sync_just_now">Zuletzt abgeglichen: gerade eben</string>
     <string name="settings_sync_not_yet">Noch nicht abgeglichen</string>
     <string name="settings_sync_now">Jetzt abgleichen</string>
     <string name="settings_sync_leave">Auf diesem Gerät ausschalten</string>
