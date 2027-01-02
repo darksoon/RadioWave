@@ -14,6 +14,7 @@ import de.darksoon.radiowave.core.database.entity.CustomStationEntity
 import de.darksoon.radiowave.core.database.entity.FavoriteEntity
 import de.darksoon.radiowave.core.model.AppSettings
 import de.darksoon.radiowave.core.model.PlayerState
+import de.darksoon.radiowave.core.model.SavedTrack
 import de.darksoon.radiowave.core.model.Station
 import de.darksoon.radiowave.core.player.PlayerController
 import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
@@ -274,7 +275,7 @@ class SyncManagerTest {
         val box = a.state!!.baseRemote!!
         assertEquals("Waterloo", box.songs.single().title)
         assertEquals(JsonPrimitive("dark"), box.settings[AppSettings.KEY_THEME_MODE])
-        val other = SavedTracksRepository.buildTrack("Dancing", "ABBA", "B", 50)!!
+        val other = SavedTrack(SavedTracksRepository.idOf("Dancing", "ABBA")!!, "Dancing", "ABBA", "B", savedAt = 50)
         inject(a, box.copy(songs = listOf(other), settings = box.settings + (AppSettings.KEY_THEME_MODE to JsonPrimitive("light"))))
         songs.save("Fernando", "ABBA", "A")
         ok(a)
