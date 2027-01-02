@@ -20,6 +20,8 @@ dependencies {
     implementation(project(":core:core-podcast"))
     // Full backup.
     implementation(project(":core:core-backup"))
+    // QR code for pairing devices: shown and scanned on the device itself.
+    implementation(libs.zxing.embedded)
     // Overview of the programme reminders.
     implementation(project(":feature:feature-reminders"))
 

@@ -13,6 +13,7 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import de.darksoon.radiowave.core.backup.BackupManager
 import de.darksoon.radiowave.core.backup.BackupModule
+import de.darksoon.radiowave.core.backup.sync.SyncScheduler
 import de.darksoon.radiowave.core.cast.CastManager
 import de.darksoon.radiowave.core.data.bluetooth.BluetoothAutoplayStore
 import de.darksoon.radiowave.core.data.crash.CrashRecorder
@@ -161,6 +162,7 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
         override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
         override fun onActivityStarted(activity: Activity) {
             if (activity is AlarmRingingActivity) CrashRecorder.step(CrashStep.SCREEN_ALARM)
+            if (startedActivities == 0 && activity is MainActivity) applicationScope.launch { SyncScheduler.onAppOpened(this@RadioWaveApp) }
             startedActivities++
             CrashRecorder.setForeground(true)
         }
@@ -169,7 +171,10 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
         override fun onActivityStopped(activity: Activity) {
             startedActivities--
             // Rotation: the next instance starts right away.
-            if (startedActivities == 0 && !activity.isChangingConfigurations) CrashRecorder.setForeground(false)
+            if (startedActivities == 0 && !activity.isChangingConfigurations) {
+                CrashRecorder.setForeground(false)
+                if (activity is MainActivity) applicationScope.launch { SyncScheduler.onAppLeft(this@RadioWaveApp) }
+            }
         }
 
         override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
@@ -272,6 +277,8 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
                 withContext(Dispatchers.Main) { backupManager.get() }.finishInterrupted()
             }
         }
+        // Sync between devices: plans nothing while it is off.
+        applicationScope.launch { SyncScheduler.update(this@RadioWaveApp) }
         // Podcast downloads the user wants to have tidied up; idle while those settings are off.
         downloadCleaner.start(applicationScope)
         // Refresh the local station-directory mirror when it's enabled and due

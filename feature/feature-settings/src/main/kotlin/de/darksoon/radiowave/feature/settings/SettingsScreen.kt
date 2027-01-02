@@ -324,6 +324,7 @@ fun SettingsScreen(
     val podcastOpmlActions = rememberPodcastOpmlActions()
     val podcastDownloads = rememberPodcastDownloadSettings()
     val fullBackup = rememberFullBackup()
+    val sync = rememberSync()
     val importPlaylistLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -929,6 +930,18 @@ fun SettingsScreen(
                     }
                     Toast.makeText(context, resources.getString(clearedMessage), Toast.LENGTH_LONG).show()
                 },
+            )
+        },
+        SettingsEntry(
+            key = "sync",
+            category = SettingsCategory.PRIVACY,
+            searchTerms = listOf(R.string.settings_sync_title, R.string.settings_sync_subtitle),
+        ) {
+            SettingActionRow(
+                title = stringResource(R.string.settings_sync_title),
+                subtitle = sync.subtitle,
+                actionLabel = sync.action,
+                onActionClick = sync.open,
             )
         },
         SettingsEntry(

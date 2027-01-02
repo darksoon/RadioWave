@@ -20,6 +20,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     // Sync between devices.
     implementation(libs.okhttp)
+    implementation(libs.androidx.work.runtime.ktx)
     // Part of BackupFile.
     api(libs.kotlinx.serialization.json)
 
