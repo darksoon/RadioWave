@@ -14,11 +14,13 @@ import de.darksoon.radiowave.core.data.repository.SettingsRepository
 import de.darksoon.radiowave.core.model.PlayerState
 import de.darksoon.radiowave.core.player.PlayerController
 import de.darksoon.radiowave.core.player.coordination.PlaybackCoordinator
+import de.darksoon.radiowave.core.podcast.data.EpisodeQueue
 import de.darksoon.radiowave.core.podcast.data.PodcastRepository
 import de.darksoon.radiowave.core.podcast.db.EpisodeEntity
 import de.darksoon.radiowave.core.podcast.db.PodcastDatabase
 import de.darksoon.radiowave.core.podcast.db.PodcastEntity
 import de.darksoon.radiowave.core.podcast.download.DownloadFiles
+import de.darksoon.radiowave.core.podcast.download.EpisodeInUse
 import de.darksoon.radiowave.core.podcast.feed.FeedFetchResult
 import de.darksoon.radiowave.core.podcast.feed.FeedFetcher
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,6 +82,8 @@ class PodcastPlayerSeekTest {
             radio,
             settings,
             DownloadFiles(File(context.filesDir, "player_test")),
+            EpisodeInUse(),
+            EpisodeQueue(context, db.podcastDao()),
         )
     }
 

@@ -67,7 +67,7 @@ jobs:
 
       - name: Test
         # core-model is a plain JVM module: its tests run under `test`, not `testDebugUnitTest`.
-        run: ./gradlew testDebugUnitTest testGithubDebugUnitTest testPlayDebugUnitTest :core:core-model:test --stacktrace --build-cache
+        run: ./gradlew testDebugUnitTest testGithubDebugUnitTest testPlayDebugUnitTest :core:core-model:test --continue --stacktrace --build-cache
 
       - name: Pictures of Home
         if: ${{ !cancelled() }}

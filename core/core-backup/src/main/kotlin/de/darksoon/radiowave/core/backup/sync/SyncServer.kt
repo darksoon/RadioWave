@@ -72,7 +72,8 @@ internal class SyncServer(client: OkHttpClient, private val url: String = URL) {
         404 -> if (response.header(SERVER_HEADER) != null) SyncAnswer.Missing else SyncAnswer.Failed
         412 -> SyncAnswer.Conflict
         413 -> SyncAnswer.TooLarge
-        429 -> SyncAnswer.Busy
+        // Without our header it is the brake for too many requests in a few seconds: soon over.
+        429 -> if (response.header(SERVER_HEADER) != null) SyncAnswer.Busy else SyncAnswer.Failed
         else -> SyncAnswer.Failed
     }
 
