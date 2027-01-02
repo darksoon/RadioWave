@@ -3,7 +3,6 @@
 package de.darksoon.radiowave.feature.settings
 
 import android.text.format.DateUtils
-import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
@@ -25,7 +24,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -44,7 +41,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.zxing.BarcodeFormat
@@ -104,12 +102,13 @@ internal fun rememberSync(viewModel: SyncViewModel = hiltViewModel()): SyncRow {
             title = if (current.isNew) R.string.settings_sync_on_title else R.string.settings_sync_add_device,
             confirm = R.string.settings_ok to close,
             onClose = close,
+            properties = SecretDialog,
         ) {
-            KeepOffScreenshots()
             Text(stringResource(R.string.settings_sync_code_hint))
             QrCode(current.code, Modifier.align(Alignment.CenterHorizontally))
             Text(
-                text = current.code,
+                // Lines may only end between the groups.
+                text = current.code.replace("-", "-\u200B"),
                 style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace),
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
@@ -179,6 +178,7 @@ private fun SyncAlert(
     confirm: Pair<Int, () -> Unit>,
     onClose: () -> Unit,
     dismiss: Pair<Int, () -> Unit>? = null,
+    properties: DialogProperties = DialogProperties(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     AlertDialog(
@@ -193,6 +193,7 @@ private fun SyncAlert(
         },
         confirmButton = { TextButton(onClick = confirm.second) { Text(stringResource(confirm.first)) } },
         dismissButton = dismiss?.let { { TextButton(onClick = it.second) { Text(stringResource(it.first)) } } },
+        properties = properties,
     )
 }
 
@@ -209,7 +210,6 @@ private fun EnterCodeDialog(isWrong: Boolean, onJoin: (String) -> Unit, onScan: 
         title = { Text(stringResource(R.string.settings_sync_join)) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                KeepOffScreenshots()
                 Text(stringResource(R.string.settings_sync_join_hint))
                 TextButton(onClick = onScan) { Text(stringResource(R.string.settings_sync_scan)) }
                 OutlinedTextField(
@@ -232,18 +232,12 @@ private fun EnterCodeDialog(isWrong: Boolean, onJoin: (String) -> Unit, onScan: 
             TextButton(onClick = { onJoin(code) }, enabled = code.isNotBlank()) { Text(stringResource(R.string.settings_sync_connect)) }
         },
         dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.settings_cancel)) } },
+        properties = SecretDialog,
     )
 }
 
 /** Whoever has the code can read everything: no screenshots, no preview in the recent apps. */
-@Composable
-private fun KeepOffScreenshots() {
-    val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
-    DisposableEffect(window) {
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
-    }
-}
+private val SecretDialog = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn)
 
 @Composable
 private fun QrCode(text: String, modifier: Modifier = Modifier) {
