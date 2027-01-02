@@ -47,6 +47,8 @@ internal class RestoreJournal(private val file: File) {
         null
     } catch (e: IOException) {
         Log.w(LOG_TAG, "Restore journal unreadable", e)
+        // Perhaps readable at the next start, but it must not block the sync forever.
+        if (System.currentTimeMillis() - file.lastModified() > GIVE_UP_AFTER_MS) clear()
         null
     } catch (e: IllegalArgumentException) {
         // Never half written (AtomicFile); only possible from another app version.
@@ -59,5 +61,6 @@ internal class RestoreJournal(private val file: File) {
 
     private companion object {
         const val LOG_TAG = "RadioWaveBackup"
+        const val GIVE_UP_AFTER_MS = 7 * 24 * 60 * 60 * 1000L
     }
 }

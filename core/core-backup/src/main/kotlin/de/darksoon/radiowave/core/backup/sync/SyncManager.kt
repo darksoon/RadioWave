@@ -169,12 +169,13 @@ class SyncManager internal constructor(
         SyncResult.FAILED
     }
 
-    private suspend fun exchange(start: SyncState, secret: SyncSecret): SyncResult {
+    private suspend fun exchange(first: SyncState, secret: SyncSecret): SyncResult {
+        var start = first
         val cipher = SyncCipher(secret, random)
         val marks = local.marks()
         // A store that was damaged and started anew is empty, but nobody emptied it: then get
         // everything back from the box, as if this device had just joined.
-        val lastBase = start.base?.takeIf { start.marks == marks }
+        var lastBase = start.base?.takeIf { start.marks == marks }
         var pending = start.pending?.takeIf { start.marks == marks }
         repeat(MAX_ROUNDS) {
             var base = lastBase
@@ -186,8 +187,23 @@ class SyncManager internal constructor(
                     val box = open(cipher, answer) ?: return SyncResult.NEEDS_UPDATE
                     blocks = (box.previous + fingerprint(answer.bytes)).takeLast(SyncBox.MAX_PREVIOUS)
                     checkHistory(start, answer.version, blocks)
-                    // The answer to the last attempt was lost, but the box took it.
-                    pending?.takeIf { it.block == blocks.last() }?.let { base = SyncBase(it.local, it.remote) }
+                    // The answer to the last attempt was lost, but the box took it: finish that sync
+                    // first. What came later, here or from others, is then merged like any other news.
+                    pending?.takeIf { it.block in blocks }?.let { sent ->
+                        val place = blocks.indexOf(sent.block)
+                        val sentVersion = answer.version - (blocks.lastIndex - place)
+                        withContext(NonCancellable) {
+                            val held = undisturbed { local.apply(sent.local, sent.remote) }
+                            start = SyncState(
+                                secret.code, sentVersion, held, sent.remote,
+                                syncedAtMs = start.syncedAtMs, blocks = blocks.take(place + 1), marks = marks,
+                            )
+                            stateFile.write(start)
+                        }
+                        lastBase = start.base
+                        base = lastBase
+                        pending = null
+                    }
                     box.document
                 }
                 SyncAnswer.NotModified -> {
@@ -207,7 +223,7 @@ class SyncManager internal constructor(
                 val box = SyncBox(SyncDocument.CURRENT_VERSION, blocks, merged)
                 block = cipher.encrypt(BackupReader.JSON.encodeToString(SyncBox.serializer(), box), version + 1)
                 if (SyncServer.fits(block) || episodes <= MIN_EPISODES) break
-                episodes = episodes * 3 / 4
+                episodes = SyncMerge.fewerEpisodes(episodes)
                 merged = SyncMerge.withLatestEpisodes(merged, episodes)
                 block = null
             }

@@ -116,6 +116,14 @@ class SyncMergeTest {
     }
 
     @Test
+    fun `devices with different numbers of episodes cut at the same place`() {
+        assertEquals(3_000, SyncMerge.fewerEpisodes(4_000))
+        assertEquals(3_000, SyncMerge.fewerEpisodes(3_001))
+        assertEquals(2_250, SyncMerge.fewerEpisodes(3_000))
+        assertEquals(168, SyncMerge.fewerEpisodes(201))
+    }
+
+    @Test
     fun `a full box keeps what is lined up and what was heard last`() {
         val all = (1..10).map { episode("e$it", 1, at = it.toLong()) }
         val less = SyncMerge.withLatestEpisodes(podcast(*all.toTypedArray(), queue = listOf(all[0])), 3)

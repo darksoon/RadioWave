@@ -109,14 +109,15 @@ internal class SyncLocalData(
 
     /**
      * [merged] without what the check refuses. What this device holds itself needs no check: it
-     * would be deleted here, and then everywhere, just for being older than some rule.
+     * would be deleted here, and then everywhere, just for being older than some rule. If others
+     * changed such an entry, this device keeps its own version.
      */
     private fun allowed(snapshot: SyncDocument, merged: SyncDocument): SyncDocument {
         val checked = checked(merged)
         fun <T : Any, K> List<T>.allowed(own: List<T>, checked: List<T>, key: (T) -> K): List<T> {
             val mine = own.associateBy(key)
             val fine = checked.associateBy(key)
-            return mapNotNull { entry -> entry.takeIf { mine[key(it)] == it } ?: fine[key(entry)] }
+            return mapNotNull { entry -> entry.takeIf { mine[key(it)] == it } ?: fine[key(entry)] ?: mine[key(entry)] }
         }
         // The check also cleans addresses, which are the identity of a podcast here.
         val addresses = (merged.podcasts.map { it.feedUrl } + merged.episodes.map { it.feedUrl }).distinct()
@@ -145,7 +146,12 @@ internal class SyncLocalData(
             podcasts = podcasts,
             episodes = episodes,
             upNext = merged.upNext.filter { it in known },
-            settings = merged.settings.filter { (key, value) -> snapshot.settings[key] == value || checked.settings[key] == value },
+            settings = buildMap {
+                for ((key, value) in merged.settings) {
+                    val own = snapshot.settings[key]
+                    if (own == value || checked.settings[key] == value) put(key, value) else if (own != null) put(key, own)
+                }
+            },
         )
     }
 

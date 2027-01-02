@@ -514,6 +514,90 @@ class SyncManagerTest {
         assertEquals(a.favorites(), b.favorites())
     }
 
+    /** The box takes what [phone] sends, but it never learns that. */
+    private suspend fun lost(phone: Phone) {
+        server.before = { method -> if (method == "PUT") server.loseNextAnswer = true; null }
+        assertEquals(SyncResult.FAILED, phone.manager.sync())
+        server.before = { null }
+    }
+
+    @Test fun `after a lost answer the news of the others still arrive`() = await {
+        val (a, b) = paired { it.favorite("one") }
+        a.favorite("fromA")
+        ok(a)
+        b.favorite("fromB")
+        lost(b)
+        ok(b, a)
+        assertEquals(setOf("one", "fromA", "fromB"), b.favorites().toSet())
+        assertEquals(setOf("one", "fromA", "fromB"), a.favorites().toSet())
+        val puts = server.requests.count { it.startsWith("PUT") }
+        ok(a, b, a, b)
+        assertEquals("settled", puts, server.requests.count { it.startsWith("PUT") })
+    }
+
+    @Test fun `a lost answer while a feed moves does not cost progress`() = await {
+        val (a, b) = paired { phone ->
+            val (x) = phone.podcast(FEED, "x")
+            phone.dao.upsertState(EpisodeStateEntity(x, positionMs = 10_000, updatedAtMs = 100))
+        }
+        a.podcasts.openHelper.writableDatabase.execSQL("UPDATE podcasts SET feedUrl = 'https://new.example/feed'")
+        ok(a)
+        b.favorite("any")
+        lost(b)
+        b.repository.savePosition(b.episode("x"), 99_000, null)
+        ok(b, a)
+        for (phone in listOf(a, b)) {
+            assertEquals("https://new.example/feed", phone.dao.getPodcasts().single().feedUrl)
+            assertEquals(99_000L, phone.dao.getState(phone.episode("x"))!!.positionMs)
+        }
+    }
+
+    @Test fun `deleted by another device after the answer was lost`() = await {
+        val (a, b) = paired { it.favorite("one") }
+        b.favorite("s")
+        lost(b)
+        ok(a)
+        a.remove("s")
+        ok(a, b, a)
+        assertEquals(listOf("one"), b.favorites())
+        assertEquals(listOf("one"), a.favorites())
+    }
+
+    @Test fun `a lost answer, then a deletion that does not get through at first`() = await {
+        val (a, b) = paired { it.favorite("one") }
+        b.favorite("s")
+        lost(b)
+        b.remove("s")
+        server.before = { method -> if (method == "PUT") throw IOException("no connection"); null }
+        assertEquals(SyncResult.FAILED, b.manager.sync())
+        server.before = { null }
+        ok(b, a)
+        assertEquals(listOf("one"), b.favorites())
+        assertEquals(listOf("one"), a.favorites())
+    }
+
+    @Test fun `a damaged database is filled again also when the answer was lost`() = await {
+        val (a, b) = paired { it.favorite("one", "two") }
+        b.radio.openHelper.writableDatabase.apply { execSQL("DELETE FROM favorites"); execSQL("PRAGMA application_id = 0") }
+        b.favorite("new")
+        lost(b)
+        ok(b, a)
+        assertEquals(setOf("one", "two", "new"), b.favorites().toSet())
+        assertEquals(setOf("one", "two", "new"), a.favorites().toSet())
+    }
+
+    @Test fun `an own entry the check refuses stays when another device changes it`() = await {
+        val odd = FavoriteEntity("odd", "Odd", "rtsp://odd.example/live", addedAt = 5, sortOrder = 0)
+        val a = Phone("a").apply { radio.favoriteDao().addFavorite(odd) }
+        val b = Phone("b").apply { radio.favoriteDao().addFavorite(odd) }
+        a.manager.create()
+        assertEquals(SyncResult.OK, b.manager.join(a.manager.pairingCode()!!))
+        a.radio.favoriteDao().setFolder("odd", a.radio.favoriteFolderDao().createFolder("Auto"))
+        ok(a, b, a, b)
+        assertEquals(listOf("odd"), b.favorites())
+        assertEquals("Auto", a.local.read().favorites.single().folder)
+    }
+
     @Test fun `undone after the answer was lost`() = await {
         val (a, b) = paired { it.favorite("one", "two") }
         a.remove("one")

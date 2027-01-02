@@ -211,6 +211,9 @@ object SyncMerge {
     internal fun withLatestEpisodes(document: SyncDocument, max: Int): SyncDocument =
         document.copy(episodes = limit(document.episodes, document.upNext.toHashSet(), maxOf(max, document.upNext.size)))
 
+    /** Fixed steps: devices that know different numbers of episodes have to cut at the same place. */
+    internal fun fewerEpisodes(size: Int): Int = generateSequence(MAX_EPISODES) { it * 3 / 4 }.first { it < size }
+
     private fun limit(episodes: Collection<SyncEpisode>, queued: Set<BackupEpisodeRef>, max: Int): List<SyncEpisode> =
         episodes
             .sortedWith(
