@@ -45,7 +45,7 @@ class BackupManager internal constructor(
     private val onRestored: suspend () -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
-    private val mutex = Mutex()
+    private val mutex get() = StoresLock.mutex
 
     suspend fun create(sections: Set<BackupSection>): BackupCreateResult = withContext(Dispatchers.IO) {
         try {

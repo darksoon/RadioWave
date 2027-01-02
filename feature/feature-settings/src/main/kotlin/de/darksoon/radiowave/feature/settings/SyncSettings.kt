@@ -84,7 +84,8 @@ internal fun rememberSync(viewModel: SyncViewModel = hiltViewModel()): SyncRow {
             onScan = {
                 scanner.launch(
                     ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt(scanPrompt)
-                        .setBeepEnabled(false).setOrientationLocked(false),
+                        .setBeepEnabled(false).setOrientationLocked(false)
+                        .setCaptureActivity(SyncScanActivity::class.java),
                 )
             },
             onClose = close,

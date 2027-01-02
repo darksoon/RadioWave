@@ -19,10 +19,25 @@ internal data class SyncState(
     /** [SyncBase]; null until the first sync is complete. */
     val baseLocal: SyncDocument? = null,
     val baseRemote: SyncDocument? = null,
+    /** End of the first and every later complete sync. */
     val syncedAtMs: Long = 0L,
+    /** The box may not be there yet: this device makes it. */
+    val isNew: Boolean = false,
+    /** Fingerprints of the blocks up to [version], see [SyncBox.previous]. */
+    val blocks: List<String> = emptyList(),
+    /** See [SyncLocalData.marks]: whether these are still the stores that [baseLocal] is about. */
+    val marks: List<Int> = emptyList(),
+    val pending: SyncPending? = null,
 ) {
     val base: SyncBase? get() = if (baseLocal != null && baseRemote != null) SyncBase(baseLocal, baseRemote) else null
 }
+
+/**
+ * A block on its way to the server. When the answer is lost, the next sync finds out with it that
+ * the block arrived, and that what it finds in the box are its own changes.
+ */
+@Serializable
+internal data class SyncPending(val block: String, val local: SyncDocument, val remote: SyncDocument)
 
 /** In the app's private folder that Android never backs up: the code must not leave the device unnoticed. */
 internal class SyncStateFile(private val file: File) {

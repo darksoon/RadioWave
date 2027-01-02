@@ -4,6 +4,7 @@ package de.darksoon.radiowave.core.backup.sync
 
 import android.util.Log
 import de.darksoon.radiowave.core.backup.BackupReader
+import de.darksoon.radiowave.core.backup.StoresLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -13,7 +14,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.Base64
 
 enum class SyncResult {
     OK,
@@ -60,6 +64,10 @@ class SyncManager internal constructor(
     private val local: SyncLocalData,
     private val server: SyncServer,
     private val stateFile: SyncStateFile,
+    /** A restore of a backup was interrupted and is not finished yet. */
+    private val isRestoring: () -> Boolean = { false },
+    /** After switching on or off, and once when the state is first known. */
+    private val onSwitched: () -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
     private val random: SecureRandom = SecureRandom(),
 ) {
@@ -71,7 +79,10 @@ class SyncManager internal constructor(
     suspend fun loadStatus() = locked { show(stateFile.read(), null) }
 
     /** The code for another device; null when the sync is off. */
-    suspend fun pairingCode(): String? = locked { stateFile.read()?.code }
+    suspend fun pairingCode(): String? = code ?: locked { stateFile.read()?.code }
+
+    // Known without waiting for a sync that is just running.
+    @Volatile private var code: String? = null
 
     /** Switches the sync on with a new box that holds the data of this device. */
     suspend fun create(): SyncResult = start(SyncSecret.create(random), isNew = true)
@@ -79,34 +90,51 @@ class SyncManager internal constructor(
     /** Switches the sync on with the box of another device. The data of both is put together. */
     suspend fun join(code: String): SyncResult = SyncSecret.fromCode(code)?.let { start(it, isNew = false) } ?: SyncResult.UNKNOWN_CODE
 
-    private suspend fun start(secret: SyncSecret, isNew: Boolean): SyncResult = locked {
-        // A file that can't be read would otherwise keep the sync from ever being set up again.
-        if (runCatching { stateFile.read() }.getOrNull() != null) return@locked SyncResult.FAILED
-        val state = SyncState(secret.code)
-        // Remembered first: should the process die after the box was made, the next sync finds it.
-        if (isNew) stateFile.write(state)
-        val result = run(state, secret, isNew)
-        if (result != SyncResult.OK && stateFile.read()?.base == null) {
-            if (isNew) server.delete(secret)
-            stateFile.delete()
+    private suspend fun start(secret: SyncSecret, isNew: Boolean): SyncResult = withContext(NonCancellable) {
+        // To the end, also when the screen that started it goes away: half set up is no state to stop in.
+        locked {
+            // A file that can't be read would otherwise keep the sync from ever being set up again.
+            runCatching { stateFile.read() }.getOrNull()?.let { state ->
+                show(state, null)
+                return@locked if (isNew || state.code == secret.code) SyncResult.OK else SyncResult.FAILED
+            }
+            val state = SyncState(secret.code, isNew = isNew)
+            // Remembered first: should the process die after the box was made, the next sync finds it.
+            if (isNew) stateFile.write(state)
+            val result = run(state, secret)
+            if (result != SyncResult.OK) {
+                if (isNew) server.delete(secret)
+                stateFile.delete()
+            }
+            show(stateFile.read(), result)
+            if (result == SyncResult.ENDED) SyncResult.UNKNOWN_CODE else result
         }
-        show(stateFile.read(), result)
-        if (result == SyncResult.ENDED) SyncResult.UNKNOWN_CODE else result
     }
 
     suspend fun sync(): SyncResult = locked {
-        val state = stateFile.read()
+        val state = try {
+            stateFile.read()
+        } catch (e: IOException) {
+            // Still on, but it can only be ended or set up again.
+            Log.w(LOG_TAG, "State not readable (${e.javaClass.simpleName})")
+            mutableStatus.value = SyncStatus.On(0L, isRunning = false, lastResult = SyncResult.FAILED)
+            return@locked SyncResult.FAILED
+        }
         val secret = state?.let { SyncSecret.fromCode(it.code) }
         if (state == null || secret == null) {
             show(null, null)
             return@locked SyncResult.OFF
         }
         mutableStatus.value = SyncStatus.On(state.syncedAtMs, isRunning = true, lastResult = null)
-        // No base: making the box was interrupted; it may or may not exist.
-        val result = run(state, secret, isNew = state.base == null)
-        if (result == SyncResult.ENDED) stateFile.delete()
-        show(stateFile.read(), result)
-        result
+        var result: SyncResult? = null
+        try {
+            result = run(state, secret)
+            if (result == SyncResult.ENDED) stateFile.delete()
+        } finally {
+            // Also when it was stopped halfway.
+            show(runCatching { stateFile.read() }.getOrDefault(state), result)
+        }
+        result ?: SyncResult.FAILED
     }
 
     /** Switches the sync off on this device only. */
@@ -126,8 +154,8 @@ class SyncManager internal constructor(
         isGone
     }
 
-    private suspend fun run(start: SyncState, secret: SyncSecret, isNew: Boolean): SyncResult = try {
-        exchange(start, secret, isNew)
+    private suspend fun run(start: SyncState, secret: SyncSecret): SyncResult = try {
+        exchange(start, secret)
     } catch (e: CancellationException) {
         throw e
     } catch (e: SyncContentException) {
@@ -137,54 +165,122 @@ class SyncManager internal constructor(
         // Only the kind: messages of parsers quote the contents.
         Log.w(LOG_TAG, "Sync failed (${e.javaClass.simpleName})")
         SyncResult.FAILED
+    } catch (_: OutOfMemoryError) {
+        SyncResult.FAILED
     }
 
-    private suspend fun exchange(start: SyncState, secret: SyncSecret, isNew: Boolean): SyncResult {
+    private suspend fun exchange(start: SyncState, secret: SyncSecret): SyncResult {
         val cipher = SyncCipher(secret, random)
+        val marks = local.marks()
+        // A store that was damaged and started anew is empty, but nobody emptied it: then get
+        // everything back from the box, as if this device had just joined.
+        val lastBase = start.base?.takeIf { start.marks == marks }
+        var pending = start.pending?.takeIf { start.marks == marks }
         repeat(MAX_ROUNDS) {
-            val base = start.base
+            var base = lastBase
             var version = 0L
-            val remote = when (val answer = server.load(secret, start.version.takeIf { base != null })) {
+            var blocks = start.blocks
+            val remote = when (val answer = server.load(secret, start.version.takeIf { lastBase != null })) {
                 is SyncAnswer.Block -> {
-                    if (answer.version < start.version) throw SyncContentException("older than before")
                     version = answer.version
-                    val text = cipher.decrypt(answer.bytes, answer.version)
-                    parse(text) ?: return SyncResult.NEEDS_UPDATE
+                    val box = open(cipher, answer) ?: return SyncResult.NEEDS_UPDATE
+                    blocks = (box.previous + fingerprint(answer.bytes)).takeLast(SyncBox.MAX_PREVIOUS)
+                    checkHistory(start, answer.version, blocks)
+                    // The answer to the last attempt was lost, but the box took it.
+                    pending?.takeIf { it.block == blocks.last() }?.let { base = SyncBase(it.local, it.remote) }
+                    box.document
                 }
                 SyncAnswer.NotModified -> {
                     version = start.version
-                    base!!.remote
+                    lastBase!!.remote
                 }
-                SyncAnswer.Missing -> if (isNew) null else return SyncResult.ENDED
+                SyncAnswer.Missing -> if (start.isNew) null else return SyncResult.ENDED
                 else -> return answer.toResult()
             }
-            val snapshot = local.read()
-            val merged = if (remote == null) SyncMerge.merge(null, snapshot, SyncDocument()) else SyncMerge.merge(base, snapshot, remote)
-            if (merged != remote) {
-                val block = cipher.encrypt(BackupReader.JSON.encodeToString(SyncDocument.serializer(), merged), version + 1)
+            val snapshot = undisturbed { local.read() }
+            var merged = SyncMerge.merge(base.takeIf { remote != null }, snapshot, remote ?: SyncDocument())
+            // Nothing is left out without a word: the user has to make room.
+            if (!merged.isWithinLimits()) return SyncResult.TOO_LARGE
+            var block: ByteArray? = null
+            var episodes = merged.episodes.size
+            while (merged != remote) {
+                val box = SyncBox(SyncDocument.CURRENT_VERSION, blocks, merged)
+                block = cipher.encrypt(BackupReader.JSON.encodeToString(SyncBox.serializer(), box), version + 1)
+                if (SyncServer.fits(block) || episodes <= MIN_EPISODES) break
+                episodes = episodes * 3 / 4
+                merged = SyncMerge.withLatestEpisodes(merged, episodes)
+                block = null
+            }
+            if (block != null) {
+                val sent = SyncPending(fingerprint(block), snapshot, merged)
+                pending = sent
+                stateFile.write(start.copy(baseLocal = lastBase?.local, baseRemote = lastBase?.remote, marks = marks, pending = sent))
                 when (val answer = server.store(secret, block, replaces = version)) {
                     is SyncAnswer.Stored -> version = answer.version
                     SyncAnswer.Conflict -> return@repeat
-                    SyncAnswer.Missing -> return if (isNew) SyncResult.FAILED else SyncResult.ENDED
+                    SyncAnswer.Missing -> return if (start.isNew) SyncResult.FAILED else SyncResult.ENDED
                     else -> return answer.toResult()
                 }
+                blocks = (blocks + sent.block).takeLast(SyncBox.MAX_PREVIOUS)
             }
             // From here on to the end, also when the screen that started it goes away.
             withContext(NonCancellable) {
-                val baseLocal = if (snapshot == base?.local && merged == base.remote) snapshot else local.apply(snapshot, merged)
-                stateFile.write(SyncState(secret.code, version, baseLocal, merged, now()))
+                val before = base
+                val baseLocal = if (before != null && snapshot == before.local && merged == before.remote) {
+                    snapshot
+                } else {
+                    undisturbed { local.apply(snapshot, merged) }
+                }
+                stateFile.write(
+                    SyncState(secret.code, version, baseLocal, merged, syncedAtMs = now(), blocks = blocks, marks = marks),
+                )
             }
             return SyncResult.OK
         }
         return SyncResult.FAILED
     }
 
+    /** Not while a backup is being restored: half of it would look like changes of the user. */
+    private suspend fun <T> undisturbed(block: suspend () -> T): T = StoresLock.mutex.withLock {
+        if (isRestoring()) throw IOException("restore not finished")
+        block()
+    }
+
+    /**
+     * The server can't make a block, but it could hand out an old one or one of two with the same
+     * number. So the block seen last has to be the newest one still, or its place in the history
+     * of the new one. After more than [SyncBox.MAX_PREVIOUS] changes that can't be told any more.
+     */
+    private fun checkHistory(start: SyncState, version: Long, blocks: List<String>) {
+        val last = start.blocks.lastOrNull() ?: return
+        val newer = version - start.version
+        if (newer < 0) throw SyncContentException("older than before")
+        if (newer < SyncBox.MAX_PREVIOUS && blocks.getOrNull(blocks.lastIndex - newer.toInt()) != last) {
+            throw SyncContentException("another history")
+        }
+    }
+
+    private fun fingerprint(block: ByteArray): String =
+        Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(block).copyOf(FINGERPRINT_BYTES))
+
     /** Null when a newer app wrote it. */
-    private fun parse(text: String): SyncDocument? = try {
+    private fun open(cipher: SyncCipher, answer: SyncAnswer.Block): SyncBox? = try {
+        val text = cipher.decrypt(answer.bytes, answer.version)
         val version = BackupReader.JSON.decodeFromString(Header.serializer(), text).version
-        if (version > SyncDocument.CURRENT_VERSION) null else BackupReader.JSON.decodeFromString(SyncDocument.serializer(), text)
+        if (version > SyncDocument.CURRENT_VERSION) {
+            null
+        } else {
+            BackupReader.JSON.decodeFromString(SyncBox.serializer(), text).also {
+                // Before the merge: it takes long with lists no app would write.
+                if (!it.document.isWithinLimits() || it.previous.size > SyncBox.MAX_PREVIOUS) throw SyncContentException("too many entries")
+            }
+        }
     } catch (e: IllegalArgumentException) {
         throw SyncContentException("not understood (${e.javaClass.simpleName})")
+    } catch (_: StackOverflowError) {
+        throw SyncContentException("nested too deeply")
+    } catch (_: OutOfMemoryError) {
+        throw SyncContentException("too large")
     }
 
     @kotlinx.serialization.Serializable
@@ -197,8 +293,14 @@ class SyncManager internal constructor(
     }
 
     private fun show(state: SyncState?, result: SyncResult?) {
+        code = state?.code
         mutableStatus.value = if (state == null) SyncStatus.Off else SyncStatus.On(state.syncedAtMs, isRunning = false, lastResult = result)
+        val isOn = state != null
+        if (isOn != wasOn) onSwitched()
+        wasOn = isOn
     }
+
+    private var wasOn: Boolean? = null
 
     private suspend fun <T> locked(block: suspend () -> T): T = withContext(Dispatchers.IO) { mutex.withLock { block() } }
 
@@ -207,5 +309,7 @@ class SyncManager internal constructor(
 
         /** Several devices at the same moment; whoever loses starts over with the new state. */
         const val MAX_ROUNDS = 5
+        const val MIN_EPISODES = 200
+        const val FINGERPRINT_BYTES = 16
     }
 }

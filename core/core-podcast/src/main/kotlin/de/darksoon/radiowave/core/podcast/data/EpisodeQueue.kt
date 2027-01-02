@@ -28,7 +28,7 @@ class EpisodeQueue(context: Context, private val dao: PodcastDao) {
     /** Start the next episode when one has played to its end. */
     val autoContinue: StateFlow<Boolean> = _autoContinue.asStateFlow()
 
-    // Every change reads the list, changes it and writes it back.
+    // Every change reads the list, changes it and writes it back, in the order they were asked for.
     private val changes = Mutex()
 
     val episodes: Flow<List<QueuedEpisode>> = dao.observeQueue().map { rows ->
@@ -49,23 +49,23 @@ class EpisodeQueue(context: Context, private val dao: PodcastDao) {
 
     /** Puts [episodeId] first; moves it there if it is in the list already. False: the list is full. */
     suspend fun addFirst(episodeId: Long): Boolean = changes.withLock {
-        val others = dao.getQueueIds() - episodeId
-        if (others.size >= MAX_EPISODES) return@withLock false
-        dao.replaceQueue(listOf(episodeId) + others)
-        true
+        var added = false
+        dao.changeQueue { ids ->
+            val others = ids - episodeId
+            added = others.size < MAX_EPISODES
+            if (added) listOf(episodeId) + others else null
+        }
+        added
     }
 
     /** Puts [episodeId] last; one already in the list keeps its place. False: the list is full. */
     suspend fun addLast(episodeId: Long): Boolean = changes.withLock {
-        val ids = dao.getQueueIds()
-        when {
-            episodeId in ids -> true
-            ids.size >= MAX_EPISODES -> false
-            else -> {
-                dao.replaceQueue(ids + episodeId)
-                true
-            }
+        var isIn = false
+        dao.changeQueue { ids ->
+            isIn = episodeId in ids || ids.size < MAX_EPISODES
+            if (isIn && episodeId !in ids) ids + episodeId else null
         }
+        isIn
     }
 
     suspend fun remove(episodeId: Long) = change { ids -> ids - episodeId }
@@ -82,11 +82,7 @@ class EpisodeQueue(context: Context, private val dao: PodcastDao) {
         if (from < 0 || to !in ids.indices) ids else ids.toMutableList().apply { add(to, removeAt(from)) }
     }
 
-    private suspend fun change(transform: (List<Long>) -> List<Long>) = changes.withLock {
-        val ids = dao.getQueueIds()
-        val changed = transform(ids)
-        if (changed != ids) dao.replaceQueue(changed)
-    }
+    private suspend fun change(transform: (List<Long>) -> List<Long>) = changes.withLock { dao.changeQueue(transform) }
 
     companion object {
         /** Far more than anyone lines up; keeps the list and a backup file small. */

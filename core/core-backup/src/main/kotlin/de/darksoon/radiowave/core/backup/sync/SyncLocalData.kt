@@ -11,11 +11,14 @@ import de.darksoon.radiowave.core.data.repository.SavedTracksRepository
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
 import de.darksoon.radiowave.core.database.dao.RadioBackupDao
 import de.darksoon.radiowave.core.model.AppSettings
+import de.darksoon.radiowave.core.model.FavoriteFolder
 import de.darksoon.radiowave.core.model.SettingsBackupSchema
 import de.darksoon.radiowave.core.podcast.backup.BackupEpisode
+import de.darksoon.radiowave.core.podcast.backup.BackupEpisodeRef
 import de.darksoon.radiowave.core.podcast.backup.BackupPodcast
 import de.darksoon.radiowave.core.podcast.backup.BackupPodcasts
 import de.darksoon.radiowave.core.podcast.backup.PodcastBackupStore
+import de.darksoon.radiowave.core.podcast.data.FeedUrls
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -52,8 +55,13 @@ internal class SyncLocalData(
     private val songs: SavedTracksRepository,
     private val settings: SettingsRepository,
     private val podcasts: PodcastBackupStore,
+    /** Of the two databases. */
+    private val databaseMarks: () -> List<Int>,
     private val reader: () -> BackupReader = { BackupReader() },
 ) {
+    /** Changes when one of the stores was damaged and had to start anew. */
+    suspend fun marks(): List<Int> = databaseMarks() + songs.syncMark() + settings.syncMark()
+
     suspend fun read(): SyncDocument = merge(
         favorites = favoritesPart(radio.readFavorites().toBackup()),
         songs = SyncDocument(songs = songs.allTracks()),
@@ -70,7 +78,7 @@ internal class SyncLocalData(
      * holds of it: the base for noticing the next changes.
      */
     suspend fun apply(snapshot: SyncDocument, merged: SyncDocument): SyncDocument {
-        val allowed = checked(merged)
+        val allowed = allowed(snapshot, merged)
 
         fun rebased(current: SyncDocument, part: (SyncDocument) -> SyncDocument): SyncDocument =
             SyncMerge.merge(part(snapshot).let { SyncBase(it, it) }, current, part(allowed))
@@ -97,6 +105,48 @@ internal class SyncLocalData(
             .let { base(podcastsPart(it.before), podcastsPart(it.after), ::podcastsOf) }
 
         return merge(favorites, tracks, values, followed)
+    }
+
+    /**
+     * [merged] without what the check refuses. What this device holds itself needs no check: it
+     * would be deleted here, and then everywhere, just for being older than some rule.
+     */
+    private fun allowed(snapshot: SyncDocument, merged: SyncDocument): SyncDocument {
+        val checked = checked(merged)
+        fun <T : Any, K> List<T>.allowed(own: List<T>, checked: List<T>, key: (T) -> K): List<T> {
+            val mine = own.associateBy(key)
+            val fine = checked.associateBy(key)
+            return mapNotNull { entry -> entry.takeIf { mine[key(it)] == it } ?: fine[key(entry)] }
+        }
+        // The check also cleans addresses, which are the identity of a podcast here.
+        val addresses = (merged.podcasts.map { it.feedUrl } + merged.episodes.map { it.feedUrl }).distinct()
+            .associateWith { FeedUrls.normalize(it) }
+        val podcastsByAddress = checked.podcasts.associateBy { it.feedUrl }
+        val episodesByAddress = checked.episodes.associateBy { it.ref }
+        val podcasts = merged.podcasts.allowed(
+            snapshot.podcasts,
+            merged.podcasts.mapNotNull { raw -> podcastsByAddress[addresses[raw.feedUrl]]?.copy(feedUrl = raw.feedUrl) },
+        ) { it.feedUrl }
+        val episodes = merged.episodes.allowed(
+            snapshot.episodes,
+            merged.episodes.mapNotNull { raw ->
+                addresses[raw.feedUrl]?.let { episodesByAddress[BackupEpisodeRef(it, raw.guid)] }?.copy(feedUrl = raw.feedUrl)
+            },
+        ) { it.ref }
+        val known = episodes.mapTo(HashSet()) { it.ref }
+        val folders = merged.folders.allowed(snapshot.folders, checked.folders) { FavoriteFolder.nameKey(it) }
+        val folderKeys = folders.mapTo(HashSet()) { FavoriteFolder.nameKey(it) }
+        return SyncDocument(
+            folders = folders,
+            favorites = merged.favorites.allowed(snapshot.favorites, checked.favorites) { it.station.uuid }
+                .map { if (it.folder == null || FavoriteFolder.nameKey(it.folder) in folderKeys) it else it.copy(folder = null) },
+            customStations = merged.customStations.allowed(snapshot.customStations, checked.customStations) { it.uuid },
+            songs = merged.songs.allowed(snapshot.songs, checked.songs) { it.id },
+            podcasts = podcasts,
+            episodes = episodes,
+            upNext = merged.upNext.filter { it in known },
+            settings = merged.settings.filter { (key, value) -> snapshot.settings[key] == value || checked.settings[key] == value },
+        )
     }
 
     private fun checked(document: SyncDocument): SyncDocument {

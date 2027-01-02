@@ -144,6 +144,12 @@ class SavedTracksRepository @Inject constructor(
         return result
     }
 
+    /**
+     * A number that stays the same as long as this file exists. A damaged one that was started
+     * anew is empty, which must not look as if the user had deleted everything.
+     */
+    suspend fun syncMark(): Int = BrokenDataStores.mark(context.savedTracksStore)
+
     /** [transform] returns the new list, or null to leave everything as it is. */
     private suspend fun change(transform: (List<SavedTrack>) -> List<SavedTrack>?) {
         changes.withLock {

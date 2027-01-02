@@ -294,6 +294,14 @@ interface PodcastDao {
         episodeIds.forEachIndexed { index, id -> insertIntoQueue(id, index) }
     }
 
+    /** Reads and writes in one step; null leaves everything as it is. */
+    @Transaction
+    suspend fun changeQueue(transform: (List<Long>) -> List<Long>?) {
+        val ids = getQueueIds()
+        val changed = transform(ids)
+        if (changed != null && changed != ids) replaceQueue(changed)
+    }
+
     @Query("DELETE FROM episode_queue")
     suspend fun clearQueue()
 

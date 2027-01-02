@@ -4,7 +4,7 @@ package de.darksoon.radiowave.core.backup.sync
 
 import de.darksoon.radiowave.core.backup.BackupReader
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runInterruptible
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -59,8 +59,8 @@ internal class SyncServer(client: OkHttpClient, private val url: String = URL) {
 
     /** Stores [block] as version [replaces] + 1; 0 creates the box. */
     suspend fun store(secret: SyncSecret, block: ByteArray, replaces: Long): SyncAnswer {
+        if (!fits(block)) return SyncAnswer.TooLarge
         val text = Base64.getEncoder().encode(block)
-        if (text.size > MAX_CHARS) return SyncAnswer.TooLarge
         val request = request(secret).header("If-Match", "\"$replaces\"").put(text.toRequestBody(TEXT))
         return call(request) { response -> if (response.code == 200) SyncAnswer.Stored(replaces + 1) else other(response) }
     }
@@ -82,7 +82,7 @@ internal class SyncServer(client: OkHttpClient, private val url: String = URL) {
         // No app version and no device: the server has no use for it.
         .header("User-Agent", "RadioWave")
 
-    private suspend fun call(request: Request.Builder, read: (Response) -> SyncAnswer): SyncAnswer = withContext(Dispatchers.IO) {
+    private suspend fun call(request: Request.Builder, read: (Response) -> SyncAnswer): SyncAnswer = runInterruptible(Dispatchers.IO) {
         try {
             client.newCall(request.build()).execute().use(read)
         } catch (_: IOException) {
@@ -95,6 +95,8 @@ internal class SyncServer(client: OkHttpClient, private val url: String = URL) {
 
         /** Same as MAX_CHARS of the server. */
         const val MAX_CHARS = 1_000_000
+
+        fun fits(block: ByteArray): Boolean = (block.size + 2) / 3 * 4 <= MAX_CHARS
 
         /** On every answer of sync.js. A 404 without it is some other page and must not end the sync. */
         const val SERVER_HEADER = "X-Sync"

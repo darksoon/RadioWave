@@ -296,6 +296,9 @@ class PodcastRepository(
 
     /** New feed URL after a permanent move — unless another subscription already uses it. */
     private suspend fun movedUrl(podcast: PodcastEntity, permanentlyMoved: Boolean, finalUrl: String, newFeedUrl: String?): String {
+        // Another device noticed the move while this feed was loading.
+        val current = dao.getPodcast(podcast.id)?.feedUrl ?: podcast.feedUrl
+        if (current != podcast.feedUrl) return current
         val candidate = listOfNotNull(newFeedUrl, finalUrl.takeIf { permanentlyMoved })
             .firstOrNull { !isSchemeDowngrade(podcast.feedUrl, it) } ?: return podcast.feedUrl
         if (candidate == podcast.feedUrl) return podcast.feedUrl
@@ -352,14 +355,12 @@ class PodcastRepository(
         // one only in its second half, otherwise it would count from the first second on.
         val nearEnd = durationMs != null && durationMs > 0 &&
             positionMs >= durationMs - minOf(PLAYED_THRESHOLD_MS, durationMs / 2)
-        dao.upsertState(
-            EpisodeStateEntity(
-                episodeId = episodeId,
-                positionMs = if (nearEnd) 0L else positionMs.coerceAtLeast(0L),
-                played = nearEnd || (current?.played == true && positionMs <= 0L),
-                updatedAtMs = clock(),
-            ),
-        )
+        val position = if (nearEnd) 0L else positionMs.coerceAtLeast(0L)
+        val played = nearEnd || (current?.played == true && positionMs <= 0L)
+        // A paused player saves its position again and again. That is no news, and must not look
+        // later than what was heard on another device meanwhile.
+        if (current != null && current.positionMs == position && current.played == played) return
+        dao.upsertState(EpisodeStateEntity(episodeId = episodeId, positionMs = position, played = played, updatedAtMs = clock()))
     }
 
     suspend fun setPlayed(episodeId: Long, played: Boolean) {

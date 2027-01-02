@@ -39,6 +39,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -61,6 +62,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.io.IOException
 import java.lang.reflect.Proxy
+import java.security.MessageDigest
 import java.util.Base64
 
 /** Phones with real databases and a server that behaves like functions/sync.js, or misbehaves. */
@@ -86,6 +88,9 @@ class SyncManagerTest {
         var loseNextAnswer = false
         var withHeader = true
 
+        /** Sends the block also to somebody who has this version already. */
+        var always200 = false
+
         override fun intercept(chain: Interceptor.Chain): Response = synchronized(this) {
             val request = chain.request()
             val sent = request.body?.let { body -> Buffer().also(body::writeTo).readUtf8() }.orEmpty()
@@ -98,7 +103,7 @@ class SyncManagerTest {
             val (code, text) = own ?: when (request.method) {
                 "GET" -> when {
                     box == null -> 404 to ""
-                    request.header("If-None-Match") == "\"${box.version}\"" -> 304 to ""
+                    !always200 && request.header("If-None-Match") == "\"${box.version}\"" -> 304 to ""
                     else -> { etag = box.version; 200 to box.data }
                 }
                 "PUT" -> {
@@ -143,9 +148,12 @@ class SyncManagerTest {
             downloadSettings, DiscoverSettings(context), queue, player,
         )
         private val file = File(context.noBackupFilesDir, "sync_test/$name/state.json").also { it.parentFile?.deleteRecursively() }
-        val local = SyncLocalData(radio.radioBackupDao(), songs, settings, podcastStore)
+        val local = SyncLocalData(
+            radio.radioBackupDao(), songs, settings, podcastStore, databaseMarks = { listOf(radio.syncMark(), podcasts.syncMark()) },
+        )
+        var isRestoring = false
         val state get() = SyncStateFile(file).read()
-        val manager get() = SyncManager(local, SyncServer(OkHttpClient.Builder().addInterceptor(server).build()), SyncStateFile(file))
+        val manager get() = SyncManager(local, SyncServer(OkHttpClient.Builder().addInterceptor(server).build()), SyncStateFile(file), { isRestoring })
 
         init { phones += this }
 
@@ -193,10 +201,21 @@ class SyncManagerTest {
     /** Writes into the box what another device would have written. */
     private fun inject(phone: Phone, document: SyncDocument) {
         val box = server.boxes.values.single()
+        val last = Base64.getDecoder().decode(box.data)
+        val text = SyncCipher(secretOf(phone)).decrypt(last, box.version)
+        val previous = BackupReader.JSON.decodeFromString(SyncBox.serializer(), text).previous
+        val print = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(last).copyOf(16))
+        injectText(phone, BackupReader.JSON.encodeToString(SyncBox.serializer(), SyncBox(document.version, previous + print, document)))
+    }
+
+    private fun injectText(phone: Phone, text: String) {
+        val box = server.boxes.values.single()
         box.version++
-        val text = BackupReader.JSON.encodeToString(SyncDocument.serializer(), document)
         box.data = Base64.getEncoder().encodeToString(SyncCipher(secretOf(phone)).encrypt(text, box.version))
     }
+
+    private suspend fun Phone.episode(guid: String) =
+        dao.getEpisodeEntities(dao.getPodcasts().single().id).first { it.guid == guid }.id
 
     @Test fun `pairing puts both together, later changes and deletions go both ways`() = await {
         val a = Phone("a").apply { favorite("one", "two") }
@@ -239,7 +258,6 @@ class SyncManagerTest {
         assertEquals(a.local.read(), b.local.read())
         assertEquals(listOf("y", "x"), b.local.read().upNext.map { it.guid })
 
-        suspend fun Phone.episode(guid: String) = dao.getEpisodeEntities(dao.getPodcastByFeedUrl(FEED)!!.id).first { it.guid == guid }.id
         b.repository.setPlayed(b.episode("y"), false)
         b.repository.savePosition(b.episode("x"), 90_000, null)
         ok(b, a)
@@ -264,6 +282,158 @@ class SyncManagerTest {
         a.podcasts.openHelper.writableDatabase.execSQL("UPDATE podcasts SET feedUrl = 'https://new.example/feed'")
         ok(a, b)
         assertEquals(before to "https://new.example/feed", b.dao.getPodcasts().single().let { it.id to it.feedUrl })
+    }
+
+    @Test fun `a moved feed loses neither progress nor the podcast`() = await {
+        val (a, b) = paired { phone ->
+            val (x) = phone.podcast(FEED, "x", "y")
+            phone.dao.upsertState(EpisodeStateEntity(x, positionMs = 60_000, updatedAtMs = 100))
+        }
+        b.dao.insertEpisodes(listOf(EpisodeEntity(podcastId = b.dao.getPodcasts().single().id, guid = "y", title = "y", audioUrl = "https://cdn.example/y.mp3")))
+        val before = b.dao.getPodcasts().single().id
+        a.podcasts.openHelper.writableDatabase.execSQL("UPDATE podcasts SET feedUrl = 'https://new.example/feed'")
+        ok(a)
+        b.repository.savePosition(b.episode("x"), 90_000, null)
+        b.repository.savePosition(b.episode("y"), 30_000, null)
+        b.dao.replaceQueue(listOf(b.episode("y")))
+        ok(b, a)
+        assertEquals(before to "https://new.example/feed", b.dao.getPodcasts().single().let { it.id to it.feedUrl })
+        for (phone in listOf(a, b)) {
+            assertEquals(90_000L, phone.dao.getState(phone.episode("x"))!!.positionMs)
+            assertEquals(30_000L, phone.dao.getState(phone.episode("y"))!!.positionMs)
+            assertEquals(listOf("y"), phone.local.read().upNext.map { it.guid })
+        }
+    }
+
+    @Test fun `a paused player does not bring back its old position`() = await {
+        val (a, b) = paired { phone ->
+            val (x) = phone.podcast(FEED, "x")
+            phone.dao.upsertState(EpisodeStateEntity(x, positionMs = 60_000, updatedAtMs = 100))
+        }
+        b.repository.savePosition(b.episode("x"), 90_000, null)
+        ok(b)
+        a.repository.savePosition(a.episode("x"), 60_000, null)
+        assertEquals(100L, a.dao.getState(a.episode("x"))!!.updatedAtMs)
+        ok(a, b)
+        assertEquals(90_000L, a.dao.getState(a.episode("x"))!!.positionMs)
+        assertEquals(90_000L, b.dao.getState(b.episode("x"))!!.positionMs)
+    }
+
+    @Test fun `an episode with another guid here keeps its later progress`() = await {
+        val a = Phone("a")
+        a.podcast(FEED, "here")
+        a.manager.create()
+        val other = SyncEpisode(FEED, "there", "there", "https://cdn.example/here.mp3", positionMs = 10_000, updatedAtMs = 100)
+        inject(a, a.state!!.baseRemote!!.copy(episodes = listOf(other)))
+        ok(a)
+        assertEquals(10_000L, a.dao.getState(a.episode("here"))!!.positionMs)
+        a.repository.savePosition(a.episode("here"), 50_000, null)
+        a.favorite("one")
+        ok(a, a)
+        assertEquals(50_000L, a.dao.getState(a.episode("here"))!!.positionMs)
+        assertEquals(1, a.dao.getEpisodeEntities(a.dao.getPodcasts().single().id).size)
+    }
+
+    @Test fun `too many songs for one list are refused, not deleted`() = await {
+        songs.save("Waterloo", "ABBA", "A")
+        val a = Phone("a")
+        a.manager.create()
+        val many = (1..SavedTracksRepository.MAX_TRACKS).map {
+            SavedTrack(SavedTracksRepository.idOf("Song $it", "B")!!, "Song $it", "B", "S", savedAt = it.toLong())
+        }
+        inject(a, a.state!!.baseRemote!!.copy(songs = many))
+        // Changed here as well, so it is not taken for deleted.
+        songs.save("Fernando", "ABBA", "A")
+        assertEquals(SyncResult.TOO_LARGE, a.manager.sync())
+        assertEquals(setOf("Waterloo", "Fernando"), songs.allTracks().map { it.title }.toSet())
+        songs.remove(SavedTracksRepository.idOf("Fernando", "ABBA")!!)
+        ok(a)
+    }
+
+    @Test fun `a database that had to start anew is filled again, not emptied everywhere`() = await {
+        val (a, b) = paired { it.favorite("one", "two"); it.podcast(FEED, "x") }
+        b.radio.openHelper.writableDatabase.apply { execSQL("DELETE FROM favorites"); execSQL("PRAGMA application_id = 0") }
+        ok(b, a)
+        assertEquals(listOf("one", "two"), b.favorites())
+        assertEquals(listOf("one", "two"), a.favorites())
+        // From then on deletions count again.
+        b.remove("one")
+        ok(b, a)
+        assertEquals(listOf("two"), a.favorites())
+    }
+
+    @Test fun `what this device holds already stays, whatever the check says`() = await {
+        val a = Phone("a")
+        a.radio.favoriteDao().addFavorite(FavoriteEntity("odd", "Odd", "rtsp://odd.example/live", addedAt = 5, sortOrder = 0))
+        assertEquals(SyncResult.OK, a.manager.create())
+        ok(a)
+        assertEquals(listOf("odd"), a.favorites())
+        val b = Phone("b")
+        assertEquals(SyncResult.OK, b.manager.join(a.manager.pairingCode()!!))
+        b.favorite("fine")
+        ok(b, a, b)
+        assertEquals(setOf("odd", "fine"), a.favorites().toSet())
+        assertEquals(listOf("fine"), b.favorites())
+    }
+
+    @Test fun `no sync while a restore is not finished`() = await {
+        val (a, _) = paired { it.favorite("one") }
+        a.remove("one")
+        a.isRestoring = true
+        assertEquals(SyncResult.FAILED, a.manager.sync())
+        assertEquals(1, a.state!!.baseRemote!!.favorites.size)
+        a.isRestoring = false
+        a.favorite("one")
+        ok(a)
+    }
+
+    @Test fun `setting up is finished although the screen is gone`() = await {
+        val a = Phone("a").apply { favorite("one") }
+        var job: kotlinx.coroutines.Job? = null
+        server.before = { method -> if (method == "PUT") job!!.cancel(); null }
+        job = CoroutineScope(Dispatchers.IO).launch(start = kotlinx.coroutines.CoroutineStart.LAZY) { a.manager.create() }
+        job.start()
+        job.join()
+        server.before = { null }
+        assertTrue(a.state!!.syncedAtMs > 0L)
+        ok(a)
+    }
+
+    @Test fun `two different blocks with the same number are noticed`() = await {
+        val (a, b) = paired { it.favorite("one") }
+        ok(a)
+        val box = server.boxes.values.single()
+        val fork = box.version to box.data
+        a.favorite("fromA")
+        ok(a)
+        // The server tells both that they were first.
+        box.version = fork.first
+        box.data = fork.second
+        b.favorite("fromB")
+        ok(b)
+        server.always200 = true
+        assertEquals(SyncResult.NOT_TRUSTED, a.manager.sync())
+        server.always200 = false
+        b.favorite("later")
+        ok(b)
+        assertEquals(SyncResult.NOT_TRUSTED, a.manager.sync())
+        assertEquals(listOf("one", "fromA"), a.favorites())
+    }
+
+    @Test fun `contents nobody would write are refused before they are used`() = await {
+        val (a, _) = paired { it.favorite("one") }
+        val box = server.boxes.values.single()
+        val good = box.version to box.data
+        val deep = "[".repeat(200_000) + "]".repeat(200_000)
+        val long = (1..20_000).joinToString(",") { """{"feedUrl":"https://$it.example","title":"x"}""" }
+        for (content in listOf(""""settings":{"a":$deep}""", """"settings":{"a":[1]}""", """"podcasts":[$long]""")) {
+            injectText(a, """{"version":1,"previous":[],"document":{$content}}""")
+            assertEquals(SyncResult.NOT_TRUSTED, a.manager.sync())
+            box.version = good.first
+            box.data = good.second
+        }
+        ok(a)
+        assertEquals(listOf("one"), a.favorites())
     }
 
     @Test fun `songs and settings`() = await {
@@ -342,6 +512,18 @@ class SyncManagerTest {
         ok(b, a, b)
         assertEquals(listOf("two", "three"), a.favorites())
         assertEquals(a.favorites(), b.favorites())
+    }
+
+    @Test fun `undone after the answer was lost`() = await {
+        val (a, b) = paired { it.favorite("one", "two") }
+        a.remove("one")
+        server.before = { method -> if (method == "PUT") server.loseNextAnswer = true; null }
+        assertEquals(SyncResult.FAILED, a.manager.sync())
+        server.before = { null }
+        a.favorite("one")
+        ok(a, b)
+        assertEquals(setOf("one", "two"), a.favorites().toSet())
+        assertEquals(setOf("one", "two"), b.favorites().toSet())
     }
 
     @Test fun `somebody is faster, or the user changes something meanwhile`() = await {

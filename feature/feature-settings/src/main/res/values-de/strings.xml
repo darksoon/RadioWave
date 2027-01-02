@@ -206,7 +206,7 @@
     <string name="settings_sync_delete_failed">Die Daten konnten nicht vom Server gelöscht werden. Der Abgleich ist noch an. Versuche es bitte noch einmal, wenn du online bist.</string>
     <string name="settings_sync_failed">Das hat nicht geklappt. Prüfe bitte die Verbindung. Es geht nichts verloren, RadioWave versucht es später noch einmal.</string>
     <string name="settings_sync_failed_busy">Der Abgleich-Server hat seine Grenze für heute erreicht. RadioWave versucht es später noch einmal.</string>
-    <string name="settings_sync_failed_too_large">Für den Abgleich sind es zu viele Daten. Auf diesem Gerät bleibt alles erhalten.</string>
+    <string name="settings_sync_failed_too_large">Für den Abgleich sind es zu viele Daten. Es passen bis zu 5.000 Favoriten, 100 Ordner, 2.000 gemerkte Songs, 2.000 Podcasts und 500 Folgen in „Als Nächstes“ hinein. Auf diesem Gerät bleibt alles erhalten.</string>
     <string name="settings_sync_failed_update">Auf einem anderen Gerät läuft eine neuere Version von RadioWave. Aktualisiere die App bitte auch hier.</string>
     <string name="settings_sync_failed_not_trusted">Die Daten auf dem Server stammen nicht unverändert von einem deiner Geräte. RadioWave hat nichts davon übernommen. Bleibt das so, beende den Abgleich und richte ihn neu ein.</string>
     <string name="settings_sync_ended">Der Abgleich wurde auf einem anderen Gerät beendet oder ein Jahr lang nicht benutzt. Auf diesem Gerät ist noch alles da.</string>

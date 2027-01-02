@@ -8,10 +8,13 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import de.darksoon.radiowave.core.backup.BackupModule
 import de.darksoon.radiowave.core.data.repository.SavedTracksRepository
 import de.darksoon.radiowave.core.data.repository.SettingsRepository
+import de.darksoon.radiowave.core.database.RadioWaveDatabase
 import de.darksoon.radiowave.core.database.dao.RadioBackupDao
 import de.darksoon.radiowave.core.podcast.backup.PodcastBackupStore
+import de.darksoon.radiowave.core.podcast.db.PodcastDatabase
 import okhttp3.OkHttpClient
 import java.io.File
 import javax.inject.Singleton
@@ -34,9 +37,16 @@ object SyncModule {
         settings: SettingsRepository,
         podcasts: PodcastBackupStore,
         okHttpClient: OkHttpClient,
+        radioDatabase: RadioWaveDatabase,
+        podcastDatabase: PodcastDatabase,
     ): SyncManager = SyncManager(
-        local = SyncLocalData(radioDao, songs, settings, podcasts),
+        local = SyncLocalData(
+            radioDao, songs, settings, podcasts,
+            databaseMarks = { listOf(radioDatabase.syncMark(), podcastDatabase.syncMark()) },
+        ),
         server = SyncServer(okHttpClient),
         stateFile = SyncStateFile(stateFile(context)),
+        isRestoring = { BackupModule.hasInterruptedRestore(context) },
+        onSwitched = { SyncScheduler.update(context) },
     )
 }

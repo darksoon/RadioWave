@@ -2,14 +2,11 @@
 
 package de.darksoon.radiowave.feature.settings
 
-import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import de.darksoon.radiowave.core.backup.sync.SyncManager
 import de.darksoon.radiowave.core.backup.sync.SyncResult
-import de.darksoon.radiowave.core.backup.sync.SyncScheduler
 import de.darksoon.radiowave.core.backup.sync.SyncStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,7 +32,6 @@ internal sealed interface SyncDialog {
 @HiltViewModel
 class SyncViewModel @Inject constructor(
     private val manager: SyncManager,
-    @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
     val status: StateFlow<SyncStatus> = manager.status
@@ -55,14 +51,12 @@ class SyncViewModel @Inject constructor(
 
     fun create() = work {
         val result = manager.create()
-        SyncScheduler.update(context)
         val code = manager.pairingCode()
         if (result == SyncResult.OK && code != null) SyncDialog.ShowCode(code, isNew = true) else SyncDialog.Failed(result)
     }
 
     fun join(code: String) = work {
         val result = manager.join(code)
-        SyncScheduler.update(context)
         when (result) {
             SyncResult.OK -> SyncDialog.Joined
             SyncResult.UNKNOWN_CODE -> SyncDialog.EnterCode(result)
@@ -81,17 +75,17 @@ class SyncViewModel @Inject constructor(
 
     fun leave() = work {
         manager.leave()
-        SyncScheduler.update(context)
         null
     }
 
     fun deleteEverywhere() = work {
         val isGone = manager.deleteEverywhere()
-        SyncScheduler.update(context)
         if (isGone) null else SyncDialog.DeleteFailed
     }
 
     private fun work(block: suspend () -> SyncDialog?) {
+        // A second tap before the button is gone.
+        if (mutableDialog.value == SyncDialog.Working) return
         mutableDialog.value = SyncDialog.Working
         viewModelScope.launch {
             mutableDialog.value = try {

@@ -334,8 +334,8 @@ class BackupReader(
         const val MAX_EPISODES = 15_000
         const val MAX_HISTORY_SONGS = 20_000
         const val MAX_STATISTICS_ROWS = 50_000
-        private const val MAX_PODCASTS = 2_000
-        private const val MAX_FOLDERS = 100
+        internal const val MAX_PODCASTS = 2_000
+        internal const val MAX_FOLDERS = 100
         private const val MAX_REMINDERS = 200
         private const val MAX_HISTORY_STATIONS = 5_000
         private const val MAX_TITLE = 500

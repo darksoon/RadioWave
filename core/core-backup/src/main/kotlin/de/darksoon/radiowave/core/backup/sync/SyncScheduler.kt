@@ -21,8 +21,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * When to sync: as the app opens, as it is left (that covers what was changed meanwhile), after
- * listening to a podcast and twice a day in the background. WorkManager waits for a connection and outlives the process. Nothing is
- * planned while the sync is off.
+ * listening to a podcast and twice a day in the background. WorkManager waits for a connection and
+ * outlives the process. Nothing is planned while the sync is off.
  */
 object SyncScheduler {
     private const val PERIODIC = "sync_periodic"
@@ -34,7 +34,7 @@ object SyncScheduler {
 
     private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-    /** At the app start and after switching on or off. */
+    /** At the app start, and called by [SyncManager] after switching on or off. */
     fun update(context: Context) {
         val work = WorkManager.getInstance(context)
         if (SyncModule.isOn(context)) {
@@ -79,7 +79,6 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     override suspend fun doWork(): Result {
         if (!SyncModule.isOn(applicationContext)) return Result.success()
         val result = EntryPointAccessors.fromApplication(applicationContext, SyncEntryPoint::class.java).syncManager().sync()
-        if (result == SyncResult.ENDED || result == SyncResult.OFF) SyncScheduler.update(applicationContext)
         // Everything else only gets better with the next regular sync.
         return if (result == SyncResult.FAILED && runAttemptCount < 3) Result.retry() else Result.success()
     }

@@ -18,6 +18,8 @@ dependencies {
     implementation(project(":core:core-podcast"))
 
     implementation(libs.kotlinx.coroutines.android)
+    // Supertypes of the databases.
+    implementation(libs.bundles.room)
     // Sync between devices.
     implementation(libs.okhttp)
     implementation(libs.androidx.work.runtime.ktx)
@@ -28,6 +30,5 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
-    testImplementation(libs.bundles.room)
     testImplementation(libs.bundles.media3)
 }

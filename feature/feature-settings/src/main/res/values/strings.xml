@@ -206,7 +206,7 @@
     <string name="settings_sync_delete_failed">The data could not be deleted from the server. The sync is still on. Please try again when you are online.</string>
     <string name="settings_sync_failed">That did not work. Please check the connection. Nothing is lost, RadioWave tries again later.</string>
     <string name="settings_sync_failed_busy">The sync server has reached its limit for today. RadioWave tries again later.</string>
-    <string name="settings_sync_failed_too_large">There is too much data for the sync. Everything stays on this device.</string>
+    <string name="settings_sync_failed_too_large">There is too much data for the sync. It holds up to 5,000 favorites, 100 folders, 2,000 saved songs, 2,000 podcasts and 500 episodes in “Up next”. Everything stays on this device.</string>
     <string name="settings_sync_failed_update">Another device has a newer version of RadioWave. Please update the app here as well.</string>
     <string name="settings_sync_failed_not_trusted">The data on the server does not come unchanged from one of your devices. RadioWave took none of it over. If this stays so, end the sync and set it up again.</string>
     <string name="settings_sync_ended">The sync was ended on another device or not used for a year. Everything on this device is still here.</string>

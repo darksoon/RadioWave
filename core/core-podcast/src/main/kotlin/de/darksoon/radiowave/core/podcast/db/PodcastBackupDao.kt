@@ -11,6 +11,7 @@ import de.darksoon.radiowave.core.podcast.backup.BackupEpisode
 import de.darksoon.radiowave.core.podcast.backup.BackupEpisodeRef
 import de.darksoon.radiowave.core.podcast.backup.BackupPodcast
 import de.darksoon.radiowave.core.podcast.backup.BackupPodcasts
+import de.darksoon.radiowave.core.podcast.backup.MovedFeeds
 
 /** An episode as a backup needs it, without the description. */
 data class BackupEpisodeRow(
@@ -124,33 +125,35 @@ abstract class PodcastBackupDao {
         val before = readForSync(maxEpisodes)
         val target = transform(before)
         val ids = podcasts().associateTo(HashMap()) { it.feedUrl to it.id }
-        val titles = before.podcasts.associate { it.feedUrl to it.title }
-        val gone = ids.keys - target.podcasts.mapTo(HashSet()) { it.feedUrl }
-        for (podcast in target.podcasts.filter { it.feedUrl !in ids }) {
-            // The feed has a new address, which another device noticed first: keep the podcast
-            // with its downloads instead of deleting it and following it again.
-            val guids = podcast.episodes.mapTo(HashSet()) { it.guid }
-            val moved = gone.firstOrNull { url ->
-                url in ids && titles[url] == podcast.title && episodeKeys(ids.getValue(url)).any { it.guid in guids }
-            }
-            ids[podcast.feedUrl] = if (moved != null) {
-                ids.getValue(moved).also { ids -= moved; setFeedUrl(it, podcast.feedUrl) }
-            } else {
-                insertPodcast(
-                    PodcastEntity(
-                        feedUrl = podcast.feedUrl,
-                        title = podcast.title,
-                        author = podcast.author,
-                        artworkUrl = podcast.artworkUrl,
-                        websiteUrl = podcast.websiteUrl,
-                        subscribedAtMs = podcast.subscribedAtMs,
-                    ),
-                )
-            }
+        val followed = target.podcasts.mapTo(HashSet()) { it.feedUrl }
+        // The feed has a new address, which another device noticed first: keep the podcast with
+        // its downloads instead of deleting it and following it again.
+        val moved = MovedFeeds.find(
+            gone = before.podcasts.filter { it.feedUrl !in followed }.map { podcast ->
+                val stored = episodeKeys(ids.getValue(podcast.feedUrl))
+                podcast.toFeed(stored.mapTo(HashSet()) { it.guid }, stored.mapTo(HashSet()) { it.audioUrl })
+            },
+            new = target.podcasts.filter { it.feedUrl !in ids }.map { podcast ->
+                podcast.toFeed(podcast.episodes.mapTo(HashSet()) { it.guid }, podcast.episodes.mapTo(HashSet()) { it.audioUrl })
+            },
+        )
+        for ((from, to) in moved) ids[to] = ids.remove(from)!!.also { setFeedUrl(it, to) }
+        for (podcast in target.podcasts) {
+            if (podcast.feedUrl in ids) continue
+            ids[podcast.feedUrl] = insertPodcast(
+                PodcastEntity(
+                    feedUrl = podcast.feedUrl,
+                    title = podcast.title,
+                    author = podcast.author,
+                    artworkUrl = podcast.artworkUrl,
+                    websiteUrl = podcast.websiteUrl,
+                    subscribedAtMs = podcast.subscribedAtMs,
+                ),
+            )
         }
-        gone.forEach { url -> ids.remove(url)?.let { deletePodcast(it) } }
+        (ids.keys - followed).forEach { url -> ids.remove(url)?.let { deletePodcast(it) } }
 
-        val known = before.podcasts.flatMap { podcast -> podcast.episodes.map { BackupEpisodeRef(podcast.feedUrl, it.guid) to it } }.toMap()
+        val known = before.podcasts.flatMap { podcast -> podcast.episodes.map { BackupEpisodeRef(moved[podcast.feedUrl] ?: podcast.feedUrl, it.guid) to it } }.toMap()
         val episodeIds = HashMap<BackupEpisodeRef, Long>()
         val progress = ArrayList<EpisodeStateEntity>()
         for (podcast in target.podcasts) {
@@ -167,7 +170,10 @@ abstract class PodcastBackupDao {
                 val current = known[ref]
                 val isSame = current != null && current.positionMs == episode.positionMs &&
                     current.played == episode.played && current.updatedAtMs == episode.updatedAtMs
-                if (!isSame && episode.updatedAtMs > 0L) {
+                // Stored here under another guid, or not among the episodes [transform] got to see:
+                // it could not take this progress into account.
+                val isOlder = current == null && episode.updatedAtMs <= (progressTime(id) ?: -1L)
+                if (!isSame && !isOlder && episode.updatedAtMs > 0L) {
                     val state = EpisodeStateEntity(id, episode.positionMs, episode.played, episode.updatedAtMs)
                     upsertProgress(state)
                     progress += state
@@ -249,6 +255,9 @@ abstract class PodcastBackupDao {
     @Query("DELETE FROM episode_queue")
     protected abstract suspend fun clearQueue()
 }
+
+private fun BackupPodcast.toFeed(guids: Set<String>, audioUrls: Set<String>) =
+    MovedFeeds.Feed(feedUrl, title, artworkUrl, websiteUrl, guids, audioUrls)
 
 private fun BackupEpisodeRow.toBackup() = BackupEpisode(
     guid = guid,

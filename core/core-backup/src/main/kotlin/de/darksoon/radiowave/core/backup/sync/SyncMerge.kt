@@ -4,6 +4,7 @@ package de.darksoon.radiowave.core.backup.sync
 
 import de.darksoon.radiowave.core.model.FavoriteFolder
 import de.darksoon.radiowave.core.podcast.backup.BackupEpisodeRef
+import de.darksoon.radiowave.core.podcast.backup.MovedFeeds
 
 /**
  * State after the last sync. Two documents, since a device may hold less than the box: an entry it
@@ -19,13 +20,60 @@ data class SyncBase(val local: SyncDocument, val remote: SyncDocument)
  */
 object SyncMerge {
     const val MAX_EPISODES = 4_000
-    const val MAX_SONGS = 2_000
-    const val MAX_UP_NEXT = 500
 
     fun merge(base: SyncBase?, local: SyncDocument, remote: SyncDocument): SyncDocument {
-        val baseLocal = base?.local ?: SyncDocument()
-        val baseRemote = base?.remote ?: SyncDocument()
-        val localWins = base != null
+        if (base == null) return merge(SyncDocument(), local, SyncDocument(), remote, localWins = false)
+        // First bring everything to the new addresses of podcasts: progress is filed under them.
+        val movedHere = movedFeeds(base.local, local)
+        val movedThere = movedFeeds(base.remote, remote)
+        // Moved on both sides, to different addresses: the one in the box counts.
+        val movedTwice = movedHere.mapNotNull { (old, new) -> movedThere[old]?.takeIf { it != new }?.let { new to it } }
+        val all = movedHere + movedThere
+        return merge(
+            baseLocal = base.local.withFeeds(all),
+            local = local.withFeeds(movedThere + movedTwice),
+            baseRemote = base.remote.withFeeds(all),
+            remote = remote.withFeeds(movedHere),
+            localWins = true,
+        )
+    }
+
+    private fun movedFeeds(before: SyncDocument, after: SyncDocument): Map<String, String> {
+        val old = before.podcasts.mapTo(HashSet()) { it.feedUrl }
+        val now = after.podcasts.mapTo(HashSet()) { it.feedUrl }
+        fun SyncDocument.feeds(urls: Set<String>): List<MovedFeeds.Feed> {
+            if (urls.isEmpty()) return emptyList()
+            val heard = episodes.groupBy { it.feedUrl }
+            return podcasts.filter { it.feedUrl in urls }.map { podcast ->
+                val known = heard[podcast.feedUrl].orEmpty()
+                MovedFeeds.Feed(
+                    podcast.feedUrl, podcast.title, podcast.artworkUrl, podcast.websiteUrl,
+                    known.mapTo(HashSet()) { it.guid }, known.mapTo(HashSet()) { it.audioUrl },
+                )
+            }
+        }
+        return MovedFeeds.find(gone = before.feeds(old - now), new = after.feeds(now - old))
+    }
+
+    /** With the addresses in [moved] replaced, except where the new one is followed already. */
+    private fun SyncDocument.withFeeds(moved: Map<String, String>): SyncDocument {
+        val followed = podcasts.mapTo(HashSet()) { it.feedUrl }
+        val new = moved.filter { (from, to) -> from in followed && to !in followed }
+        if (new.isEmpty()) return this
+        return copy(
+            podcasts = podcasts.map { podcast -> new[podcast.feedUrl]?.let { podcast.copy(feedUrl = it) } ?: podcast },
+            episodes = episodes.map { episode -> new[episode.feedUrl]?.let { episode.copy(feedUrl = it) } ?: episode },
+            upNext = upNext.map { ref -> new[ref.feedUrl]?.let { ref.copy(feedUrl = it) } ?: ref },
+        )
+    }
+
+    private fun merge(
+        baseLocal: SyncDocument,
+        local: SyncDocument,
+        baseRemote: SyncDocument,
+        remote: SyncDocument,
+        localWins: Boolean,
+    ): SyncDocument {
 
         val favorites = keyed(baseLocal.favorites, local.favorites, baseRemote.favorites, remote.favorites, { it.station.uuid }) { bl, l, br, r ->
             SyncFavorite(
@@ -41,12 +89,13 @@ object SyncMerge {
             baseLocal.podcasts.map { it.feedUrl }, local.podcasts.map { it.feedUrl },
             baseRemote.podcasts.map { it.feedUrl }, remote.podcasts.map { it.feedUrl }, { it },
         ) { _, l, _, _ -> l }.keys
+        // The text in the box stays, else devices would overwrite each other's forever.
         val podcastDetails = (local.podcasts + remote.podcasts).associateBy { it.feedUrl }
 
         val queued = keyed(baseLocal.upNext, local.upNext, baseRemote.upNext, remote.upNext, { it }) { _, l, _, _ -> l }.keys
         val queueOrder = order(baseLocal.upNext, local.upNext, baseRemote.upNext, remote.upNext, queued, localWins)
         val episodes = episodes(baseLocal, local, baseRemote, remote).filterKeys { it.feedUrl in podcasts }
-        val upNext = queueOrder.filter { it in episodes }.take(MAX_UP_NEXT)
+        val upNext = queueOrder.filter { it in episodes }
 
         val songs = keyed(baseLocal.songs, local.songs, baseRemote.songs, remote.songs, { it.id }) { _, l, _, r -> if (r.savedAt > l.savedAt) r else l }
 
@@ -56,12 +105,9 @@ object SyncMerge {
             customStations = keyed(
                 baseLocal.customStations, local.customStations, baseRemote.customStations, remote.customStations, { it.uuid },
             ) { bl, l, br, r -> pick(bl, l, br, r, localWins) }.values.sortedWith(compareByDescending<de.darksoon.radiowave.core.model.Station> { it.addedAt }.thenBy { it.uuid }),
-            songs = songs.values.sortedWith(compareByDescending<de.darksoon.radiowave.core.model.SavedTrack> { it.savedAt }.thenBy { it.id }).take(MAX_SONGS),
-            podcasts = podcasts.sorted().map(podcastDetails::getValue).map { details ->
-                // Stay with the text in the box, else devices would overwrite each other's forever.
-                remote.podcasts.firstOrNull { it.feedUrl == details.feedUrl } ?: details
-            },
-            episodes = limit(episodes.values, upNext.toHashSet()),
+            songs = songs.values.sortedWith(compareByDescending<de.darksoon.radiowave.core.model.SavedTrack> { it.savedAt }.thenBy { it.id }),
+            podcasts = podcasts.sorted().map(podcastDetails::getValue),
+            episodes = limit(episodes.values, upNext.toHashSet(), MAX_EPISODES),
             upNext = upNext,
             settings = keyed(
                 baseLocal.settings.entries.map { it.toPair() }, local.settings.entries.map { it.toPair() },
@@ -144,6 +190,9 @@ object SyncMerge {
             result[mine.ref] = when {
                 theirs == null -> mine
                 mine.hasSameProgress(theirs) -> theirs
+                // Only lined up there, never heard.
+                theirs.updatedAtMs == 0L -> theirs.withProgressOf(mine)
+                mine.updatedAtMs == 0L -> theirs
                 bl[mine.ref]?.hasSameProgress(mine) == true -> theirs
                 br[mine.ref]?.hasSameProgress(theirs) == true -> theirs.withProgressOf(mine)
                 else -> if (PROGRESS.compare(mine, theirs) > 0) theirs.withProgressOf(mine) else theirs
@@ -158,13 +207,17 @@ object SyncMerge {
     /** Later wins; at the same moment the one that got further. */
     private val PROGRESS = compareBy<SyncEpisode>({ it.updatedAtMs }, { it.played }, { it.positionMs })
 
-    private fun limit(episodes: Collection<SyncEpisode>, queued: Set<BackupEpisodeRef>): List<SyncEpisode> =
+    /** The ones heard last, when the box is full. Those left out keep their progress on the devices. */
+    internal fun withLatestEpisodes(document: SyncDocument, max: Int): SyncDocument =
+        document.copy(episodes = limit(document.episodes, document.upNext.toHashSet(), maxOf(max, document.upNext.size)))
+
+    private fun limit(episodes: Collection<SyncEpisode>, queued: Set<BackupEpisodeRef>, max: Int): List<SyncEpisode> =
         episodes
             .sortedWith(
                 compareByDescending<SyncEpisode> { it.ref in queued }.thenByDescending { it.updatedAtMs }
                     .thenBy { it.feedUrl }.thenBy { it.guid },
             )
-            .take(MAX_EPISODES)
+            .take(max)
             .sortedWith(compareBy({ it.feedUrl }, { it.guid }))
 
     /**

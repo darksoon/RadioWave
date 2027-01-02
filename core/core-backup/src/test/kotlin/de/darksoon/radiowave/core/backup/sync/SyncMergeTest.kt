@@ -48,7 +48,8 @@ class SyncMergeTest {
     @Test
     fun `an entry this device could not store is not deleted for the others`() {
         val old = SyncBase(local = favorites("a"), remote = favorites("a", "blocked"))
-        assertEquals(listOf("a", "blocked", "new"), SyncMerge.merge(old, favorites("a", "new"), favorites("a", "blocked")).ids())
+        // Next to its neighbour on this device.
+        assertEquals(listOf("a", "new", "blocked"), SyncMerge.merge(old, favorites("a", "new"), favorites("a", "blocked")).ids())
     }
 
     @Test
@@ -74,6 +75,51 @@ class SyncMergeTest {
         assertEquals(20L, merged(episode("e", 50, 150), episode("e", 20, 200)).positionMs)
         // The clock of the other device is behind: its change counts all the same.
         assertEquals(20L, merged(episode("e", 10, 100), episode("e", 20, 5)).positionMs)
+    }
+
+    @Test
+    fun `saving the same position again is no news`() {
+        val old = base(podcast(episode("e", 10, at = 100)))
+        fun merged(local: SyncEpisode, remote: SyncEpisode) = SyncMerge.merge(old, podcast(local), podcast(remote)).episodes.single()
+        assertEquals(20L, merged(episode("e", 10, 900), episode("e", 20, 200)).positionMs)
+        assertEquals(20L, merged(episode("e", 20, 200), episode("e", 10, 900)).positionMs)
+        // Lined up there without ever being heard.
+        assertEquals(10L, merged(episode("e", 10, 100), episode("e", 0, 0)).positionMs)
+    }
+
+    private fun SyncDocument.at(url: String) = copy(
+        podcasts = podcasts.map { it.copy(feedUrl = url) }, episodes = episodes.map { it.copy(feedUrl = url) },
+        upNext = upNext.map { it.copy(feedUrl = url) },
+    )
+
+    @Test
+    fun `a moved feed takes along what either side has not seen yet`() {
+        val a = episode("a", 10, 100)
+        val b = episode("b", 20, 100)
+        val old = base(podcast(a))
+        val moved = podcast(a.copy(positionMs = 15, updatedAtMs = 200)).at("https://new.example/f")
+        val heard = podcast(a, b, queue = listOf(b))
+        val expected = podcast(a.copy(positionMs = 15, updatedAtMs = 200), b, queue = listOf(b)).at("https://new.example/f")
+        assertEquals(expected, SyncMerge.merge(old, heard, moved))
+        assertEquals(expected, SyncMerge.merge(old, moved, heard))
+        // Moved on both, once to different addresses.
+        assertEquals(expected, SyncMerge.merge(old, heard.at("https://new.example/f"), moved))
+        assertEquals(expected, SyncMerge.merge(old, heard.at("https://other.example/f"), moved))
+    }
+
+    @Test
+    fun `another show of the same publisher is no moved feed`() {
+        fun show(url: String, title: String) = SyncDocument(podcasts = listOf(SyncPodcast(url, title, websiteUrl = "https://publisher.example")))
+        val one = show("https://p.example/1", "One").copy(episodes = listOf(episode("a", 10, 100).copy(feedUrl = "https://p.example/1")))
+        val two = show("https://p.example/2", "Two")
+        assertEquals(two, SyncMerge.merge(base(one), two, one))
+    }
+
+    @Test
+    fun `a full box keeps what is lined up and what was heard last`() {
+        val all = (1..10).map { episode("e$it", 1, at = it.toLong()) }
+        val less = SyncMerge.withLatestEpisodes(podcast(*all.toTypedArray(), queue = listOf(all[0])), 3)
+        assertEquals(setOf("e1", "e9", "e10"), less.episodes.map { it.guid }.toSet())
     }
 
     @Test

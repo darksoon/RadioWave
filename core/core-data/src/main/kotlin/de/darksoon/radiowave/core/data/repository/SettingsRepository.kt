@@ -432,6 +432,12 @@ open class SettingsRepository @Inject constructor(
         }
     }
 
+    /**
+     * A number that stays the same as long as this file exists. A damaged one that was started
+     * anew is empty, which must not look as if the user had deleted everything.
+     */
+    suspend fun syncMark(): Int = BrokenDataStores.mark(context.settingsDataStore)
+
     /** Atomically persist the last played station's identification fields. */
     open suspend fun setLastStation(
         uuid: String?,
