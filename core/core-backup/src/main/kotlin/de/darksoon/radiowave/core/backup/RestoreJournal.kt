@@ -44,6 +44,9 @@ internal class RestoreJournal(private val file: File) {
     fun read(): RestoreJournalEntry? = try {
         BackupReader.JSON.decodeFromString(RestoreJournalEntry.serializer(), atomicFile.readFully().toString(Charsets.UTF_8))
     } catch (_: FileNotFoundException) {
+        // Died while writing the plan, so nothing was restored yet. The leftover has to go: it
+        // looks like an unfinished restore, and the sync waits for that.
+        clear()
         null
     } catch (e: IOException) {
         Log.w(LOG_TAG, "Restore journal unreadable", e)

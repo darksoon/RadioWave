@@ -89,6 +89,14 @@ class BackupManagerTest {
         assertEquals(1, planned)
     }
 
+    @Test fun `a plan that was never written completely leaves nothing behind`() = runBlocking {
+        val folder = File(context.noBackupFilesDir, "test").apply { mkdirs() }
+        File(folder, "journal.json.new").writeText("{\"contents\":")
+        manager().finishInterrupted()
+        assertEquals(emptyList<String>(), folder.list()!!.toList())
+        assertEquals(oldFavorites, favorites.stations)
+    }
+
     @Test fun `if undoing fails as well, the next start undoes it`() = runBlocking {
         history.failure = { IllegalStateException("disk full") }
         assertEquals(RestoreResult.Pending, manager().restore(backup, RestoreMode.REPLACE))
