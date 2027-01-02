@@ -448,7 +448,7 @@ class PodcastPlayer @Inject constructor(
      * by the Wi-Fi-only rule is shown while the one before it stays loaded: seeking must not
      * move that one.
      */
-    private fun playerOfShownEpisode(): ExoPlayer? = exoPlayer?.takeIf(::isShownEpisodeLoaded)
+    private fun playerOfShownEpisode(): Player? = exoPlayer?.takeIf(::isShownEpisodeLoaded)
 
     private fun isShownEpisodeLoaded(player: Player): Boolean {
         val shownId = _state.value.episode?.id ?: return false
