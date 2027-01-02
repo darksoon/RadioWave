@@ -17,6 +17,37 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.26] - 2026-12-31
+
+### Fixed
+- Radio alarm: headphones or a Bluetooth speaker that switch off while it rings no longer silence it; it goes on over the phone's speaker, loud enough.
+- Radio alarm: “Wake over the speaker” stays on the speaker when the station has to reconnect.
+- Radio alarm: it no longer falls silent when you leave the full-screen alarm and open another app.
+- Radio alarm: after “Wake over the speaker”, another station you start plays over your headphones again.
+- Radio alarm: speaker and headphones both get their own volume back after the alarm, also when the headphones were switched off meanwhile.
+- Radio alarm: a phone call no longer ends it, and what you listen to after “Off” or “Snooze” is no longer treated as the alarm.
+- Radio alarm: “Wake over the speaker” is loud enough with headphones connected, even if the speaker's media volume is at zero.
+- Android Auto, steering wheel and next/previous keys of headphones: they also work with a station started on the phone and after a dead spot.
+- Android Auto and headphones: the lower stream quality for the car now only applies in the car.
+- Cast: play in the app works again after the TV was stopped with its own remote; a paused TV stays paused when the connection comes back; a station still on the TV starts again after RadioWave was swiped away.
+- Bluetooth autoplay: plays the last station when the chosen favorite was deleted, and plays on the connected device even while casting.
+- Podcasts: unfollowing a podcast while it is being refreshed could close the app.
+- Podcasts: new episodes no longer go missing when a refresh is interrupted; seeking only moves the episode that is shown; very long feeds and unclean audio addresses work.
+- Podcasts: “Delete all” also removes the files when the list can't be updated, and says so if something is left.
+- Stations blocked for content reasons are now also removed from your own stations, favorites and history.
+- Favorites backup: finished even when you turn the phone or leave the screen, so no empty file is left behind.
+- Favorites: moving several stations quickly keeps every move.
+- Links: a hint instead of a crash when no browser is installed.
+- Stream quality: asked again after a failed lookup instead of keeping the wrong stream.
+- Podcasts: “Download the newest episode automatically” no longer jumps back when you change it during a refresh.
+- Cast: starting the station that already plays on the TV from the widget, the quick-settings tile or a shortcut no longer starts it on the phone as well. Widget and tile show and control what plays on the TV.
+- “Previous station” on Home goes back to the station you really heard before, also when it was started from search, favorites or the car.
+- Player: the cover of the previous song no longer stays next to the new title while the new one is looked up.
+- Recently played songs: “today” is right again after midnight.
+- Bluetooth autoplay: a device paired in the system settings appears in the list as soon as you come back.
+
+## [1.0.25] - 2026-12-29
+
 ### Added
 - Search: recent searches (up to 8, never sent anywhere as a list and left out of cloud backups, removable one by one or all at once), genre tiles and country chips before you type.
 - Search: country, genre and sort order are chips below the search field; they combine freely with the search text and can be removed one by one.
@@ -29,12 +60,14 @@ All notable changes to this project will be documented in this file.
 - Saved songs: save the list as a CSV file for transfer services like TuneMyMusic or Soundiiz, or share it as text. The file is written on the device to the place you pick.
 - The favorites backup now includes your saved songs. Importing adds them to the ones you have; older backups and older app versions keep working with each other's files.
 - Voluntary crash reports: if RadioWave closed unexpectedly, it asks at the next start whether you want to send a report (at most once a day, never in Android Auto or during an alarm). “View report” shows exactly what would be sent: phone model, versions, technical trace and the last steps as fixed words, but no stations, searches or addresses. Nothing is sent without your tap, “Don’t send” deletes it. Settings → Privacy & data → “Ask after a crash” turns it off, and then nothing is stored.
+- “Report a problem” (Settings → Advanced & troubleshooting): for something that went wrong without a crash, e.g. in the car. Sends the last steps of the app (fixed words from the past two days, at most 150) together with your phone model, versions and what you write; you can read everything first, and nothing is sent without your tap.
 - Privacy policy: linked in the settings under “Privacy & data” and “About”.
 - Favorites: after removing one, “Undo” brings it back to its place and folder.
 - New versions: a bar on Home tells you when there is one, with “Update” and ✕ (not shown again for that version). Installed from Google Play, the update downloads in the background while the radio keeps playing and is installed when you tap “Restart now”; the APK from GitHub opens the release page in your browser and looks for a new release at most once a day. No notification, no pop-up. Turn it off under Settings → About & support, “Tell me about new versions”.
 - “New in this version”: a short overview once after an update, and anytime under Settings → About & support, “What's new?”.
 
 ### Changed
+- Song covers: found more often. The search looks in the catalogue of your country first (taken from the language settings) and then in the US one, and several artists (“A x B”) or mix names no longer hide a song.
 - The APK on GitHub is the GitHub edition of the app again (since 1.0.2 it was the Play edition). It has the same signature and installs over the existing one.
 - Search with the locally stored directory: genre and country now cover the whole directory instead of a random part of it, popular stations and those of your country come first, and a cut off list says so (“Over 200 stations”).
 - Search: sorting by country uses the country names in the app language.
@@ -52,6 +85,8 @@ All notable changes to this project will be documented in this file.
 - Clearer messages instead of technical ones when a station or the home screen can't be loaded, and consistent words throughout the app.
 
 ### Fixed
+- Android Auto: while the connection is lost, the car shows “connecting” instead of an error or nothing between two attempts.
+- Dead zones: when the internet is back but the first attempt hangs, the radio tries again after 10 instead of 20 seconds.
 - App closed by Android (“did not then call Service.startForeground()”): starting a station and pausing, stopping or switching right away, an unusable stream address or a phone call at that moment could make Android close the app seconds later. The same applied to “Play” in the notification up to Android 12 when playback was refused.
 - Dead zones: after a longer one the radio now really goes on by itself. It stopped for good after about two minutes when every connection attempt failed at once (tunnel, router restart, airplane mode); now it keeps trying every 15 seconds for about 10 minutes and at once when the network is back, and the player says so. Not if you paused or stopped it, another app plays, or “Wi-Fi only” forbids it; after that time only you start it again.
 - Dead zones: the network was no longer watched after a pause or stop followed by another station, so reconnecting was slower and “Wi-Fi only” could react late.
@@ -62,6 +97,7 @@ All notable changes to this project will be documented in this file.
 - Widget, tile, shortcuts and “Listen now” of a reminder say so when a station can't be started, instead of doing nothing.
 - Opening the app in different ways (icon, shortcut, voice search, notification) could stack several copies of it and use more and more memory; there is only one now. Turning the phone or opening the app from the recent apps no longer repeats a shortcut or voice request.
 - Phone calls: a station chosen during a call now really plays after you hang up. Before, the previous one went on under the name of the new one.
+- After a phone call or a pause of 10 seconds or more the radio goes on live. Before, it first played the seconds from before and jumped to live later.
 - Player: the Cast button was black on the dark player when the phone uses light mode.
 - Station logos and podcast covers are loaded at the size they are shown, which saves a lot of memory in lists.
 - A damaged settings file no longer keeps the app from starting: settings start over with their defaults. Damaged saved songs or reminders are reported in the app instead of vanishing silently.
@@ -73,6 +109,13 @@ All notable changes to this project will be documented in this file.
 - Light theme: unreadable white text in the sleep timer, the empty Favorites tab and other places.
 - Introduction: usable in landscape and with large text, and the back key works.
 - Accessibility: the heart on favorite cards has a description, and the Cast button is large enough to hit.
+- Own stations: deleting one that was no longer a favorite put it back into the favorites.
+- Tapping two stations quickly after each other could end up playing the first one. The last tap wins now, and stopping also calls off a start that is still being prepared.
+- Backup: own stations are included even when they are not favorites, and come back as own stations. Older backups restore those that were favorites.
+- Playlist import: a stream that is already a favorite is no longer added a second time.
+- The warning about a missed radio alarm and the “tap to play” notice of Bluetooth autoplay no longer replace each other.
+- Cast: if the receiver can't play the station, a radio you had paused stays paused on the phone.
+- Podcasts: episodes shorter than 30 seconds no longer count as played right away.
 
 ## [1.0.24] - 2026-12-21
 

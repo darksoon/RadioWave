@@ -443,16 +443,28 @@ class PodcastPlayer @Inject constructor(
         saveProgress()
     }
 
+    /**
+     * The player, but only while the episode shown is the one loaded in it. An episode refused
+     * by the Wi-Fi-only rule is shown while the one before it stays loaded: seeking must not
+     * move that one.
+     */
+    private fun playerOfShownEpisode(): ExoPlayer? = exoPlayer?.takeIf(::isShownEpisodeLoaded)
+
+    private fun isShownEpisodeLoaded(player: Player): Boolean {
+        val shownId = _state.value.episode?.id ?: return false
+        return player.currentMediaItem?.mediaId == shownId.toString()
+    }
+
     fun seekTo(positionMs: Long) {
-        val player = exoPlayer ?: return
+        val player = playerOfShownEpisode() ?: return
         player.seekTo(positionMs.coerceAtLeast(0L))
         _state.update { it.copy(positionMs = player.currentPosition) }
         saveProgress()
     }
 
-    fun skipBack() = exoPlayer?.let { it.seekBack(); _state.update { s -> s.copy(positionMs = it.currentPosition) } }
+    fun skipBack() = playerOfShownEpisode()?.let { it.seekBack(); _state.update { s -> s.copy(positionMs = it.currentPosition) } }
 
-    fun skipForward() = exoPlayer?.let { it.seekForward(); _state.update { s -> s.copy(positionMs = it.currentPosition) } }
+    fun skipForward() = playerOfShownEpisode()?.let { it.seekForward(); _state.update { s -> s.copy(positionMs = it.currentPosition) } }
 
     fun setSpeed(speed: Float) {
         val value = speed.coerceIn(MIN_SPEED, MAX_SPEED)
@@ -595,10 +607,11 @@ class PodcastPlayer @Inject constructor(
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             val player = exoPlayer ?: return
+            val loadedDurationMs = player.duration.takeIf { d -> d != C.TIME_UNSET && d > 0 && isShownEpisodeLoaded(player) }
             _state.update {
                 it.copy(
                     isBuffering = playbackState == Player.STATE_BUFFERING,
-                    durationMs = player.duration.takeIf { d -> d != C.TIME_UNSET && d > 0 } ?: it.durationMs,
+                    durationMs = loadedDurationMs ?: it.durationMs,
                     // Played again after the end (seek back, play): no longer ended.
                     ended = it.ended && playbackState == Player.STATE_ENDED,
                 )
@@ -656,7 +669,7 @@ class PodcastPlayer @Inject constructor(
     }
 
     private fun refreshPosition() {
-        val player = exoPlayer ?: return
+        val player = playerOfShownEpisode() ?: return
         _state.update { it.copy(positionMs = player.currentPosition) }
     }
 

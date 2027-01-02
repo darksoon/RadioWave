@@ -25,8 +25,12 @@
     <string name="settings_unknown">unknown</string>
     <string name="settings_back">Back</string>
     <string name="settings_open">Open</string>
+    <string name="settings_link_no_app">No app or browser can open the link.</string>
     <string name="settings_ask_after_crash_title">Ask after a crash</string>
     <string name="settings_ask_after_crash_subtitle">If RadioWave closed unexpectedly, it asks at the next start whether you want to send a report. Nothing is sent without your tap. Off: no reports are stored, and existing ones are deleted.</string>
+    <string name="settings_report_problem_title">Report a problem</string>
+    <string name="settings_report_problem_subtitle">Something didn’t work, for example in the car? Send the last steps of the app. You can read everything first.</string>
+    <string name="settings_report_problem_action">Report</string>
     <string name="settings_issue_report_status_label">Crash report</string>
     <string name="settings_issue_report_status_none">No local crash report available</string>
     <string name="settings_issue_report_title">Share crash report</string>
@@ -123,8 +127,8 @@
     <string name="settings_clear_cache">Clear cache</string>
     <string name="settings_history_cleared">History cleared</string>
     <string name="settings_clear_history">Clear history</string>
-    <string name="settings_favorites_backup_title">Backup of favorites and saved songs</string>
-    <string name="settings_favorites_backup_subtitle">Save your favorites and saved songs to a file, or restore them from a previous backup. Restoring only adds, nothing is deleted.</string>
+    <string name="settings_favorites_backup_title">Backup of favorites, own stations and saved songs</string>
+    <string name="settings_favorites_backup_subtitle">Save your favorites, own stations and saved songs to a file, or restore them from a previous backup. Restoring only adds, nothing is deleted.</string>
     <string name="settings_export_favorites">Export backup</string>
     <string name="settings_import_favorites">Import backup</string>
     <string name="settings_export_favorites_success">Backup exported</string>
@@ -134,6 +138,10 @@
     <string name="settings_import_favorites_parse_error">This file isn\'t a valid RadioWave backup</string>
     <string name="settings_import_favorites_unsupported_version">This backup was created with a newer version of RadioWave and can\'t be imported yet</string>
     <string name="settings_import_favorites_result">Imported %1$d favorites (%2$d already existed, %3$d invalid or not allowed)</string>
+    <plurals name="settings_import_custom_stations_added">
+        <item quantity="one">%1$d own station added</item>
+        <item quantity="other">%1$d own stations added</item>
+    </plurals>
     <plurals name="settings_import_saved_songs_added">
         <item quantity="one">%1$d saved song added</item>
         <item quantity="other">%1$d saved songs added</item>
@@ -232,6 +240,7 @@
     <string name="settings_podcast_cleanup_manual_title">Also delete episodes you downloaded yourself</string>
     <string name="settings_podcast_cleanup_manual_subtitle">Off: only episodes downloaded automatically are tidied up. On: the rules above also delete episodes you downloaded yourself.</string>
     <string name="settings_podcast_cleanup_history">What was deleted?</string>
+    <string name="settings_podcast_downloads_delete_failed">Not all podcast downloads could be deleted. Please try again.</string>
     <string name="settings_version_label">Version</string>
     <string name="settings_github_repository_title">GitHub repository</string>
     <string name="settings_github_repository_value">darksoon/RadioWave</string>

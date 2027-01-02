@@ -311,7 +311,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         // Automotive performance mode is no longer toggled here unconditionally;
         // instead, [onPostConnect] turns it on only when a true Auto package
         // connects, and [onDisconnected] turns it back off when the last one leaves.
-        val player = playerController.ensureSessionPlayer()
+        val player = playerController.ensureSessionView()
         val callback = RadioWaveLibraryCallback()
         mediaLibrarySession = MediaLibrarySession.Builder(this, player, callback).build().also { session ->
             session.setSessionExtras(buildAutoSessionExtras())
@@ -340,7 +340,7 @@ class RadioWaveAutoService : MediaLibraryService() {
                 override fun pause() = podcastPlayer.pause()
                 override fun saveProgress() = podcastPlayer.saveProgress()
             },
-            radioPlayer = { playerController.ensureSessionPlayer() },
+            radioPlayer = { playerController.ensureSessionView() },
             setSessionPlayer = { player -> mediaLibrarySession?.setPlayer(player) },
             onSwitched = ::refreshConnectedAutoControllers,
         )
@@ -541,6 +541,7 @@ class RadioWaveAutoService : MediaLibraryService() {
      * other (whichever fires first wins, the second is a no-op).
      */
     private fun onCarProjectionEnded() {
+        CrashRecorder.step(CrashStep.AUTO_PROJECTION_ENDED)
         carConnectPlayGuard.onCarDisconnected()
         if (!automotiveSessionActive) return
         automotiveSessionActive = false
@@ -568,8 +569,20 @@ class RadioWaveAutoService : MediaLibraryService() {
         else -> CrashStep.RADIO_SERVICE_START_OTHER
     }
 
+    private var lastOtherStartAtMs = 0L
+
+    /** Media3 starts its own service several times per station; one of those says it all. */
+    private fun recordStart(step: CrashStep) {
+        if (step == CrashStep.RADIO_SERVICE_START_OTHER) {
+            val now = SystemClock.elapsedRealtime()
+            if (lastOtherStartAtMs != 0L && now - lastOtherStartAtMs < OTHER_START_STEP_INTERVAL_MS) return
+            lastOtherStartAtMs = now
+        }
+        CrashRecorder.step(step)
+    }
+
     override fun onStartCommand(intent: android.content.Intent?, flags: Int, startId: Int): Int {
-        CrashRecorder.step(startStep(intent))
+        recordStart(startStep(intent))
         val isColdStart = awaitingFirstStartCommand
         awaitingFirstStartCommand = false
         if (intent != null && radioAlarmRequests.isAlarmRequest(intent)) {
@@ -824,9 +837,9 @@ class RadioWaveAutoService : MediaLibraryService() {
         // driving (e.g. clearing recents at a red light) must not silence the car —
         // AA playback is controlled from the head unit, not the phone UI task.
         if (automotiveSessionActive) return
-        // Not a swipe: the invisible shortcut/tile trampoline finished and its own task
-        // (excluded from recents) went away — right after it started playback here.
-        if (de.darksoon.radiowave.core.player.PlaybackServiceIntents.isTrampolineTask(rootIntent)) return
+        // Not a swipe: the invisible shortcut/tile trampoline finished, or the full-screen alarm
+        // was left for another app; their own tasks (excluded from recents) went away.
+        if (de.darksoon.radiowave.core.player.PlaybackServiceIntents.isSideTask(rootIntent)) return
         CrashRecorder.step(CrashStep.APP_SWIPED_AWAY)
         if (podcastPresented) {
             // An episode behaves like in its own service: save, keep playing if it plays.
@@ -1126,6 +1139,14 @@ class RadioWaveAutoService : MediaLibraryService() {
             controllerInfo: MediaSession.ControllerInfo,
             intent: android.content.Intent,
         ): Boolean {
+            if (!podcastPresented) {
+                // Next/previous from headphones or a Bluetooth car: with one station loaded the
+                // player has no next entry, and Media3 would drop the key.
+                adjacentKeyStep(intent)?.let { (step, isPress) ->
+                    if (isPress) serviceScope.launch { playAdjacentStation(step) }
+                    return true
+                }
+            }
             if (!ForegroundObligation.isPlayKey(intent)) return super.onMediaButtonEvent(session, controllerInfo, intent)
             val keyEvent = androidx.core.content.IntentCompat.getParcelableExtra(
                 intent,
@@ -1148,6 +1169,7 @@ class RadioWaveAutoService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            if (isAutomotiveController(controller)) CrashRecorder.step(CrashStep.AUTO_ITEM_TAPPED)
             return serviceFuture {
                 val resolvedStartIndex = when {
                     startIndex >= 0 && startIndex < mediaItems.size -> startIndex
@@ -1181,6 +1203,7 @@ class RadioWaveAutoService : MediaLibraryService() {
                         0L,
                     )
                 } else {
+                    CrashRecorder.step(CrashStep.AUTO_ITEM_UNKNOWN)
                     logInfo("Auto onSetMediaItems unresolved; size=${mediaItems.size}, startIndex=$startIndex")
                     @UnstableApi
                     MediaSession.MediaItemsWithStartPosition(
@@ -1275,19 +1298,13 @@ class RadioWaveAutoService : MediaLibraryService() {
             // to the next entry. Steering wheel and headset keys arrive as SEEK_TO_NEXT/PREVIOUS.
             return when (playerCommand) {
                 Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, Player.COMMAND_SEEK_TO_NEXT -> {
-                    if (playAdjacentFromCurrentQueue(+1)) {
-                        SessionResult.RESULT_INFO_SKIPPED
-                    } else {
-                        SessionResult.RESULT_ERROR_NOT_SUPPORTED
-                    }
+                    skipToAdjacentStation(+1)
+                    SessionResult.RESULT_INFO_SKIPPED
                 }
 
                 Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM, Player.COMMAND_SEEK_TO_PREVIOUS -> {
-                    if (playAdjacentFromCurrentQueue(-1)) {
-                        SessionResult.RESULT_INFO_SKIPPED
-                    } else {
-                        SessionResult.RESULT_ERROR_NOT_SUPPORTED
-                    }
+                    skipToAdjacentStation(-1)
+                    SessionResult.RESULT_INFO_SKIPPED
                 }
 
                 else -> SessionResult.RESULT_SUCCESS
@@ -1438,6 +1455,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         station: Station,
         firstAttemptDone: CompletableDeferred<Boolean>? = null,
     ) {
+        CrashRecorder.step(CrashStep.AUTO_START)
         logInfo("Auto start playback '${station.name}' (${station.streamUrl})")
         // Cancel any previous start attempt so the newest user/system intent always wins.
         // This prevents an old retry-loop from overwriting a station the user just selected.
@@ -1447,7 +1465,7 @@ class RadioWaveAutoService : MediaLibraryService() {
                 // Resolve quality once, outside the retry loop, to avoid repeated I/O calls
                 // and to ensure all retry attempts use the same resolved stream URL.
                 val selectedStation = runCatching {
-                    streamQualityResolver.resolve(station = station, automotiveMode = true)
+                    streamQualityResolver.resolve(station = station, automotiveMode = automotiveSessionActive)
                 }.getOrDefault(station)
 
                 repeat(AUTO_RESUME_MAX_ATTEMPTS) { attemptIndex ->
@@ -1459,6 +1477,7 @@ class RadioWaveAutoService : MediaLibraryService() {
                     val shouldRetry = !started || shouldRetryPlayback(selectedStation)
                     if (!shouldRetry) return@launch
                     if (attemptIndex < AUTO_RESUME_MAX_ATTEMPTS - 1) {
+                        CrashRecorder.step(CrashStep.AUTO_START_AGAIN)
                         logInfo(
                             "Auto playback verify failed, retrying '${selectedStation.name}' " +
                                 "(${attemptIndex + 2}/$AUTO_RESUME_MAX_ATTEMPTS)",
@@ -1629,6 +1648,7 @@ class RadioWaveAutoService : MediaLibraryService() {
                 !stateAfterStart.isBuffering &&
                 !stateAfterStart.isPlaying
         if (blockedBeforePlayerStart) {
+            CrashRecorder.step(CrashStep.AUTO_START_BLOCKED)
             logInfo("Auto playback start blocked for '${station.name}', will retry")
             return false
         }
@@ -1637,7 +1657,7 @@ class RadioWaveAutoService : MediaLibraryService() {
         val activePlayer = playerController.ensureSessionPlayer()
         // Apply queue metadata without re-preparing the player (fix for double-prepare bug).
         applyAutoQueueMetadata(activePlayer, station, queue)
-        if (podcastPresented) presentRadio() else mediaLibrarySession?.setPlayer(activePlayer)
+        if (podcastPresented) presentRadio() else mediaLibrarySession?.setPlayer(playerController.ensureSessionView())
         refreshConnectedAutoControllers()
         activePlayer.playWhenReady = true
         activePlayer.play()
@@ -2349,6 +2369,26 @@ class RadioWaveAutoService : MediaLibraryService() {
         return items.subList(from, to)
     }
 
+    /** The car's queue, or (station started on the phone) the favourites or Quick Access. */
+    private fun skipToAdjacentStation(step: Int) {
+        if (!playAdjacentFromCurrentQueue(step)) serviceScope.launch { playAdjacentStation(step) }
+    }
+
+    /** Next/previous key: the step, and whether this is the press (not a repeat or the release). */
+    private fun adjacentKeyStep(intent: android.content.Intent): Pair<Int, Boolean>? {
+        val event = androidx.core.content.IntentCompat.getParcelableExtra(
+            intent,
+            android.content.Intent.EXTRA_KEY_EVENT,
+            android.view.KeyEvent::class.java,
+        ) ?: return null
+        val step = when (event.keyCode) {
+            android.view.KeyEvent.KEYCODE_MEDIA_NEXT -> +1
+            android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS -> -1
+            else -> return null
+        }
+        return step to (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0)
+    }
+
     private fun playAdjacentFromCurrentQueue(step: Int): Boolean {
         val current = playerController.playerState.value.currentStation ?: return false
         val queue = currentAutoQueue
@@ -2455,6 +2495,7 @@ class RadioWaveAutoService : MediaLibraryService() {
          *  same-teardown reconnect blip can't immediately resume on the phone speaker. */
         const val DISCONNECT_RESUME_GUARD_MS = 2500L
         const val AUTO_RESUME_MAX_ATTEMPTS = 3
+        const val OTHER_START_STEP_INTERVAL_MS = 60_000L
         /** Upper bound for holding Media3's play request while the resumed station starts. */
         const val RESUMPTION_START_WAIT_MS = 8_000L
         /** How long a media-button cold start may take before the service leaves the
@@ -2514,7 +2555,7 @@ class RadioWaveAutoService : MediaLibraryService() {
 
     /** True if [controller] belongs to an Android Auto / Automotive package. */
     private fun isAutomotiveController(controller: MediaSession.ControllerInfo): Boolean {
-        return controller.packageName in AUTOMOTIVE_CONTROLLER_PACKAGES
+        return controller.packageName in AUTOMOTIVE_CONTROLLER_PACKAGES || controller.packageName == testControllerPackage
     }
 
     /**
@@ -2656,12 +2697,12 @@ class RadioWaveAutoService : MediaLibraryService() {
 
         val settings = settingsState.value
         if (!settings.autoPlayOnAndroidAutoConnect) return
-        if (playerController.playerState.value.isPlaying) return
+        // Also while something is only just starting (a tap on the phone, the alarm).
+        if (isAnythingStartingOrPlaying() || isExternalStartPending()) return
 
         // Don't auto-resume during an active or incoming call — the audio focus handoff
         // after the call/ringtone ends would otherwise cause the radio to start unexpectedly.
         if (isCallActive()) return
-        if (podcastPlayer.state.value.let { it.isPlaying || it.isBuffering }) return
 
         // The podcast player was used last: continue the episode instead of the radio.
         if (playbackCoordinator.lastSource() == PlaybackSource.PODCAST) {

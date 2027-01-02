@@ -80,4 +80,12 @@
     <string name="crash_report_rejected">This report can’t be used and has been deleted. Thank you anyway!</string>
     <string name="crash_report_failed">That didn’t work. The report is kept, please try again later.</string>
     <string name="crash_report_full">No more reports can be accepted today. The report is kept, please try again tomorrow.</string>
+    <!-- The same report without a crash: Settings, "Report a problem". -->
+    <string name="problem_report_title">Report a problem</string>
+    <string name="problem_report_body">This sends the last steps of the app from the past two days (at most 150), your phone model and the app version, but no stations, searches or addresses.</string>
+    <string name="problem_report_comment">What went wrong, and roughly when?</string>
+    <string name="problem_report_cancel">Cancel</string>
+    <string name="problem_report_failed">That didn’t work. Please check your connection and try again.</string>
+    <string name="problem_report_full">No more reports can be accepted today. Please try again tomorrow.</string>
+    <string name="problem_report_rejected">This report can’t be used. Thank you anyway!</string>
 </resources>

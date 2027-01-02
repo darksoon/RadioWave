@@ -78,4 +78,11 @@
     <string name="crash_report_rejected">Dieser Bericht ist nicht auswertbar und wurde gelöscht. Trotzdem danke!</string>
     <string name="crash_report_failed">Das hat nicht geklappt. Der Bericht bleibt gespeichert, bitte versuche es später noch einmal.</string>
     <string name="crash_report_full">Heute können keine Berichte mehr angenommen werden. Der Bericht bleibt gespeichert, bitte versuche es morgen noch einmal.</string>
+    <string name="problem_report_title">Problem melden</string>
+    <string name="problem_report_body">Gesendet werden die letzten Schritte der App aus den vergangenen zwei Tagen (höchstens 150), dein Handymodell und die App-Version, aber keine Sender, Suchbegriffe oder Adressen.</string>
+    <string name="problem_report_comment">Was ging nicht, und wann ungefähr?</string>
+    <string name="problem_report_cancel">Abbrechen</string>
+    <string name="problem_report_failed">Das hat nicht geklappt. Bitte prüfe deine Verbindung und versuche es noch einmal.</string>
+    <string name="problem_report_full">Heute können keine Berichte mehr angenommen werden. Bitte versuche es morgen noch einmal.</string>
+    <string name="problem_report_rejected">Dieser Bericht ist nicht auswertbar. Trotzdem danke!</string>
 </resources>

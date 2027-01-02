@@ -39,6 +39,39 @@ class CastLoadTrackerTest {
         assertTrue(tracker.shouldLoad("a", force = false, isLocalLoading = false))
     }
 
+    @Test fun `only a phone silenced by the cast may resume, also after an interruption`() {
+        assertFalse(tracker.isLocalPausedForCast)
+        tracker.onLocalPausedForCast()
+        tracker.reset() // session resumed after an interruption
+        assertTrue(tracker.isLocalPausedForCast)
+        tracker.forgetLocalPause()
+        assertFalse(tracker.isLocalPausedForCast)
+    }
+
+    @Test fun `back to the loaded station while another is on its way loads it again`() {
+        tracker.onLoadResult(tracker.onLoadRequested("a"), success = true)
+        assertTrue(tracker.isLoaded("a"))
+        tracker.onLoadRequested("b")
+        assertFalse(tracker.isLoaded("a"))
+        assertTrue(tracker.shouldLoad("a", force = false, isLocalLoading = true))
+    }
+
+    @Test fun `a station dropped by the receiver is loaded at the next start`() {
+        tracker.onLoadResult(tracker.onLoadRequested("a"), success = true)
+        tracker.forgetLoaded()
+        assertFalse(tracker.isLoaded("a"))
+        assertTrue(tracker.shouldLoad("a", force = false, isLocalLoading = true))
+    }
+
+    @Test fun `a station being stopped no longer counts as loaded, but is not loaded again by itself`() {
+        tracker.onLoadResult(tracker.onLoadRequested("a"), success = true)
+        tracker.onStopRequested()
+        assertFalse(tracker.isLoaded("a"))
+        assertFalse(tracker.shouldLoad("a", force = false, isLocalLoading = false))
+        tracker.onLoadResult(tracker.onLoadRequested("a"), success = true)
+        assertTrue(tracker.isLoaded("a"))
+    }
+
     @Test fun `stale results are ignored`() {
         val first = tracker.onLoadRequested("a")
         val second = tracker.onLoadRequested("b")

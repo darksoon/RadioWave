@@ -53,7 +53,7 @@ internal object FavoritesWidgetData {
         radioPlayerManager: RadioPlayerManager,
     ): Flow<FavoritesWidgetState> = combine(
         favoriteRepository.getFavorites(),
-        radioPlayerManager.playerState,
+        radioPlayerManager.audibleState,
         settingsRepository.dynamicColors,
     ) { favorites, player, dynamicColors ->
         FavoritesWidgetStateMapper.map(favorites, player, dynamicColors)

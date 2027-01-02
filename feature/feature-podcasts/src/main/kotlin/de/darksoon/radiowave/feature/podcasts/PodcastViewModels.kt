@@ -445,10 +445,8 @@ class PodcastDownloadSettingsViewModel @Inject constructor(
         viewModelScope.launch { downloads.setAllowMobileData(allowed) }
     }
 
-    fun deleteAll(onDone: () -> Unit) {
-        viewModelScope.launch {
-            downloads.deleteAll()
-            onDone()
-        }
+    /** [onDone] gets false when not everything could be deleted. */
+    fun deleteAll(onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(downloads.deleteAll()) }
     }
 }

@@ -24,8 +24,9 @@ class CoverArtRepositoryImplTest {
     private val settings = CoverSettings()
     private val api = FakeITunesApi()
     private var nowMs = 1_000_000L
+    private var country = "US"
 
-    private fun repository() = CoverArtRepositoryImpl(api, settings) { nowMs }
+    private fun repository() = CoverArtRepositoryImpl(api, settings, { nowMs }, { country })
 
     private fun hit(artist: String, art: String? = "https://img.example/$artist/600x600bb.jpg") =
         ITunesSearchResult(artworkUrl600 = art, artistName = artist, trackName = "Song")
@@ -95,6 +96,57 @@ class CoverArtRepositoryImplTest {
         assertEquals(0, api.calls)
     }
 
+    @Test fun `searches the home catalogue first and the us one only without a match`() = runTest {
+        country = "de"
+        api.byCountry["DE"] = listOf(hit("Phrantic & Deetox"))
+        assertEquals("https://img.example/Phrantic & Deetox/600x600bb.jpg", repository().fetchCoverArt("Phrantic & Deetox", "Can't Sleep"))
+        assertEquals(listOf("DE"), api.countries)
+
+        api.countries.clear()
+        api.byCountry["DE"] = emptyList()
+        api.byCountry["US"] = listOf(hit("Artist"))
+        assertEquals("https://img.example/Artist/600x600bb.jpg", repository().fetchCoverArt("Artist", "Title"))
+        assertEquals(listOf("DE", "US"), api.countries)
+    }
+
+    @Test fun `a country without a store still gets covers`() = runTest {
+        country = "XX"
+        api.failingCountries += "XX"
+        api.results = listOf(hit("Artist"))
+        assertEquals("https://img.example/Artist/600x600bb.jpg", repository().fetchCoverArt("Artist", "Title"))
+    }
+
+    @Test fun `a no match is not cached when the last catalogue failed`() = runTest {
+        country = "DE"
+        api.failingCountries += "US"
+        val repo = repository()
+        assertNull(repo.fetchCoverArt("Artist", "Title"))
+        assertNull(repo.fetchCoverArt("Artist", "Title"))
+        assertEquals(4, api.calls)
+    }
+
+    @Test fun `several artists and mix names do not hide the song`() = runTest {
+        api.results = listOf(
+            ITunesSearchResult(artworkUrl600 = "https://img.example/other", artistName = "Will Atkinson", trackName = "High on the Low"),
+            ITunesSearchResult(artworkUrl600 = "https://img.example/club", artistName = "Will Atkinson, FOVOS & Spankox", trackName = "To The Club (Radio Edit)"),
+        )
+        assertEquals("https://img.example/club", repository().fetchCoverArt("Will Atkinson x FOVOS", "To The Club (Extended Mix)"))
+        assertEquals("Will Atkinson FOVOS To The Club", api.lastTerm)
+    }
+
+    @Test fun `one of several artists with another song is no match`() = runTest {
+        api.results = listOf(
+            ITunesSearchResult(artworkUrl600 = "https://img.example/other", artistName = "Will Atkinson", trackName = "High on the Low"),
+        )
+        assertNull(repository().fetchCoverArt("Someone x Will Atkinson", "To The Club"))
+    }
+
+    @Test fun `search terms keep names and titles intact`() {
+        assertEquals("Malcolm X Song", CoverArtMatcher.searchTerm("Malcolm X", "Song"))
+        assertEquals("AC/DC Thunderstruck", CoverArtMatcher.searchTerm("AC/DC", "Thunderstruck"))
+        assertEquals("Artist (Intro)", CoverArtMatcher.searchTerm("Artist", "(Intro)"))
+    }
+
     @Test fun `falls back to upscaled 100px artwork`() = runTest {
         api.results = listOf(
             ITunesSearchResult(artworkUrl100 = "https://img.example/a/100x100bb.jpg", artistName = "Artist"),
@@ -121,11 +173,19 @@ private class FakeITunesApi : ITunesSearchApi {
     var failure: Exception? = null
     var calls = 0
     var lastLimit = 0
+    var lastTerm = ""
+    val countries = mutableListOf<String>()
+    val byCountry = mutableMapOf<String, List<ITunesSearchResult>>()
+    val failingCountries = mutableSetOf<String>()
 
-    override suspend fun search(term: String, media: String, limit: Int): ITunesSearchResponse {
+    override suspend fun search(term: String, media: String, limit: Int, country: String): ITunesSearchResponse {
         calls++
         lastLimit = limit
+        lastTerm = term
+        countries += country
         failure?.let { throw it }
+        if (country in failingCountries) throw IOException("no store")
+        val results = byCountry[country] ?: results
         return ITunesSearchResponse(resultCount = results.size, results = results)
     }
 }

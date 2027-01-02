@@ -30,6 +30,12 @@ data class FavoritesExport(
      */
     @Serializable(with = SavedTracksBackupSerializer::class)
     val savedTracks: List<SavedTrack?> = emptyList(),
+    /**
+     * All of the user's own stations, favorites or not. Optional like [folders]: older app
+     * versions ignore the key; in older backups only the favorites among them are known
+     * (entries of [stations] with [Station.isCustom]).
+     */
+    val customStations: List<Station> = emptyList(),
 ) {
     companion object {
         const val CURRENT_VERSION = 1
@@ -63,6 +69,8 @@ sealed interface FavoritesImportOutcome {
         val savedTracksAdded: Int = 0,
         /** Saved songs that could not be added: broken in the file, the list is full or can't be read. */
         val savedTracksNotAdded: Int = 0,
+        /** The user's own stations from the backup that did not exist yet. */
+        val customStationsAdded: Int = 0,
     ) : FavoritesImportOutcome
 
     /** The file didn't parse as a [FavoritesExport] at all (corrupt/foreign JSON). */

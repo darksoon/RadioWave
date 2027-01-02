@@ -37,7 +37,13 @@ class PlayerViewModel @Inject constructor(
 
     private var similarStationsJob: Job? = null
 
+    private var coverArtSong: Pair<String?, String?>? = null
+
     suspend fun loadCoverArt(artist: String?, title: String?) {
+        val song = artist to title
+        // Never the previous song's cover next to the new title.
+        if (song != coverArtSong) _coverArtUrl.value = null
+        coverArtSong = song
         _coverArtUrl.value = coverArtRepository.fetchCoverArt(artist, title)
     }
 

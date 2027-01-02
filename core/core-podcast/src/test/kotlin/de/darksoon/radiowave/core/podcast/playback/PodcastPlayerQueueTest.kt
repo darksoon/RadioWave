@@ -65,7 +65,7 @@ class PodcastPlayerQueueTest {
     private class Radio : PlayerController {
         override val playerState: StateFlow<PlayerState> = MutableStateFlow(PlayerState())
         override suspend fun playStation(station: Station) = Unit
-        override fun playPreviousStation() = Unit
+        override fun playPreviousStation(prepare: suspend (Station) -> Station?): Station? = null
         override fun playNextStation() = Unit
         override fun togglePlayPause() = Unit
         override fun pauseForExternalPlayback() = Unit

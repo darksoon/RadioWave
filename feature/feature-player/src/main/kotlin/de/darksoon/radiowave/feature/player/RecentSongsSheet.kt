@@ -173,7 +173,7 @@ private fun RecentSongsList(
 ) {
     val zone = remember { ZoneId.systemDefault() }
     val locale = Locale.getDefault()
-    val today = remember(zone) { java.time.LocalDate.now(zone) }
+    val today = remember(zone, entries) { java.time.LocalDate.now(zone) }
     LazyColumn(modifier = modifier.fillMaxWidth()) {
         items(songs) { song ->
             RecentSongRow(

@@ -181,6 +181,9 @@ class PlayerControllerImpl @Inject constructor(
     // The running attempt came from the slow retry: a network error goes straight back to
     // waiting instead of through ten more fast attempts.
     private var isSlowRetryAttempt = false
+    // The running attempt is the first one after the network returned. On a shaky network it
+    // often hangs while the next one connects at once, so it gets less time.
+    private var isFirstAttemptAfterReturn = false
     // Last known VALIDATED state of the default network; a false -> true change means the
     // internet is back (cellular dead spots usually never fire onLost).
     private var defaultNetworkValidated: Boolean? = null
@@ -234,6 +237,10 @@ class PlayerControllerImpl @Inject constructor(
     // fault (see shouldCountRebuffer).
     private var lastNetworkChangeAtElapsedMs = 0L
     private var lastResumeAtElapsedMs = 0L
+
+    // Since when nothing has been heard; null while playing. A second loss (the ringing call
+    // is answered) or a refused play in between does not start it anew.
+    private var silentSinceElapsedMs: Long? = null
     // HLS #EXTINF titles: playlist refreshes seen without ICY/ID3/Vorbis titles.
     private var hlsRefreshesWithoutTitleSource = 0
     // Low-load metadata throttle: the newest title that arrived inside the window, offered
@@ -306,6 +313,9 @@ class PlayerControllerImpl @Inject constructor(
     // alarm, i.e. without the rights a start by the user gives it.
     private var alarmSoundStationUuid: String? = null
     private var isAlarmRinging = false
+
+    // From [onAlarmStarting] to [onAlarmOver], on every Android version.
+    private var isAlarmActive = false
     private var isServiceStartedByAlarm = false
 
     // Same listener, so a request with the other usage replaces the one held.
@@ -408,6 +418,11 @@ class PlayerControllerImpl @Inject constructor(
                 .collect { preset -> equalizerController.applyPreset(preset) }
         }
         controllerScope.launch {
+            playerState.map { it.isLoading to it.error }.distinctUntilChanged().collect {
+                if (exoPlayer != null) sessionView?.refresh()
+            }
+        }
+        controllerScope.launch {
             RecognizedTitleMerger(nowMs = SystemClock::elapsedRealtime)
                 .run(playerState, externalTrackSource.track, ::applyRecognizedTitle)
         }
@@ -423,6 +438,19 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     private var onSessionPlayerChanged: ((Player) -> Unit)? = null
+    private var sessionView: RadioSessionPlayer? = null
+
+    /** The stream is not running, but it is still wanted and the app is about to try again. */
+    private fun isConnecting(): Boolean {
+        if (isReleased || isStopping || userPausedPlayback || isPermanentPlaybackFailure) return false
+        // A restart stops the player for a moment before it connects again.
+        return isInternalRestartInProgress ||
+            _playerState.value.isLoading ||
+            reconnectJob?.isActive == true ||
+            streamFailoverJob?.isActive == true ||
+            playbackLostRecoveryJob?.isActive == true ||
+            networkRetryJob?.isActive == true
+    }
 
     private fun getOrCreatePlayer(): ExoPlayer {
         return exoPlayer ?: createPlayer(getSelectedBufferProfile(_playerState.value.currentStation?.uuid)).also { player ->
@@ -445,7 +473,8 @@ class PlayerControllerImpl @Inject constructor(
             }
             // Notify the session so it re-binds to the freshly created player. Runs on the
             // controller (main) thread, the same looper the player and session use.
-            onSessionPlayerChanged?.invoke(player)
+            val view = RadioSessionPlayer(player, ::isConnecting) { isAutomotivePerformanceModeEnabled }.also { sessionView = it }
+            onSessionPlayerChanged?.invoke(view)
         }
     }
 
@@ -491,7 +520,7 @@ class PlayerControllerImpl @Inject constructor(
                         .setLoadErrorHandlingPolicy(RadioLoadErrorHandlingPolicy()),
                 ),
             )
-            .setHandleAudioBecomingNoisy(true)
+            .setHandleAudioBecomingNoisy(!isAlarmActive)
             // CPU wake lock held by Media3 exactly while playing or buffering, released
             // on pause/stop/release. Replaces our own lock, whose 30-min timeout was only
             // renewed on player state changes — long sessions
@@ -541,6 +570,7 @@ class PlayerControllerImpl @Inject constructor(
         station: Station? = _playerState.value.currentStation,
     ): Boolean {
         if (!isPlaybackBlockedByMobileDataPolicy()) return false
+        CrashRecorder.step(CrashStep.MOBILE_DATA_BLOCKED)
         userPausedPlayback = true // returning Wi-Fi must not unexpectedly start playback
         cancelNetworkRetry()
         streamFailoverJob?.cancel()
@@ -615,6 +645,7 @@ class PlayerControllerImpl @Inject constructor(
         visualizerTap.setPlaybackActive(false)
         exoPlayer?.release()
         exoPlayer = null
+        sessionView = null
         CrashRecorder.setPlaying(CrashRecorder.RADIO, false)
         // The Equalizer is attached to the OLD player's audio session, which just died
         // with it — release it now rather than waiting for the new player's
@@ -632,7 +663,12 @@ class PlayerControllerImpl @Inject constructor(
         exoPlayerListener?.let { player.removeListener(it) }
         val listener = object : Player.Listener {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                if (playWhenReady) lastResumeAtElapsedMs = SystemClock.elapsedRealtime()
+                recordOutsideCommand(playWhenReady, reason)
+                if (playWhenReady) {
+                    lastResumeAtElapsedMs = SystemClock.elapsedRealtime()
+                } else if (silentSinceElapsedMs == null) {
+                    silentSinceElapsedMs = SystemClock.elapsedRealtime()
+                }
                 // MediaSession commands can reach ExoPlayer without togglePlayPause().
                 if (playWhenReady && blockPlaybackIfMobileDataForbidden()) return
                 if (playWhenReady &&
@@ -641,6 +677,9 @@ class PlayerControllerImpl @Inject constructor(
                     !acquireAudioFocusForSessionPlay(player)
                 ) return
                 if (playWhenReady) {
+                    // Here and not at the callers: play also comes from the notification, the
+                    // car and headset keys. A start of our own has just connected anyway.
+                    if (!isProgrammaticPlayWhenReady) reconnectLiveIfBehind(player)
                     registerNetworkCallbackIfNeeded()
                 } else if (networkRetryStartedAtMs != 0L) {
                     // Paused from outside while waiting for the network.
@@ -694,6 +733,7 @@ class PlayerControllerImpl @Inject constructor(
                     lastPlaybackResumedAtElapsedMs = null
                 }
                 if (isPlaying) {
+                    silentSinceElapsedMs = null
                     userPausedPlayback = false
                     playbackLostRecoveryAttempts = 0
                     playbackLostRecoveryJob?.cancel()
@@ -745,6 +785,8 @@ class PlayerControllerImpl @Inject constructor(
                         isInternalRestartInProgress = false
                         restartGuardJob?.cancel()
                         logDebug("Player: STATE_BUFFERING")
+                        // Every slow attempt without a network would push out what came before.
+                        if (networkRetryStartedAtMs == 0L) CrashRecorder.step(CrashStep.RADIO_CONNECTING)
                         startBufferingWatchdog(player)
                     }
 
@@ -752,6 +794,7 @@ class PlayerControllerImpl @Inject constructor(
                         isInternalRestartInProgress = false
                         restartGuardJob?.cancel()
                         logDebug("Player: STATE_READY")
+                        isFirstAttemptAfterReturn = false
                         reconnectAttempts = 0
                         quickRetryCount = 0
                         playbackLostRecoveryAttempts = 0
@@ -802,7 +845,7 @@ class PlayerControllerImpl @Inject constructor(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                CrashRecorder.step(CrashStep.PLAYER_ERROR)
+                CrashRecorder.step(errorStep(error))
                 // Only about the rewind buffer (format, storage, lost position): handled there.
                 if (!isStopping && rewind.handleError(error) { restartWithoutRewind() }) return
                 // Error handling:
@@ -1110,9 +1153,11 @@ class PlayerControllerImpl @Inject constructor(
         if (selected && onQueueItemSelected?.invoke(item.mediaId) == true) return
         logDebug("Player left the current station, connecting it again")
         if (player.playWhenReady) {
-            restartStream(player, station)
+            // A stream the server ended: without the neighbours the next end is an ordinary lost
+            // stream with its delays and limits, instead of jumping back and forth at once.
+            restartStream(player, station, keepQueue = selected)
         } else {
-            createMediaItemOrNull(station)?.let(player::setMediaItem)
+            createMediaItemOrNull(station)?.let { setStationItem(player, station, it, keepQueue = selected) }
         }
     }
 
@@ -1137,10 +1182,10 @@ class PlayerControllerImpl @Inject constructor(
         }
         // A fresh connection (nothing buffered yet) also needs DNS, TCP, TLS and the first
         // audio: give it the full connect + read budget before the first check (Audit W4).
-        val stallThresholdMs = if (player.bufferedPosition <= 0L) {
-            maxOf(rebufferThresholdMs, STARTUP_STALL_GRACE_MS)
-        } else {
-            rebufferThresholdMs
+        val stallThresholdMs = when {
+            player.bufferedPosition > 0L -> rebufferThresholdMs
+            isFirstAttemptAfterReturn -> RETURN_STALL_GRACE_MS
+            else -> maxOf(rebufferThresholdMs, STARTUP_STALL_GRACE_MS)
         }
 
         bufferingWatchdogJob = controllerScope.launch {
@@ -1199,6 +1244,7 @@ class PlayerControllerImpl @Inject constructor(
         }
 
         playbackLostRecoveryAttempts++
+        isFirstAttemptAfterReturn = false
         acquireRecoveryWakeLock()
         logWarning(
             "Playback lost recovery $playbackLostRecoveryAttempts/$maxPlaybackLostRecoveryAttempts ($reason)",
@@ -1534,6 +1580,9 @@ class PlayerControllerImpl @Inject constructor(
      */
     private fun handleDefaultNetworkValidated(validated: Boolean) {
         val previous = defaultNetworkValidated
+        if (previous != validated) {
+            CrashRecorder.step(if (validated) CrashStep.NETWORK_USABLE else CrashStep.NETWORK_UNUSABLE)
+        }
         defaultNetworkValidated = validated
         if (previous != null && previous != validated) lastNetworkChangeAtElapsedMs = SystemClock.elapsedRealtime()
         if (!validated) {
@@ -1591,6 +1640,7 @@ class PlayerControllerImpl @Inject constructor(
         logDebug("Network restored. Triggering fast stream recovery.")
         reconnectAttempts = 0
         scheduleReconnect(station, delayOverrideMs = networkRecoveryDelayMs, countAttempt = false)
+        isFirstAttemptAfterReturn = true
     }
 
     /**
@@ -1613,6 +1663,7 @@ class PlayerControllerImpl @Inject constructor(
         if (countAttempt) {
             reconnectAttempts++
         }
+        isFirstAttemptAfterReturn = false
         val effectiveAttempt = if (reconnectAttempts == 0) 1 else reconnectAttempts
         val delayMs = delayOverrideMs ?: computeReconnectDelayMs(effectiveAttempt)
         reconnectJob?.cancel()
@@ -1685,6 +1736,21 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
+    private fun errorStep(error: PlaybackException): CrashStep = when {
+        PlayerErrors.map(error) == PlayerError.NetworkError -> CrashStep.PLAYER_ERROR_NETWORK
+        error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> CrashStep.PLAYER_ERROR_SERVER
+        else -> CrashStep.PLAYER_ERROR
+    }
+
+    /** Play and pause on the player itself: car, notification, headset, or the app giving up. */
+    private fun recordOutsideCommand(playWhenReady: Boolean, reason: Int) {
+        if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) {
+            CrashRecorder.step(CrashStep.PAUSE_OUTPUT_GONE)
+        } else if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST && !isProgrammaticPlayWhenReady) {
+            CrashRecorder.step(if (playWhenReady) CrashStep.PLAYER_TOLD_TO_PLAY else CrashStep.PLAYER_TOLD_TO_PAUSE)
+        }
+    }
+
     /** Any I/O error (network, timeout, 5xx/408/429 — 4xx are permanent) or a live-window slip. */
     private fun isRetryableNetworkError(error: PlaybackException): Boolean =
         error.errorCode in IO_ERROR_CODES ||
@@ -1704,7 +1770,10 @@ class PlayerControllerImpl @Inject constructor(
             giveUpNetworkRetry()
             return
         }
-        if (networkRetryStartedAtMs == 0L) networkRetryStartedAtMs = SystemClock.elapsedRealtime().coerceAtLeast(1L)
+        if (networkRetryStartedAtMs == 0L) {
+            networkRetryStartedAtMs = SystemClock.elapsedRealtime().coerceAtLeast(1L)
+            CrashRecorder.step(CrashStep.WAITING_FOR_NETWORK)
+        }
         _playerState.update { it.copy(notice = PlayerNotice.WaitingForNetwork) }
         val generation = playbackGeneration
         acquireRecoveryWakeLock()
@@ -1745,6 +1814,7 @@ class PlayerControllerImpl @Inject constructor(
                 playbackLostRecoveryAttempts = 0
                 failedStreamUrls.clear()
                 isSlowRetryAttempt = true
+                isFirstAttemptAfterReturn = false
                 _playerState.update { it.copy(error = null, isBuffering = true, isLoading = true) }
                 restartStream(player, current)
                 return@launch
@@ -1823,6 +1893,7 @@ class PlayerControllerImpl @Inject constructor(
      * again. Audio focus goes back, so another app may resume.
      */
     private fun giveUpNetworkRetry() {
+        CrashRecorder.step(CrashStep.GAVE_UP_WAITING)
         cancelNetworkRetry()
         exoPlayer?.playWhenReady = false
         abandonAudioFocus()
@@ -1962,7 +2033,31 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
-    private fun restartStream(player: ExoPlayer, station: Station) {
+    /**
+     * Loads [item] for [station]. [keepQueue]: it is the station that was on, connected again, so
+     * only its own entry changes (after a failover its address too) and Android Auto keeps the
+     * neighbours for next/previous.
+     */
+    private fun setStationItem(player: ExoPlayer, station: Station, item: MediaItem, keepQueue: Boolean) {
+        val items = if (keepQueue && player.mediaItemCount > 1) {
+            List(player.mediaItemCount, player::getMediaItemAt)
+        } else {
+            emptyList()
+        }
+        val index = items.indexOfFirst { entry ->
+            entry.localConfiguration?.uri?.toString() == station.streamUrl ||
+                entry.mediaId.substringAfter(QUEUE_ID_PREFIX) == station.uuid
+        }
+        if (index < 0) {
+            player.setMediaItem(item)
+            return
+        }
+        val updated = items.toMutableList()
+        updated[index] = items[index].buildUpon().setUri(station.streamUrl).build()
+        player.setMediaItems(updated, index, C.TIME_UNSET)
+    }
+
+    private fun restartStream(player: ExoPlayer, station: Station, keepQueue: Boolean = true) {
         if (blockPlaybackIfMobileDataForbidden(station)) return
         // Validate URI first — if invalid, surface a player error instead of crashing.
         val mediaItem = createMediaItemOrNull(station)
@@ -1981,7 +2076,7 @@ class PlayerControllerImpl @Inject constructor(
         // Before stop(): reads the position the user has reached.
         rewind.start(station, allowed = rewindAllowed)
         player.stop()
-        player.setMediaItem(mediaItem)
+        setStationItem(player, station, mediaItem, keepQueue)
         player.prepare()
         // Listener events are delivered synchronously here; the flag tells the listener
         // that this is an automatic restart, not a user resume (Audit W2).
@@ -2263,6 +2358,21 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
+    /**
+     * After a phone call or a pause the buffer still holds the seconds from before: they would play
+     * first, then the stale connection breaks and the station jumps to live. Connect again
+     * instead. The whole playlist is set, so Android Auto keeps its queue, and the player stays
+     * prepared, so the notification and the foreground service stay too.
+     */
+    private fun reconnectLiveIfBehind(player: ExoPlayer) {
+        val silentSince = silentSinceElapsedMs ?: return
+        if (SystemClock.elapsedRealtime() - silentSince < RECONNECT_LIVE_AFTER_SILENCE_MS) return
+        if (player.playbackState != Player.STATE_READY && player.playbackState != Player.STATE_BUFFERING) return
+        silentSinceElapsedMs = null
+        val items = List(player.mediaItemCount, player::getMediaItemAt)
+        player.setMediaItems(items, player.currentMediaItemIndex, C.TIME_UNSET)
+    }
+
     private enum class AudioFocusResult { GRANTED, DELAYED, FAILED }
 
     private fun requestAudioFocus(alarmSound: Boolean = AlarmSound.inUse): AudioFocusResult {
@@ -2310,8 +2420,8 @@ class PlayerControllerImpl @Inject constructor(
         manager.abandonAudioFocusRequest(audioFocusRequest(AlarmSound.inUse))
     }
 
-    override fun enterAlarmSound(stationUuid: String) {
-        if (!AlarmSound.isNeeded) return
+    override fun enterAlarmSound(stationUuid: String, force: Boolean) {
+        if (!AlarmSound.isNeeded && !force) return
         alarmSoundStationUuid = stationUuid
         isAlarmRinging = true
         isServiceStartedByAlarm = true
@@ -2320,7 +2430,14 @@ class PlayerControllerImpl @Inject constructor(
         exoPlayer?.setAudioAttributes(playerAudioAttributes(alarmSound = true), false)
     }
 
+    override fun onAlarmStarting() {
+        isAlarmActive = true
+        exoPlayer?.setHandleAudioBecomingNoisy(false)
+    }
+
     override fun onAlarmOver() {
+        isAlarmActive = false
+        exoPlayer?.setHandleAudioBecomingNoisy(true)
         isAlarmRinging = false
         tryLeaveAlarmSound()
     }
@@ -2411,10 +2528,16 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
-    private fun playStationFromNavigation(target: Station) {
-        rewindAllowed = true
+    private fun playStationFromNavigation(
+        target: Station,
+        prepare: suspend (Station) -> Station? = { it },
+        onStarting: () -> Unit = {},
+    ) {
         controllerScope.launch {
-            playStation(target, addCurrentToBackStack = false, clearForwardStack = false)
+            val station = prepare(target) ?: return@launch
+            onStarting()
+            rewindAllowed = true
+            playStation(station, addCurrentToBackStack = false, clearForwardStack = false)
         }
     }
 
@@ -2459,14 +2582,19 @@ class PlayerControllerImpl @Inject constructor(
         )
     }
 
-    override fun playPreviousStation() {
-        val currentStation = _playerState.value.currentStation ?: return
-        val previousStation = playbackBackStack.removeLastOrNull() ?: return
-        playbackForwardStack.addLast(currentStation)
-        while (playbackForwardStack.size > maxPlaybackHistorySize) {
-            playbackForwardStack.removeFirst()
+    override fun playPreviousStation(prepare: suspend (Station) -> Station?): Station? {
+        if (_playerState.value.currentStation == null) return null
+        val previousStation = playbackBackStack.lastOrNull() ?: return null
+        // The history only moves once the station really starts: a start that is overtaken
+        // while it is prepared must not lose it.
+        playStationFromNavigation(previousStation, prepare) {
+            if (playbackBackStack.lastOrNull() === previousStation) playbackBackStack.removeLast()
+            _playerState.value.currentStation?.let(playbackForwardStack::addLast)
+            while (playbackForwardStack.size > maxPlaybackHistorySize) {
+                playbackForwardStack.removeFirst()
+            }
         }
-        playStationFromNavigation(previousStation)
+        return previousStation
     }
 
     override fun playNextStation() {
@@ -2504,6 +2632,7 @@ class PlayerControllerImpl @Inject constructor(
         currentStreamReachedReady = false
         failedStreamUrls.clear()
         quickRetryCount = 0
+        isFirstAttemptAfterReturn = false
         reconnectJob?.cancel()
         bufferingWatchdogJob?.cancel()
         playbackLostRecoveryJob?.cancel()
@@ -2526,6 +2655,7 @@ class PlayerControllerImpl @Inject constructor(
 
         // Another station than the alarm's: an ordinary start.
         if (station.uuid != alarmSoundStationUuid) tryLeaveAlarmSound()
+        AlarmSpeakerRoute.onStationStarting(station.uuid)
         val focus = requestAudioFocus()
         if (focus == AudioFocusResult.FAILED) {
             exoPlayer?.let { holdStationPaused(it, station) }
@@ -2579,7 +2709,7 @@ class PlayerControllerImpl @Inject constructor(
             return
         }
 
-        restartStream(player, station)
+        restartStream(player, station, keepQueue = false)
     }
 
     /**
@@ -2708,6 +2838,9 @@ class PlayerControllerImpl @Inject constructor(
             // A new or removed output can change whether the EQ may stay in the chain.
             override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
                 equalizerRouteMonitor.onRouteChanged()
+                if (addedDevices.any { it.isSink && isExternalOutputType(it.type) }) {
+                    updateAlarmVolumeForOutput(OUTPUT_ADDED_SETTLE_MS, disconnected = false)
+                }
             }
 
             override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
@@ -2745,6 +2878,13 @@ class PlayerControllerImpl @Inject constructor(
      * car device remains) so hopping between two external outputs keeps playing.
      */
     private fun handleAudioOutputDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+        // Headphones that run empty or switch off must not silence the alarm: it goes on over
+        // the phone's speaker, whose own volume may be low.
+        if (removedDevices.any { it.isSink && isExternalOutputType(it.type) }) {
+            updateAlarmVolumeForOutput(OUTPUT_SWITCH_SETTLE_MS, disconnected = true)
+            // Some devices take longer to move the sound.
+            updateAlarmVolumeForOutput(OUTPUT_ADDED_SETTLE_MS, disconnected = true)
+        }
         val player = exoPlayer ?: return
         val wasPlaying = player.playWhenReady || player.isPlaying
         val externalOutputRemoved = removedDevices.any { it.isSink && isExternalOutputType(it.type) }
@@ -2754,8 +2894,17 @@ class PlayerControllerImpl @Inject constructor(
                 externalOutputStillConnected = hasConnectedExternalOutput(),
             )
         ) return
+        if (isAlarmActive) return
         logDebug("External audio output removed with no external route left — pausing")
         pauseForExternalPlayback()
+    }
+
+    /** Android keeps a volume per output: see [AlarmVolumeStore.onOutputChanged]. */
+    private fun updateAlarmVolumeForOutput(settleMs: Long, disconnected: Boolean) {
+        controllerScope.launch {
+            delay(settleMs)
+            AlarmVolumeStore.onOutputChanged(context, ringing = isAlarmActive, disconnected = disconnected)
+        }
     }
 
     private fun hasConnectedExternalOutput(): Boolean {
@@ -2797,6 +2946,11 @@ class PlayerControllerImpl @Inject constructor(
 
     override fun ensureSessionPlayer(): Player = getOrCreatePlayer()
 
+    override fun ensureSessionView(): Player {
+        val player = getOrCreatePlayer()
+        return sessionView ?: player
+    }
+
     override fun setOnSessionPlayerChangedListener(listener: ((Player) -> Unit)?) {
         onSessionPlayerChanged = listener
     }
@@ -2810,6 +2964,8 @@ class PlayerControllerImpl @Inject constructor(
     override fun setAutomotivePerformanceModeEnabled(enabled: Boolean) {
         if (isAutomotivePerformanceModeEnabled == enabled) return
         isAutomotivePerformanceModeEnabled = enabled
+        // Next/previous become available in the car.
+        if (exoPlayer != null) sessionView?.refresh()
         // Apply the new buffer profile in BOTH directions:
         //   - enabling AA: switch from MEDIUM/LARGE to SMALL (low load)
         //   - disabling AA (phone re-connects after AA disconnect): switch back
@@ -2848,6 +3004,7 @@ class PlayerControllerImpl @Inject constructor(
         lastPlaybackResumedAtElapsedMs = null
         exoPlayer?.stop()
         rewind.end()
+        AlarmSpeakerRoute.release()
         leaveAlarmSound()
         playbackBackStack.clear()
         playbackForwardStack.clear()
@@ -2905,6 +3062,7 @@ class PlayerControllerImpl @Inject constructor(
         exoPlayer?.release()
         exoPlayer = null
         rewind.end()
+        sessionView = null
         CrashRecorder.setPlaying(CrashRecorder.RADIO, false)
         leaveAlarmSound()
         activeBufferProfile = null
@@ -3211,8 +3369,20 @@ class PlayerControllerImpl @Inject constructor(
 
         const val MAX_STREAM_TITLE_LENGTH = 500
 
+        /** Android switches to the speaker a moment after it reports the removed device. */
+        const val OUTPUT_SWITCH_SETTLE_MS = 500L
+
+        /** Until the sound (and its volume) has moved to a newly connected device. */
+        const val OUTPUT_ADDED_SETTLE_MS = 2_000L
+
+        /** Media ids in Android Auto's queue: this, then the station's uuid. */
+        const val QUEUE_ID_PREFIX = "station:"
+
         /** Until the player has switched from the alarm to the media sound. */
         const val ALARM_SOUND_SETTLE_MS = 500L
+
+        /** Shorter interruptions go on seamlessly from the buffer. */
+        const val RECONNECT_LIVE_AFTER_SILENCE_MS = 10_000L
 
         /**
          * Output [AudioDeviceInfo] types that represent an *external* audio route the
@@ -3306,6 +3476,9 @@ internal const val STREAM_READ_TIMEOUT_MS = 12_000
 private const val MIN_BUFFER_PROGRESS_MS = 500L
 // Connect + read timeout: the first check after a fresh prepare waits at least this long.
 internal const val STARTUP_STALL_GRACE_MS = 20_000L
+
+// First attempt after the network returned; good connections took up to 7 s on the road.
+internal const val RETURN_STALL_GRACE_MS = 10_000L
 private val IO_ERROR_CODES = 2000..2999
 
 /**

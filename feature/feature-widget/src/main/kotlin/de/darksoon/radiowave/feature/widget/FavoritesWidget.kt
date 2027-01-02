@@ -121,7 +121,7 @@ class PausePlaybackAction : ActionCallback {
         val manager = context.widgetEntryPoint().radioPlayerManager()
         withContext(Dispatchers.Main) {
             // The widget frame may be a moment old — only pause what really plays.
-            if (FavoritesWidgetStateMapper.isActive(manager.playerState.value)) {
+            if (FavoritesWidgetStateMapper.isActive(manager.currentAudibleState)) {
                 manager.togglePlayPause()
             }
         }

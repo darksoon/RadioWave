@@ -31,6 +31,33 @@ data class PodcastEntity(
     @ColumnInfo(defaultValue = "0") val autoDownload: Boolean = false,
 )
 
+/** The columns of [PodcastEntity] that a refresh writes. */
+data class PodcastFeedFields(
+    val id: Long,
+    val feedUrl: String,
+    val title: String,
+    val author: String?,
+    val description: String?,
+    val artworkUrl: String?,
+    val websiteUrl: String?,
+    val etag: String?,
+    val lastModified: String?,
+    val lastRefreshedAtMs: Long?,
+)
+
+internal fun PodcastEntity.feedFields() = PodcastFeedFields(
+    id = id,
+    feedUrl = feedUrl,
+    title = title,
+    author = author,
+    description = description,
+    artworkUrl = artworkUrl,
+    websiteUrl = websiteUrl,
+    etag = etag,
+    lastModified = lastModified,
+    lastRefreshedAtMs = lastRefreshedAtMs,
+)
+
 @Entity(
     tableName = "episodes",
     foreignKeys = [

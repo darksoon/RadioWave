@@ -27,12 +27,14 @@ class AlarmActionReceiver : BroadcastReceiver() {
             EntryPointAccessors.fromApplication(context.applicationContext, AlarmEntryPoint::class.java)
                 .radioPlayerManager()
         }
+        // Not for a stale button: a newer alarm may just be starting.
+        val endsAlarm = intent.action in PLAYING_ACTIONS && AlarmNotices.isPlaying(context)
         handle(context, intent.action) {
             // Only the radio: a podcast the user started meanwhile is left alone.
             radio.stop(pauseOtherPlayers = false)
         }
-        // Swiped away: the alarm is over, its station plays on as ordinary radio.
-        if (intent.action == ACTION_PLAYING_DISMISS) radio.endAlarm()
+        // The alarm is over; swiped away, its station plays on as ordinary radio.
+        if (endsAlarm) radio.endAlarm()
     }
 
     @EntryPoint
@@ -47,6 +49,7 @@ class AlarmActionReceiver : BroadcastReceiver() {
         const val ACTION_PLAYING_SNOOZE = "de.darksoon.radiowave.alarm.PLAYING_SNOOZE"
         const val ACTION_PLAYING_OFF = "de.darksoon.radiowave.alarm.PLAYING_OFF"
         const val ACTION_PLAYING_DISMISS = "de.darksoon.radiowave.alarm.PLAYING_DISMISS"
+        private val PLAYING_ACTIONS = setOf(ACTION_PLAYING_SNOOZE, ACTION_PLAYING_OFF, ACTION_PLAYING_DISMISS)
 
         /** [stopRadio] is a parameter so tests need no Hilt graph. */
         internal fun handle(context: Context, action: String?, stopRadio: () -> Unit) {

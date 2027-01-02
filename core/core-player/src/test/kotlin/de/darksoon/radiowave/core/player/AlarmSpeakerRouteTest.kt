@@ -91,10 +91,32 @@ class AlarmSpeakerRouteTest {
         assertTrue(fake.listeners.isEmpty())
     }
 
+    @Test fun `reconnecting the station keeps the speaker`() {
+        val fake = FakePlayer()
+        AlarmSpeakerRoute.apply(context, fake.player)
+        // stop(), setMediaItem(), prepare(): idle without an error, playWhenReady stays.
+        fake.listeners.toList().forEach {
+            it.onPlaybackStateChanged(Player.STATE_IDLE)
+            it.onPlaybackStateChanged(Player.STATE_BUFFERING)
+        }
+        assertTrue(AlarmSpeakerRoute.isActive)
+        assertEquals(1, fake.preferred.size)
+    }
+
     @Test fun `another station gives the routing back`() {
         val fake = FakePlayer()
         AlarmSpeakerRoute.apply(context, fake.player)
         fake.listeners.toList().forEach { it.onMediaItemTransition(MediaItem.Builder().setMediaId("other").build(), 0) }
+        assertFalse(AlarmSpeakerRoute.isActive)
+        assertNull(fake.preferred.last())
+    }
+
+    @Test fun `starting another station gives the routing back, the same one does not`() {
+        val fake = FakePlayer(mediaId = "") // the radio's own items have none
+        AlarmSpeakerRoute.apply(context, fake.player, "alarm-station")
+        AlarmSpeakerRoute.onStationStarting("alarm-station")
+        assertTrue(AlarmSpeakerRoute.isActive)
+        AlarmSpeakerRoute.onStationStarting("other")
         assertFalse(AlarmSpeakerRoute.isActive)
         assertNull(fake.preferred.last())
     }

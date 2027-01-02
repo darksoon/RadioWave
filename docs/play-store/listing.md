@@ -48,7 +48,7 @@ PRIVATE BY DESIGN
 • Podcasts load directly from the podcast's host – no RadioWave server in between
 • Crash reports are voluntary: you can read the report first, and nothing is sent to us without your tap
 • The app asks Google Play whether there is a new version; you can turn that off
-• Optional and switchable: song cover lookup (artist and title to Apple's iTunes search) and anonymous play counts for the community ranking of Radio Browser
+• Optional and switchable: song cover lookup (artist, title and country to Apple's iTunes search) and anonymous play counts for the community ranking of Radio Browser
 • HTTP streams are marked and can be hidden
 
 LOOKS GOOD EVERYWHERE
@@ -101,7 +101,7 @@ PRIVAT VON GRUND AUF
 • Podcasts kommen direkt vom Anbieter – kein RadioWave-Server dazwischen
 • Absturzberichte sind freiwillig: Du kannst den Bericht vorher lesen, und ohne deinen Tipp geht nichts an uns
 • Die App fragt bei Google Play nach, ob es eine neue Version gibt; das lässt sich abschalten
-• Optional und abschaltbar: Cover-Suche (Künstler und Titel an die iTunes-Suche von Apple) und anonyme Wiedergabezählung für die Beliebtheitsliste von Radio Browser
+• Optional und abschaltbar: Cover-Suche (Künstler, Titel und Land an die iTunes-Suche von Apple) und anonyme Wiedergabezählung für die Beliebtheitsliste von Radio Browser
 • HTTP-Streams werden gekennzeichnet und lassen sich ausblenden
 
 SIEHT ÜBERALL GUT AUS

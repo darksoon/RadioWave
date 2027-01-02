@@ -195,12 +195,9 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
         registerActivityLifecycleCallbacks(appVisibleCallback)
         appLanguageManager.applyPersistedLanguage()
         castManager.initialize()
-        // Start the first DataStore read now, off the main thread, so the first
-        // initialSnapshotBlocking() (HomeViewModel, PlayerController) usually hits the
-        // cache. Must stay after applyPersistedLanguage(): the first DataStore access
-        // runs the SharedPreferences migration, which deletes the legacy file it reads.
+        // Normally a no-op: the injected player controller has read the snapshot already.
+        // Fills the cache for the next initialSnapshotBlocking() if that ever changes.
         applicationScope.launch { settingsRepository.warmUpInitialSnapshot() }
-        // Reads the settings as well, so not before applyPersistedLanguage() either.
         installedApp?.let { app -> applicationScope.launch { whatsNew.onAppStart(app) } }
         // What an earlier process left behind after a crash; the app asks before sending it.
         crashReports.start(applicationScope, edition = getString(R.string.edition))

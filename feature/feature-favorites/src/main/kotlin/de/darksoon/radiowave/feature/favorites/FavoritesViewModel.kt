@@ -22,10 +22,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class FavoritesUiState(
     val stations: List<Station> = emptyList(),
@@ -173,14 +176,22 @@ class FavoritesViewModel @Inject constructor(
         viewModelScope.launch { favoriteRepository.deleteFolder(folder.id) }
     }
 
+    // One move after the other, each starting from the stored order: a second quick tap comes
+    // before the list on screen has followed the first one.
+    private val reorderLock = Mutex()
+
     /** Moves [folder] one position left (`-1`) or right (`+1`) in the chip row. */
     fun moveFolder(folder: FavoriteFolder, offset: Int) {
-        val current = _uiState.value.folders
-        val index = current.indexOfFirst { it.id == folder.id }
-        val target = index + offset
-        if (index < 0 || target !in current.indices) return
-        val reordered = current.toMutableList().apply { add(target, removeAt(index)) }
-        viewModelScope.launch { favoriteRepository.reorderFolders(reordered.map { it.id }) }
+        viewModelScope.launch {
+            reorderLock.withLock {
+                val ids = favoriteRepository.getFolders().first().map { it.id }.toMutableList()
+                val index = ids.indexOf(folder.id)
+                val target = index + offset
+                if (index < 0 || target !in ids.indices) return@withLock
+                ids.add(target, ids.removeAt(index))
+                favoriteRepository.reorderFolders(ids)
+            }
+        }
     }
 
     /** Files [station] into [folderId], or takes it out of its folder (null). */
@@ -233,30 +244,29 @@ class FavoritesViewModel @Inject constructor(
      * Moves [station] one place up among the favorites currently shown (all, or the selected
      * folder): it is put right before its visible predecessor in the overall order.
      */
-    fun moveFavoriteUp(station: Station) {
-        val state = _uiState.value
-        val visible = state.visibleStations
-        val visibleIndex = visible.indexOfFirst { it.uuid == station.uuid }
-        if (visibleIndex <= 0) return
-        reorderBefore(state.stations, station, visible[visibleIndex - 1])
-    }
+    fun moveFavoriteUp(station: Station) = moveBefore(station) { visible, index -> visible[index - 1] }
 
     /** Moves [station] to the top of the favorites currently shown (all, or the selected folder). */
-    fun moveFavoriteToTop(station: Station) {
-        val state = _uiState.value
-        val visible = state.visibleStations
-        val visibleIndex = visible.indexOfFirst { it.uuid == station.uuid }
-        if (visibleIndex <= 0) return
-        reorderBefore(state.stations, station, visible.first())
-    }
+    fun moveFavoriteToTop(station: Station) = moveBefore(station) { visible, _ -> visible.first() }
 
-    private fun reorderBefore(all: List<Station>, station: Station, anchor: Station) {
-        val reordered = all.toMutableList()
-        if (!reordered.removeAll { it.uuid == station.uuid }) return
-        val anchorIndex = reordered.indexOfFirst { it.uuid == anchor.uuid }
-        if (anchorIndex < 0) return
-        reordered.add(anchorIndex, station)
-        viewModelScope.launch { favoriteRepository.reorderFavorites(reordered.map { it.uuid }) }
+    private fun moveBefore(station: Station, anchorOf: (visible: List<Station>, index: Int) -> Station) {
+        val shown = _uiState.value
+        viewModelScope.launch {
+            reorderLock.withLock {
+                val stored = shown.copy(
+                    stations = favoriteRepository.getFavorites().first(),
+                    folderAssignments = favoriteRepository.getFolderAssignments().first(),
+                )
+                val visible = stored.visibleStations
+                val visibleIndex = visible.indexOfFirst { it.uuid == station.uuid }
+                if (visibleIndex <= 0) return@withLock
+                val anchor = anchorOf(visible, visibleIndex)
+                val order = stored.stations.map { it.uuid }.toMutableList()
+                order.remove(station.uuid)
+                order.add(order.indexOf(anchor.uuid), station.uuid)
+                favoriteRepository.reorderFavorites(order)
+            }
+        }
     }
 
     /**
@@ -287,7 +297,8 @@ class FavoritesViewModel @Inject constructor(
     fun deleteCustomStation(station: Station) {
         viewModelScope.launch {
             customStationRepository.deleteCustomStation(station.uuid)
-            favoriteRepository.toggleFavorite(station.copy(isFavorite = true))
+            // Not a toggle: that would add the deleted station again when it was no favorite.
+            favoriteRepository.removeFavorite(station.uuid)
         }
     }
 }

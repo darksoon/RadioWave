@@ -27,4 +27,6 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.okhttp.mockwebserver)
+    // BlockedStationPurgerTest runs against the real tables.
+    testImplementation(libs.room.runtime)
 }

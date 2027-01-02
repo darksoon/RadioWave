@@ -13,11 +13,7 @@ import de.darksoon.radiowave.core.model.ListeningBatch
 import de.darksoon.radiowave.core.model.ListeningPeriod
 import de.darksoon.radiowave.core.model.ListeningStats
 import de.darksoon.radiowave.core.model.TitleStabilizer
-import java.time.DayOfWeek
-import java.time.LocalDate
-import java.util.Locale
-import javax.inject.Inject
-import javax.inject.Singleton
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +24,11 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.util.Locale
+import javax.inject.Inject
+import javax.inject.Singleton
 
 /** Where the player module hands over what was listened to. */
 interface ListeningStatsSink {
@@ -110,10 +111,19 @@ class ListeningStatsRepository internal constructor(
         }
     }
 
-    /** Statistics of the calendar [period] that contains today. */
+    /**
+     * Statistics of the calendar [period] that contains today. "Today" is looked up again with
+     * every change of the stored data, so a screen left open past midnight moves on.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun observe(period: ListeningPeriod): Flow<ListeningStats> =
-        settingsRepository.data.map { it.appLanguage }.distinctUntilChanged()
-            .flatMapLatest { language -> observeDays(period.dayRange(today(), firstDayOfWeek(language))) }
+        combine(
+            settingsRepository.data.map { it.appLanguage }.distinctUntilChanged(),
+            // Emits whenever one of the two tables changes, also with the same value.
+            dao.observeHasData(),
+        ) { language, _ -> period.dayRange(today(), firstDayOfWeek(language)) }
+            .distinctUntilChanged()
+            .flatMapLatest { days -> observeDays(days) }
 
     private fun observeDays(days: LongRange): Flow<ListeningStats> {
         return combine(

@@ -51,7 +51,7 @@ class PlaybackTileService : TileService() {
         listeningScope = scope
         scope.launch {
             combine(
-                radioPlayerManager.playerState,
+                radioPlayerManager.audibleState,
                 settingsRepository.data.map { it.lastStationName }.distinctUntilChanged(),
             ) { state, lastName -> TileContent.from(state, lastName) }
                 .distinctUntilChanged()
@@ -67,7 +67,7 @@ class PlaybackTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
-        val state = radioPlayerManager.playerState.value
+        val state = radioPlayerManager.currentAudibleState
         if (state.isActiveRadio()) {
             radioPlayerManager.togglePlayPause()
             return

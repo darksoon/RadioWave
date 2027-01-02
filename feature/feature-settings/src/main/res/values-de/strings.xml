@@ -25,8 +25,12 @@
     <string name="settings_unknown">unbekannt</string>
     <string name="settings_back">Zurück</string>
     <string name="settings_open">Öffnen</string>
+    <string name="settings_link_no_app">Keine App oder kein Browser kann den Link öffnen.</string>
     <string name="settings_ask_after_crash_title">Nach Abstürzen fragen</string>
     <string name="settings_ask_after_crash_subtitle">Wurde RadioWave unerwartet beendet, fragt die App beim nächsten Start, ob du einen Bericht senden möchtest. Ohne dein Tippen wird nichts gesendet. Aus: Es werden keine Berichte gespeichert, vorhandene werden gelöscht.</string>
+    <string name="settings_report_problem_title">Problem melden</string>
+    <string name="settings_report_problem_subtitle">Etwas hat nicht geklappt, zum Beispiel im Auto? Sende die letzten Schritte der App. Du kannst vorher alles lesen.</string>
+    <string name="settings_report_problem_action">Melden</string>
     <string name="settings_issue_report_status_label">Absturzbericht</string>
     <string name="settings_issue_report_status_none">Kein lokaler Absturzbericht verfügbar</string>
     <string name="settings_issue_report_title">Absturzbericht teilen</string>
@@ -123,8 +127,8 @@
     <string name="settings_clear_cache">Cache leeren</string>
     <string name="settings_history_cleared">Verlauf gelöscht</string>
     <string name="settings_clear_history">Verlauf löschen</string>
-    <string name="settings_favorites_backup_title">Sicherung von Favoriten und gemerkten Titeln</string>
-    <string name="settings_favorites_backup_subtitle">Sichere deine Favoriten und gemerkten Titel in einer Datei oder stelle sie aus einer früheren Sicherung wieder her. Dabei kommt nur etwas dazu, nichts wird gelöscht.</string>
+    <string name="settings_favorites_backup_title">Sicherung von Favoriten, eigenen Sendern und gemerkten Titeln</string>
+    <string name="settings_favorites_backup_subtitle">Sichere deine Favoriten, eigenen Sender und gemerkten Titel in einer Datei oder stelle sie aus einer früheren Sicherung wieder her. Dabei kommt nur etwas dazu, nichts wird gelöscht.</string>
     <string name="settings_export_favorites">Sichern</string>
     <string name="settings_import_favorites">Wiederherstellen</string>
     <string name="settings_export_favorites_success">Sicherung gespeichert</string>
@@ -134,6 +138,10 @@
     <string name="settings_import_favorites_parse_error">Diese Datei ist keine gültige RadioWave-Sicherung</string>
     <string name="settings_import_favorites_unsupported_version">Diese Sicherung wurde mit einer neueren RadioWave-Version erstellt und kann hier noch nicht gelesen werden</string>
     <string name="settings_import_favorites_result">%1$d Favoriten importiert (%2$d bereits vorhanden, %3$d ungültig oder nicht erlaubt)</string>
+    <plurals name="settings_import_custom_stations_added">
+        <item quantity="one">%1$d eigener Sender hinzugefügt</item>
+        <item quantity="other">%1$d eigene Sender hinzugefügt</item>
+    </plurals>
     <plurals name="settings_import_saved_songs_added">
         <item quantity="one">%1$d gemerkter Titel hinzugefügt</item>
         <item quantity="other">%1$d gemerkte Titel hinzugefügt</item>
@@ -232,6 +240,7 @@
     <string name="settings_podcast_cleanup_manual_title">Auch selbst geladene Folgen löschen</string>
     <string name="settings_podcast_cleanup_manual_subtitle">Aus: Nur automatisch geladene Folgen werden aufgeräumt. Ein: Die Regeln oben löschen auch Folgen, die du selbst heruntergeladen hast.</string>
     <string name="settings_podcast_cleanup_history">Was wurde gelöscht?</string>
+    <string name="settings_podcast_downloads_delete_failed">Nicht alle Podcast-Downloads konnten gelöscht werden. Bitte versuche es noch einmal.</string>
     <string name="settings_version_label">Version</string>
     <string name="settings_github_repository_title">GitHub-Repository</string>
     <string name="settings_github_repository_value">darksoon/RadioWave</string>

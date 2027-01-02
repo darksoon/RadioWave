@@ -20,7 +20,8 @@ import de.darksoon.radiowave.core.player.PlaybackServiceIntents
 object BluetoothAutoplayNotice {
     private const val TAG = "BluetoothAutoplay"
     private const val CHANNEL_ID = "radiowave_bluetooth_autoplay"
-    private const val NOTIFICATION_ID = 46
+    // 42 to 47 belong to playback, alarm, podcasts and reminders.
+    internal const val NOTIFICATION_ID = 48
     private const val REQUEST_CODE = 4601
     private const val TIMEOUT_MS = 10 * 60_000L
 

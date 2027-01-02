@@ -150,6 +150,50 @@ class FavoriteRepositoryImplTest {
     }
 
     @Test
+    fun `own stations survive a backup, favorite or not`() = runBlocking {
+        val own = CustomStationEntity(uuid = "custom-1", name = "Own", streamUrl = "https://own.example/live")
+        val ownFavorite = CustomStationEntity(uuid = "custom-2", name = "Own fav", streamUrl = "https://fav.example/live")
+        val source = FavoriteRepositoryImpl(
+            FakeFavoriteDao(listOf(FavoriteEntity(stationUuid = "custom-2", stationName = "Own fav", streamUrl = "https://fav.example/live"))),
+            FakeCustomStationDao(listOf(own, ownFavorite)), FakeFavoriteFolderDao(), testJson, FakeSavedTracks(),
+        )
+        val backup = source.exportFavorites().json
+
+        val favoriteDao = FakeFavoriteDao()
+        val customDao = FakeCustomStationDao()
+        val target = FavoriteRepositoryImpl(favoriteDao, customDao, FakeFavoriteFolderDao(), testJson, FakeSavedTracks())
+        val outcome = target.importFavoritesJson(backup) as FavoritesImportOutcome.Success
+
+        assertEquals(1, outcome.imported)
+        assertEquals(2, outcome.customStationsAdded)
+        assertEquals(setOf("custom-1", "custom-2"), customDao.getAllCustomStations().first().map { it.uuid }.toSet())
+        assertEquals(listOf("custom-2"), favoriteDao.currentFavorites().map { it.stationUuid })
+        // Importing again changes nothing.
+        val again = target.importFavoritesJson(backup) as FavoritesImportOutcome.Success
+        assertEquals(0, again.customStationsAdded)
+        assertEquals(2, customDao.getAllCustomStations().first().size)
+    }
+
+    @Test
+    fun `own stations come back from an older backup, but never take over a directory id`() = runBlocking {
+        val customDao = FakeCustomStationDao()
+        val repository = FavoriteRepositoryImpl(FakeFavoriteDao(), customDao, FakeFavoriteFolderDao(), testJson, FakeSavedTracks())
+        val export = FavoritesExport(
+            exportedAt = 0L,
+            stations = listOf(
+                Station(uuid = "custom-1", name = "Own", streamUrl = "https://own.example/live", isCustom = true),
+                Station(uuid = "directory-id", name = "Odd", streamUrl = "https://odd.example/live", isCustom = true),
+                Station(uuid = "custom-3", name = "Bad", streamUrl = "file:///sdcard/a.mp3", isCustom = true),
+            ),
+        )
+
+        val outcome = repository.importFavoritesJson(testJson.encodeToString(FavoritesExport.serializer(), export))
+
+        assertEquals(1, (outcome as FavoritesImportOutcome.Success).customStationsAdded)
+        assertEquals(listOf("custom-1"), customDao.getAllCustomStations().first().map { it.uuid })
+    }
+
+    @Test
     fun `importFavoritesJson adds only stations not already favorited`() = runBlocking {
         val favoriteDao = FakeFavoriteDao(
             initialFavorites = listOf(
@@ -249,6 +293,20 @@ class FavoriteRepositoryImplTest {
             " ".repeat(StationInputValidator.MAX_IMPORT_BYTES)
 
         assertEquals(FavoritesImportOutcome.ParseError, repository.importFavoritesJson(oversized))
+    }
+
+    @Test
+    fun `importFavoritesJson returns ParseError for lists nested without end`() = runBlocking {
+        val favoriteDao = FakeFavoriteDao()
+        val repository = FavoriteRepositoryImpl(favoriteDao, FakeCustomStationDao(), FakeFavoriteFolderDao(), testJson, FakeSavedTracks())
+        val depth = 500_000
+        val nested = "[".repeat(depth) + "]".repeat(depth)
+        val station = """{"uuid":"x","name":"X","streamUrl":"https://x"}"""
+
+        val outcome = repository.importFavoritesJson("""{"version":1,"exportedAt":0,"stations":[$station],"savedTracks":$nested}""")
+
+        assertEquals(FavoritesImportOutcome.ParseError, outcome)
+        assertTrue(favoriteDao.currentFavorites().isEmpty())
     }
 
     @Test

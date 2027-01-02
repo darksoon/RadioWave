@@ -16,5 +16,6 @@ interface ITunesSearchApi {
         @Query("term") term: String,
         @Query("media") media: String = "music",
         @Query("limit") limit: Int = 1,
+        @Query("country") country: String = "US",
     ): ITunesSearchResponse
 }

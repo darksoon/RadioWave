@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -77,6 +78,7 @@ internal fun BluetoothAutoplaySettings(
     val state by viewModel.state.collectAsStateWithLifecycle()
     var permissionGranted by remember { mutableStateOf(hasConnectPermission(context)) }
     var devices by remember { mutableStateOf<List<PairedAudioDevice>?>(null) }
+    var resumeCount by remember { mutableIntStateOf(0) }
     var permissionDenied by remember { mutableStateOf(false) }
     var notificationsAllowed by remember { mutableStateOf(notificationsEnabled(context)) }
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -96,10 +98,11 @@ internal fun BluetoothAutoplaySettings(
         permissionGranted = hasConnectPermission(context)
         if (permissionGranted) permissionDenied = false
         notificationsAllowed = notificationsEnabled(context)
+        resumeCount++
         onPauseOrDispose { }
     }
     val active = state.enabled && permissionGranted
-    LaunchedEffect(active) {
+    LaunchedEffect(active, resumeCount) {
         devices = if (active) withContext(Dispatchers.IO) { pairedAudioDevices(context) } else null
     }
 

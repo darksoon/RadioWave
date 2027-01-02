@@ -12,11 +12,15 @@ import de.darksoon.radiowave.core.database.entity.ListeningDayEntity
 import de.darksoon.radiowave.core.database.entity.ListeningSongEntity
 import de.darksoon.radiowave.core.model.ListeningBatch
 import de.darksoon.radiowave.core.model.ListeningPeriod
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,6 +32,7 @@ import org.robolectric.annotation.Config
 import java.time.DayOfWeek
 import java.time.LocalDate
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ListeningStatsRepositoryTest {
@@ -74,6 +79,20 @@ class ListeningStatsRepositoryTest {
         assertEquals(500L, week.weekdayMs[DayOfWeek.MONDAY])
         assertEquals(0L, week.weekdayMs[DayOfWeek.SUNDAY])
         assertEquals(10_500L, repository.observe(ListeningPeriod.ALL).first().totalMs)
+    }
+
+    @Test
+    fun `an open screen moves on to the new week`() = runTest(UnconfinedTestDispatcher()) {
+        val totals = mutableListOf<Long>()
+        backgroundScope.launch { repository.observe(ListeningPeriod.WEEK).collect { totals += it.totalMs } }
+        repository.add(batch(today, 1_000), repository.clearCount.value)
+        runCurrent()
+        assertEquals(1_000L, totals.last())
+
+        today = today.plusDays(4) // Monday
+        repository.add(batch(today, 300), repository.clearCount.value)
+        runCurrent()
+        assertEquals(300L, totals.last())
     }
 
     @Test

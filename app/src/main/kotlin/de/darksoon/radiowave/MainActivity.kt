@@ -644,6 +644,7 @@ fun RadioWaveMainScreen(
     val context = LocalContext.current
     val view = LocalView.current
     val homeViewModel: HomeViewModel = hiltViewModel()
+    val crashReportViewModel: CrashReportViewModel = hiltViewModel()
     val playerState: PlayerState by homeViewModel.playerState.collectAsStateWithLifecycle()
     val favoriteStationIds by homeViewModel.favoriteStationIds.collectAsStateWithLifecycle()
     val isCasting by castManager.isCasting.collectAsStateWithLifecycle()
@@ -996,6 +997,7 @@ fun RadioWaveMainScreen(
                             // Entry into the in-app car mode.
                             onOpenCarMode = { navController.navigate(CAR_MODE_ROUTE) },
                             onOpenListeningStats = openListeningStats,
+                            onReportProblem = { crashReportViewModel.openProblem() },
                         )
                     }
                     composable(LISTENING_STATS_ROUTE) {
@@ -1147,7 +1149,8 @@ fun RadioWaveMainScreen(
         }
     }
 
-    CrashReportPrompt(canShow = !showOnboarding && !isCarRoute)
+    CrashReportPrompt(canShow = !showOnboarding && !isCarRoute && crashReportViewModel.problem == null, crashReportViewModel)
+    ProblemReportPrompt(crashReportViewModel)
     WhatsNewHost(
         whatsNew = whatsNew,
         allowed = !showOnboarding && !showFullscreenPlayer && shortcutTarget == null && lastViewRestoreDone &&

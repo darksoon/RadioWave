@@ -38,14 +38,17 @@ class PlaybackServiceIntentsTest {
     }
 
     @Test
-    fun onlyTheTrampolineTaskIsNotASwipe() {
+    fun onlyTheAppsSideTasksAreNoSwipe() {
         // Tile/shortcut: the trampoline's own task ends right after it started playback.
         val trampolineTask = Intent("de.darksoon.radiowave.action.SHORTCUT_RESUME")
             .setClassName(context.packageName, "de.darksoon.radiowave.PlaybackTrampolineActivity")
-        assertTrue(PlaybackServiceIntents.isTrampolineTask(trampolineTask))
+        assertTrue(PlaybackServiceIntents.isSideTask(trampolineTask))
+        // Full-screen alarm left for another app: the station it woke with plays on.
+        val alarmTask = Intent().setClassName(context.packageName, "de.darksoon.radiowave.AlarmRingingActivity")
+        assertTrue(PlaybackServiceIntents.isSideTask(alarmTask))
         // The real app task swiped away from recents still stops playback.
         val appTask = Intent(Intent.ACTION_MAIN).setClassName(context.packageName, "de.darksoon.radiowave.MainActivity")
-        assertFalse(PlaybackServiceIntents.isTrampolineTask(appTask))
-        assertFalse(PlaybackServiceIntents.isTrampolineTask(null))
+        assertFalse(PlaybackServiceIntents.isSideTask(appTask))
+        assertFalse(PlaybackServiceIntents.isSideTask(null))
     }
 }
