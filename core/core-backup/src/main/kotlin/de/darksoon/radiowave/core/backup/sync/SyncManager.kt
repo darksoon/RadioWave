@@ -76,7 +76,13 @@ class SyncManager internal constructor(
     val status: StateFlow<SyncStatus> = mutableStatus.asStateFlow()
 
     /** Reads at the app start whether the sync is on. */
-    suspend fun loadStatus() = locked { show(stateFile.read(), null) }
+    suspend fun loadStatus() = locked {
+        try {
+            show(stateFile.read(), null)
+        } catch (e: IOException) {
+            showUnreadable(e)
+        }
+    }
 
     /** The code for another device; null when the sync is off. */
     suspend fun pairingCode(): String? = code ?: locked { stateFile.read()?.code }
@@ -115,13 +121,13 @@ class SyncManager internal constructor(
         val state = try {
             stateFile.read()
         } catch (e: IOException) {
-            // Still on, but it can only be ended or set up again.
-            Log.w(LOG_TAG, "State not readable (${e.javaClass.simpleName})")
-            mutableStatus.value = SyncStatus.On(0L, isRunning = false, lastResult = SyncResult.FAILED)
+            showUnreadable(e)
             return@locked SyncResult.FAILED
         }
         val secret = state?.let { SyncSecret.fromCode(it.code) }
         if (state == null || secret == null) {
+            // Perhaps the rest of a file that was never written completely: it looks like switched on.
+            if (state == null) stateFile.delete()
             show(null, null)
             return@locked SyncResult.OFF
         }
@@ -306,6 +312,12 @@ class SyncManager internal constructor(
         SyncAnswer.Busy -> SyncResult.BUSY
         SyncAnswer.TooLarge -> SyncResult.TOO_LARGE
         else -> SyncResult.FAILED
+    }
+
+    /** Still on, but it can only be ended or set up again. */
+    private fun showUnreadable(e: IOException) {
+        Log.w(LOG_TAG, "State not readable (${e.javaClass.simpleName})")
+        mutableStatus.value = SyncStatus.On(0L, isRunning = false, lastResult = SyncResult.FAILED)
     }
 
     private fun show(state: SyncState?, result: SyncResult?) {

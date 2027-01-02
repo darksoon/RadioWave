@@ -109,7 +109,9 @@ class SyncMergeTest {
 
     @Test
     fun `another show of the same publisher is no moved feed`() {
-        fun show(url: String, title: String) = SyncDocument(podcasts = listOf(SyncPodcast(url, title, websiteUrl = "https://publisher.example")))
+        fun show(url: String, title: String) = SyncDocument(
+            podcasts = listOf(SyncPodcast(url, title, artworkUrl = "https://publisher.example/logo.png", websiteUrl = "https://publisher.example")),
+        )
         val one = show("https://p.example/1", "One").copy(episodes = listOf(episode("a", 10, 100).copy(feedUrl = "https://p.example/1")))
         val two = show("https://p.example/2", "Two")
         assertEquals(two, SyncMerge.merge(base(one), two, one))

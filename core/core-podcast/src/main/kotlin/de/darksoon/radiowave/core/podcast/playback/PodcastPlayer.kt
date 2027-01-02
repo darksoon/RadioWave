@@ -500,12 +500,13 @@ class PodcastPlayer @Inject constructor(
 
     /** The podcast was unfollowed: stop its episode if it is the loaded one. */
     fun onPodcastRemoved(podcastId: Long) {
-        if (_state.value.episode?.podcastId != podcastId) return
+        val episode = _state.value.episode?.takeIf { it.podcastId == podcastId } ?: return
         stopProgressUpdates()
         exoPlayer?.let { player ->
             player.pause()
             player.clearMediaItems()
         }
+        inUse.release(episode.id)
         _state.update { PodcastPlaybackState(speed = it.speed) }
     }
 

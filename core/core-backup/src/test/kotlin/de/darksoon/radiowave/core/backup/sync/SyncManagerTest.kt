@@ -598,6 +598,14 @@ class SyncManagerTest {
         assertEquals("Auto", a.local.read().favorites.single().folder)
     }
 
+    @Test fun `the rest of a state never written completely does not look like switched on`() = await {
+        val a = Phone("a")
+        val folder = File(context.noBackupFilesDir, "sync_test/a").apply { mkdirs() }
+        File(folder, "state.json.new").writeText("{")
+        assertEquals(SyncResult.OFF, a.manager.sync())
+        assertEquals(emptyList<String>(), folder.list()!!.toList())
+    }
+
     @Test fun `undone after the answer was lost`() = await {
         val (a, b) = paired { it.favorite("one", "two") }
         a.remove("one")
