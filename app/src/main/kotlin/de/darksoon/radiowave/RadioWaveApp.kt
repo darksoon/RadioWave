@@ -34,6 +34,7 @@ import de.darksoon.radiowave.core.player.RadioPlayerManager
 import de.darksoon.radiowave.core.player.SongHistoryRecorder
 import de.darksoon.radiowave.core.player.reminder.ProgramReminders
 import de.darksoon.radiowave.core.podcast.download.DownloadCleaner
+import de.darksoon.radiowave.core.podcast.playback.PodcastPlayer
 import de.darksoon.radiowave.core.ui.logo.HomepageLogoLoader
 import de.darksoon.radiowave.core.ui.logo.HomepageLogos
 import de.darksoon.radiowave.core.ui.shortcut.StationShortcuts
@@ -44,14 +45,20 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+
+/** Long enough for the player to save the position, short enough to still be running. */
+private const val SYNC_AFTER_LISTENING_MS = 5_000L
 
 @HiltAndroidApp
 class RadioWaveApp : Application(), SingletonImageLoader.Factory {
@@ -99,6 +106,9 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
 
     @Inject
     lateinit var downloadCleaner: DownloadCleaner
+
+    @Inject
+    lateinit var podcastPlayer: dagger.Lazy<PodcastPlayer>
 
     /** Lazy: creating it reads the settings, which must not happen before applyPersistedLanguage(). */
     @Inject
@@ -278,7 +288,17 @@ class RadioWaveApp : Application(), SingletonImageLoader.Factory {
             }
         }
         // Sync between devices: plans nothing while it is off.
-        applicationScope.launch { SyncScheduler.update(this@RadioWaveApp) }
+        applicationScope.launch {
+            SyncScheduler.update(this@RadioWaveApp)
+            // After listening, so another device continues at the right place. Not for a short
+            // interruption: collectLatest drops the wait when playback goes on.
+            withContext(Dispatchers.Main) { podcastPlayer.get() }.state.map { it.isPlaying }.distinctUntilChanged().drop(1).collectLatest { isPlaying ->
+                if (!isPlaying) {
+                    delay(SYNC_AFTER_LISTENING_MS)
+                    SyncScheduler.onListened(this@RadioWaveApp)
+                }
+            }
+        }
         // Podcast downloads the user wants to have tidied up; idle while those settings are off.
         downloadCleaner.start(applicationScope)
         // Refresh the local station-directory mirror when it's enabled and due

@@ -73,7 +73,7 @@ object SyncMerge {
     private fun List<SyncFavorite>.ids() = map { it.station.uuid }
 
     /** One value of an entry both sides have. */
-    private fun <T> pick(baseLocal: T, local: T, baseRemote: T, remote: T, localWins: Boolean): T = when {
+    private fun <T> pick(baseLocal: T?, local: T, baseRemote: T?, remote: T, localWins: Boolean): T = when {
         local == remote -> local
         localWins && local == baseLocal -> remote
         localWins && remote == baseRemote -> local

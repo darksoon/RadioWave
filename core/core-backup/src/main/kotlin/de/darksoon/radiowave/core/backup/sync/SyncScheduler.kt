@@ -20,8 +20,8 @@ import dagger.hilt.components.SingletonComponent
 import java.util.concurrent.TimeUnit
 
 /**
- * When to sync: as the app opens, as it is left (that covers what was changed meanwhile) and twice
- * a day in the background. WorkManager waits for a connection and outlives the process. Nothing is
+ * When to sync: as the app opens, as it is left (that covers what was changed meanwhile), after
+ * listening to a podcast and twice a day in the background. WorkManager waits for a connection and outlives the process. Nothing is
  * planned while the sync is off.
  */
 object SyncScheduler {
@@ -55,12 +55,14 @@ object SyncScheduler {
 
     fun onAppLeft(context: Context) = syncSoon(context)
 
+    fun onListened(context: Context) = syncSoon(context)
+
     private fun syncSoon(context: Context) {
         if (!SyncModule.isOn(context)) return
         WorkManager.getInstance(context).enqueueUniqueWork(
             ONCE,
-            // One that waits for a connection will see the newest data anyway; one that runs may have read already.
-            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            // One that runs may have read the data already. It can be stopped at any point: see SyncManager.
+            ExistingWorkPolicy.REPLACE,
             OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(online).build(),
         )
     }

@@ -80,7 +80,8 @@ class SyncManager internal constructor(
     suspend fun join(code: String): SyncResult = SyncSecret.fromCode(code)?.let { start(it, isNew = false) } ?: SyncResult.UNKNOWN_CODE
 
     private suspend fun start(secret: SyncSecret, isNew: Boolean): SyncResult = locked {
-        if (stateFile.read() != null) return@locked SyncResult.FAILED
+        // A file that can't be read would otherwise keep the sync from ever being set up again.
+        if (runCatching { stateFile.read() }.getOrNull() != null) return@locked SyncResult.FAILED
         val state = SyncState(secret.code)
         // Remembered first: should the process die after the box was made, the next sync finds it.
         if (isNew) stateFile.write(state)
