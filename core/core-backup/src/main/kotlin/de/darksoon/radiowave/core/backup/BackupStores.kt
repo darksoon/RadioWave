@@ -176,14 +176,14 @@ internal class PodcastStore(private val podcasts: PodcastBackupStore) : BackupSt
     }
 }
 
-private fun FavoriteRows.toBackup() = BackupFavorites(
+internal fun FavoriteRows.toBackup() = BackupFavorites(
     folders = folders,
     stations = favorites.map { it.toStation() },
     stationFolders = folderOf,
     customStations = customStations.map { it.toStation() },
 )
 
-private fun BackupFavorites.toRows() = FavoriteRows(
+internal fun BackupFavorites.toRows() = FavoriteRows(
     folders = folders,
     favorites = stations.map { it.toFavoriteEntity().copy(addedAt = it.addedAt) },
     folderOf = stationFolders,

@@ -120,6 +120,9 @@ class BackupReader(
         return result.copy(skipped = result.skipped + export.savedTracks.size - songs.size)
     }
 
+    /** The same checks for contents that come from another device. */
+    internal fun checked(file: BackupFile): BackupFile = check(file, favoritesOnly = false).contents
+
     private var skipped = 0
 
     private fun check(file: BackupFile, favoritesOnly: Boolean): BackupReadResult.Ready {

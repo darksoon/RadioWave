@@ -6,6 +6,9 @@ import android.util.Log
 import de.darksoon.radiowave.core.podcast.data.EpisodeQueue
 import de.darksoon.radiowave.core.podcast.data.PodcastRepository
 import de.darksoon.radiowave.core.podcast.db.PodcastBackupDao
+import de.darksoon.radiowave.core.podcast.db.SyncUpdate
+import de.darksoon.radiowave.core.podcast.db.PodcastEntity
+import de.darksoon.radiowave.core.podcast.db.EpisodeDownloadEntity
 import de.darksoon.radiowave.core.podcast.db.PodcastDao
 import de.darksoon.radiowave.core.podcast.discover.DiscoverSettings
 import de.darksoon.radiowave.core.podcast.download.CleanupRules
@@ -44,7 +47,22 @@ class PodcastBackupStore @Inject constructor(
         val podcastsBefore = dao.getPodcasts()
         val downloadsBefore = dao.getDownloads()
         backupDao.restore(backup, replace, EpisodeQueue.MAX_EPISODES)
+        tidyUp(podcastsBefore, downloadsBefore)
+    }
 
+    suspend fun readForSync(maxEpisodes: Int): BackupPodcasts = backupDao.readForSync(maxEpisodes)
+
+    /** See [PodcastBackupDao.update]. */
+    suspend fun update(maxEpisodes: Int, transform: (BackupPodcasts) -> BackupPodcasts): SyncUpdate {
+        val podcastsBefore = dao.getPodcasts()
+        val downloadsBefore = dao.getDownloads()
+        val update = backupDao.update(maxEpisodes, EpisodeQueue.MAX_EPISODES, transform)
+        withContext(Dispatchers.Main) { update.progress.forEach { player.onProgressSynced(it.episodeId, it.positionMs) } }
+        tidyUp(podcastsBefore, downloadsBefore)
+        return update
+    }
+
+    private suspend fun tidyUp(podcastsBefore: List<PodcastEntity>, downloadsBefore: List<EpisodeDownloadEntity>) {
         // Committed. What follows only tidies up; it must not make the restore look failed.
         try {
             val podcastsNow = dao.getPodcasts()

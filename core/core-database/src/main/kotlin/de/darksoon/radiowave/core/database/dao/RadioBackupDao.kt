@@ -101,6 +101,42 @@ abstract class RadioBackupDao {
         }
     }
 
+    /**
+     * Turns the favorites into what [transform] makes of them, in one transaction: nothing can
+     * change in between. Only rows that differ are written. Returns what was there and what is now.
+     */
+    @Transaction
+    open suspend fun updateFavorites(transform: (FavoriteRows) -> FavoriteRows): Pair<FavoriteRows, FavoriteRows> {
+        val before = readFavorites()
+        val target = transform(before)
+
+        val folders = folders().associateByTo(HashMap()) { FavoriteFolder.nameKey(it.name) }
+        val names = (target.folders + target.folderOf.values).distinctBy { FavoriteFolder.nameKey(it) }
+        val kept = names.mapTo(HashSet()) { FavoriteFolder.nameKey(it) }
+        folders.filterKeys { it !in kept }.values.forEach { deleteFolder(it.id) }
+        val folderIds = names.withIndex().associate { (index, name) ->
+            val key = FavoriteFolder.nameKey(name)
+            val current = folders[key]
+            if (current != null && (current.name != name || current.sortOrder != index)) updateFolder(current.id, name, index)
+            key to (current?.id ?: insertFolder(FavoriteFolderEntity(name = name, sortOrder = index)))
+        }
+
+        val favorites = favorites().associateBy { it.stationUuid }
+        val favoriteIds = target.favorites.mapTo(HashSet()) { it.stationUuid }
+        favorites.keys.filter { it !in favoriteIds }.forEach { deleteFavorite(it) }
+        target.favorites.forEachIndexed { index, favorite ->
+            val folderId = target.folderOf[favorite.stationUuid]?.let { folderIds[FavoriteFolder.nameKey(it)] }
+            val row = favorite.copy(sortOrder = index, folderId = folderId)
+            if (row != favorites[row.stationUuid]) putFavorite(row)
+        }
+
+        val custom = customStations().associateBy { it.uuid }
+        val customIds = target.customStations.mapTo(HashSet()) { it.uuid }
+        custom.keys.filter { it !in customIds }.forEach { deleteCustomStation(it) }
+        target.customStations.forEach { if (it != custom[it.uuid]) putCustomStation(it) }
+        return before to readFavorites()
+    }
+
     private suspend fun restoreHistory(rows: HistoryRows, replace: Boolean, maxSongsPerStation: Int) {
         if (replace) {
             deleteRecentStations()
@@ -166,6 +202,24 @@ abstract class RadioBackupDao {
 
     @Insert
     protected abstract suspend fun insertFolder(folder: FavoriteFolderEntity): Long
+
+    @Query("UPDATE favorite_folders SET name = :name, sortOrder = :sortOrder WHERE id = :id")
+    protected abstract suspend fun updateFolder(id: Long, name: String, sortOrder: Int)
+
+    @Query("DELETE FROM favorite_folders WHERE id = :id")
+    protected abstract suspend fun deleteFolder(id: Long)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    protected abstract suspend fun putFavorite(favorite: FavoriteEntity)
+
+    @Query("DELETE FROM favorites WHERE stationUuid = :uuid")
+    protected abstract suspend fun deleteFavorite(uuid: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    protected abstract suspend fun putCustomStation(station: CustomStationEntity)
+
+    @Query("DELETE FROM custom_stations WHERE uuid = :uuid")
+    protected abstract suspend fun deleteCustomStation(uuid: String)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     protected abstract suspend fun insertFavorite(favorite: FavoriteEntity): Long

@@ -18,6 +18,8 @@ dependencies {
     implementation(project(":core:core-podcast"))
 
     implementation(libs.kotlinx.coroutines.android)
+    // Sync between devices.
+    implementation(libs.okhttp)
     // Part of BackupFile.
     api(libs.kotlinx.serialization.json)
 
@@ -26,6 +28,5 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.bundles.room)
-    testImplementation(libs.okhttp)
     testImplementation(libs.bundles.media3)
 }

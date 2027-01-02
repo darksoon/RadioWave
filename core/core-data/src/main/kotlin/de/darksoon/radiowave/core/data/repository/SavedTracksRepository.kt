@@ -133,6 +133,17 @@ class SavedTracksRepository @Inject constructor(
         return merged.result
     }
 
+    /** Turns the list into what [transform] makes of it, in one step. Returns what was there and what is now. */
+    suspend fun update(transform: (List<SavedTrack>) -> List<SavedTrack>): Pair<List<SavedTrack>, List<SavedTrack>> {
+        var result = emptyList<SavedTrack>() to emptyList<SavedTrack>()
+        change { existing ->
+            val updated = mergeTracks(emptyList(), transform(existing), System.currentTimeMillis()).tracks
+            result = existing to updated
+            updated
+        }
+        return result
+    }
+
     /** [transform] returns the new list, or null to leave everything as it is. */
     private suspend fun change(transform: (List<SavedTrack>) -> List<SavedTrack>?) {
         changes.withLock {

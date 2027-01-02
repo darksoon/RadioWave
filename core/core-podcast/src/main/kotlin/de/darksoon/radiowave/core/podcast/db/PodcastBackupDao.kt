@@ -28,6 +28,9 @@ data class BackupEpisodeRow(
     val queuePosition: Int?,
 )
 
+/** State before and after an update for the sync, and the [progress] that was written. */
+class SyncUpdate(val before: BackupPodcasts, val after: BackupPodcasts, val progress: List<EpisodeStateEntity>)
+
 data class EpisodeKeyRow(val id: Long, val guid: String, val audioUrl: String)
 
 /** Reads and restores subscriptions, progress and "Up next" for a full backup. */
@@ -36,10 +39,15 @@ abstract class PodcastBackupDao {
 
     /** At most [maxEpisodes] episodes, the ones heard last. */
     @Transaction
-    open suspend fun read(maxEpisodes: Int): BackupPodcasts {
+    open suspend fun read(maxEpisodes: Int): BackupPodcasts = read(episodesWithProgress(maxEpisodes))
+
+    /** Like [read], but also with episodes that were marked as not played: other devices must learn of it. */
+    @Transaction
+    open suspend fun readForSync(maxEpisodes: Int): BackupPodcasts = read(episodesWithState(maxEpisodes))
+
+    private suspend fun read(episodes: List<BackupEpisodeRow>): BackupPodcasts {
         val podcasts = podcasts()
         val feedById = podcasts.associate { it.id to it.feedUrl }
-        val episodes = episodesWithProgress(maxEpisodes)
         val byPodcast = episodes.groupBy { it.podcastId }
         return BackupPodcasts(
             podcasts = podcasts.map { podcast ->
@@ -106,6 +114,90 @@ abstract class PodcastBackupDao {
         backup.upNext.mapNotNullTo(queue) { episodeIds[it] }
         queue.distinct().take(maxQueue).forEachIndexed { index, id -> insertIntoQueue(QueuedEpisodeEntity(id, index)) }
     }
+
+    /**
+     * Turns subscriptions, progress and "Up next" into what [transform] makes of them, in one
+     * transaction. Progress is only ever replaced, never removed. See [SyncUpdate].
+     */
+    @Transaction
+    open suspend fun update(maxEpisodes: Int, maxQueue: Int, transform: (BackupPodcasts) -> BackupPodcasts): SyncUpdate {
+        val before = readForSync(maxEpisodes)
+        val target = transform(before)
+        val ids = podcasts().associateTo(HashMap()) { it.feedUrl to it.id }
+        val titles = before.podcasts.associate { it.feedUrl to it.title }
+        val gone = ids.keys - target.podcasts.mapTo(HashSet()) { it.feedUrl }
+        for (podcast in target.podcasts.filter { it.feedUrl !in ids }) {
+            // The feed has a new address, which another device noticed first: keep the podcast
+            // with its downloads instead of deleting it and following it again.
+            val guids = podcast.episodes.mapTo(HashSet()) { it.guid }
+            val moved = gone.firstOrNull { url ->
+                url in ids && titles[url] == podcast.title && episodeKeys(ids.getValue(url)).any { it.guid in guids }
+            }
+            ids[podcast.feedUrl] = if (moved != null) {
+                ids.getValue(moved).also { ids -= moved; setFeedUrl(it, podcast.feedUrl) }
+            } else {
+                insertPodcast(
+                    PodcastEntity(
+                        feedUrl = podcast.feedUrl,
+                        title = podcast.title,
+                        author = podcast.author,
+                        artworkUrl = podcast.artworkUrl,
+                        websiteUrl = podcast.websiteUrl,
+                        subscribedAtMs = podcast.subscribedAtMs,
+                    ),
+                )
+            }
+        }
+        gone.forEach { url -> ids.remove(url)?.let { deletePodcast(it) } }
+
+        val known = before.podcasts.flatMap { podcast -> podcast.episodes.map { BackupEpisodeRef(podcast.feedUrl, it.guid) to it } }.toMap()
+        val episodeIds = HashMap<BackupEpisodeRef, Long>()
+        val progress = ArrayList<EpisodeStateEntity>()
+        for (podcast in target.podcasts) {
+            if (podcast.episodes.isEmpty()) continue
+            val podcastId = ids.getValue(podcast.feedUrl)
+            val stored = episodeKeys(podcastId)
+            val byGuid = stored.associateTo(HashMap()) { it.guid to it.id }
+            val byAudioUrl = stored.associate { it.audioUrl to it.id }
+            for (episode in podcast.episodes) {
+                val id = byGuid[episode.guid] ?: byAudioUrl[episode.audioUrl]
+                    ?: insertEpisode(episode.toEntity(podcastId)).also { byGuid[episode.guid] = it }
+                val ref = BackupEpisodeRef(podcast.feedUrl, episode.guid)
+                episodeIds[ref] = id
+                val current = known[ref]
+                val isSame = current != null && current.positionMs == episode.positionMs &&
+                    current.played == episode.played && current.updatedAtMs == episode.updatedAtMs
+                if (!isSame && episode.updatedAtMs > 0L) {
+                    val state = EpisodeStateEntity(id, episode.positionMs, episode.played, episode.updatedAtMs)
+                    upsertProgress(state)
+                    progress += state
+                }
+            }
+        }
+        val queue = target.upNext.mapNotNull { episodeIds[it] }.distinct().take(maxQueue)
+        if (queue != queueIds()) {
+            clearQueue()
+            queue.forEachIndexed { index, id -> insertIntoQueue(QueuedEpisodeEntity(id, index)) }
+        }
+        return SyncUpdate(before, readForSync(maxEpisodes), progress)
+    }
+
+    @Query(
+        """
+        SELECT e.id AS id, e.podcastId AS podcastId, e.guid AS guid, e.title AS title, e.audioUrl AS audioUrl,
+            e.mimeType AS mimeType, e.publishedAtMs AS publishedAtMs, e.durationMs AS durationMs,
+            IFNULL(s.positionMs, 0) AS positionMs, IFNULL(s.played, 0) AS played,
+            IFNULL(s.updatedAtMs, 0) AS updatedAtMs, q.position AS queuePosition
+        FROM episodes e LEFT JOIN episode_state s ON s.episodeId = e.id LEFT JOIN episode_queue q ON q.episodeId = e.id
+        WHERE s.episodeId IS NOT NULL OR q.position IS NOT NULL
+        ORDER BY q.position IS NULL, s.updatedAtMs DESC
+        LIMIT :limit
+        """,
+    )
+    protected abstract suspend fun episodesWithState(limit: Int): List<BackupEpisodeRow>
+
+    @Query("UPDATE podcasts SET feedUrl = :feedUrl, etag = NULL, lastModified = NULL WHERE id = :podcastId")
+    protected abstract suspend fun setFeedUrl(podcastId: Long, feedUrl: String)
 
     @Query("SELECT * FROM podcasts ORDER BY id")
     protected abstract suspend fun podcasts(): List<PodcastEntity>

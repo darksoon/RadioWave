@@ -462,6 +462,17 @@ class PodcastPlayer @Inject constructor(
         saveProgress()
     }
 
+    /**
+     * Another device got further in an episode: a paused player follows, or it would store its old
+     * position again. One that plays goes on, what is heard here is newer.
+     */
+    internal fun onProgressSynced(episodeId: Long, positionMs: Long) {
+        val player = exoPlayer ?: return
+        if (player.playWhenReady || player.currentMediaItem?.mediaId != episodeId.toString()) return
+        player.seekTo(positionMs)
+        if (isShownEpisodeLoaded(player)) _state.update { it.copy(positionMs = positionMs) }
+    }
+
     fun skipBack() = playerOfShownEpisode()?.let { it.seekBack(); _state.update { s -> s.copy(positionMs = it.currentPosition) } }
 
     fun skipForward() = playerOfShownEpisode()?.let { it.seekForward(); _state.update { s -> s.copy(positionMs = it.currentPosition) } }

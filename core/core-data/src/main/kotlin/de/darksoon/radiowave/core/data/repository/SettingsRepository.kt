@@ -417,6 +417,21 @@ open class SettingsRepository @Inject constructor(
         }
     }
 
+    /** Turns the stored values of [keys] into what [transform] makes of them, in one step; a missing key has its default. */
+    suspend fun updateValues(keys: Set<String>, transform: (Map<String, Any>) -> Map<String, Any>) = edit { prefs ->
+        val before = prefs.asMap().mapKeys { (key, _) -> key.name }.filterKeys { it in keys }
+        val after = transform(before).filterKeys { it in keys }
+        prefs.asMap().keys.filter { it.name in before && it.name !in after }.forEach { prefs.remove(it) }
+        for ((name, value) in after) {
+            if (value == before[name]) continue
+            when (value) {
+                is Boolean -> prefs[booleanPreferencesKey(name)] = value
+                is Int -> prefs[intPreferencesKey(name)] = value
+                is String -> prefs[stringPreferencesKey(name)] = value
+            }
+        }
+    }
+
     /** Atomically persist the last played station's identification fields. */
     open suspend fun setLastStation(
         uuid: String?,
